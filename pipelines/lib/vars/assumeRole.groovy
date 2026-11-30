@@ -3,6 +3,15 @@ def call(Map params) {
   def accountNumber = params.accountNumber
   def accountEnv = params.accountEnv
 
+  if (!env.BASE_AWS_ROLE_ARN) {
+    env.BASE_AWS_ROLE_ARN = env.AWS_ROLE_ARN
+    env.BASE_AWS_WEB_IDENTITY_TOKEN_FILE = env.AWS_WEB_IDENTITY_TOKEN_FILE
+  }
+
+  if (!env.BASE_AWS_ROLE_ARN || !env.BASE_AWS_WEB_IDENTITY_TOKEN_FILE) {
+    error("Base Jenkins AWS web-identity credentials are unavailable")
+  }
+
   if (!accountNumber && !accountEnv) {
     error("Either accountNumber or accountEnv parameter is required")
   }
@@ -15,6 +24,11 @@ def call(Map params) {
   def containerName = params.containerName ?: 'aws-cli'
 
   container(containerName) {
+    withEnv([
+      "AWS_ROLE_ARN=${env.BASE_AWS_ROLE_ARN}",
+      "AWS_WEB_IDENTITY_TOKEN_FILE=${env.BASE_AWS_WEB_IDENTITY_TOKEN_FILE}",
+      "AWS_SHARED_CREDENTIALS_FILE=/dev/null"
+    ]) {
     sh """
     aws sts assume-role --role-arn ${role} --role-session-name session > /tmp/role-creds.json
     cat > .aws-creds <<EOF
@@ -23,10 +37,12 @@ def call(Map params) {
   aws_secret_access_key = \$(grep -o '"SecretAccessKey": "[^"]*"' /tmp/role-creds.json | awk -F'"' '{print \$4}')
   aws_session_token = \$(grep -o '"SessionToken": "[^"]*"' /tmp/role-creds.json | awk -F'"' '{print \$4}')
 EOF
-
+   
   cp -v .aws-creds "${env.WORKSPACE}/aws_credentials"
-  unset AWS_WEB_IDENTITY_TOKEN_FILE
   """
+  }
+  sh "unset AWS_WEB_IDENTITY_TOKEN_FILE"
+  
   env.AWS_WEB_IDENTITY_TOKEN_FILE=""
   env.AWS_SHARED_CREDENTIALS_FILE="${env.WORKSPACE}/aws_credentials"
   sh "echo \$AWS_SHARED_CREDENTIALS_FILE"

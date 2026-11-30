@@ -325,10 +325,10 @@ Deployment will begin in 1 minute
 
   post {
     success {
-      slackSend(color: "good", message: "${env.STAGE.toUpperCase()} Deployment succeeded!\n\nJenkins Build: <${env.BUILD_URL}|${env.BUILD_NUMBER}>\nCommit Hash: <${env.GIT_URL.replaceFirst(/\.git$/, '')}/commit/${env.GIT_COMMIT}|${env.GIT_COMMIT}>")
+      slackSend(color: "good", message: "${env.STAGE.toUpperCase()} Deployment succeeded!\n\nJenkins Build: <${env.BUILD_URL}|${env.BUILD_NUMBER}>\nTag: <https://github.com/Enterprise-CMCS/demos/releases/tag/${params.RELEASE_TAG}|${params.RELEASE_TAG}>")
     }
     failure {
-      slackSend(color: "danger", message: "${env.STAGE.toUpperCase()} Deployment Pipeline failed:\n\nJenkins Build: <${env.BUILD_URL}|${env.BUILD_NUMBER}>\nCommit Hash: ${env.GIT_COMMIT}")
+      slackSend(color: "danger", message: "${env.STAGE.toUpperCase()} Deployment Pipeline failed:\n\nJenkins Build: <${env.BUILD_URL}|${env.BUILD_NUMBER}>\nTag: <https://github.com/Enterprise-CMCS/demos/releases/tag/${params.RELEASE_TAG}|${params.RELEASE_TAG}>")
     }
     always {
       cleanWs(deleteDirs: true)
