@@ -817,6 +817,7 @@ async function clearDatabase() {
     prisma().applicationPhase.deleteMany(),
     prisma().applicationNote.deleteMany(),
     prisma().applicationTagAssignment.deleteMany(),
+    prisma().applicationAction.deleteMany(),
     prisma().$executeRawUnsafe(
       "TRUNCATE TABLE demos_app.demonstration_type_tag_assignment CASCADE;"
     ),
