@@ -23,6 +23,7 @@ DECLARE
     v_rows_affected int;
     v_total_rows int := 0;
 BEGIN
+    -- Michigan: Flint Michigan 1115 Demonstration
     INSERT INTO demos_app.application_date (
         application_id,
         date_type_id,
@@ -77,6 +78,7 @@ BEGIN
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
+    -- Utah: Traditional Healing Demonstration
     INSERT INTO demos_app.application_date (
         application_id,
         date_type_id,
@@ -131,6 +133,8 @@ BEGIN
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
+
+    -- Nebraska: Substance Use DIsorder Demonstration Program
     INSERT INTO demos_app.application_date (
         application_id,
         date_type_id,
@@ -185,6 +189,8 @@ BEGIN
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
+
+    -- Washington: Washington Traditional Health Care Practices Demonstration
     INSERT INTO demos_app.application_date (
         application_id,
         date_type_id,
