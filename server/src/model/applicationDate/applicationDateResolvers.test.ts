@@ -30,6 +30,7 @@ vi.mock("../application", () => ({
 }));
 
 vi.mock(".", () => ({
+  getApplicationDates: vi.fn(),
   validateAndUpdateDates: vi.fn(),
 }));
 
@@ -45,7 +46,7 @@ vi.mock("../../dateUtilities", () => ({
 import { prisma } from "../../prismaClient";
 import { handlePrismaError } from "../../errors/handlePrismaError";
 import { getApplication } from "../application";
-import { validateAndUpdateDates } from ".";
+import { getApplicationDates, validateAndUpdateDates } from ".";
 import { startPhasesByDates } from "../applicationPhase";
 import { formatDateToPlainDate, getEasternNow } from "../../dateUtilities";
 import { insertApplicationAction } from "../applicationAction/queries";
@@ -79,6 +80,13 @@ describe("applicationDateResolvers", () => {
     mockPrismaClient.$transaction.mockImplementation((callback) => callback(mockTransaction));
     vi.mocked(getEasternNow).mockReturnValue(mockEasternNow as any);
     vi.mocked(startPhasesByDates).mockResolvedValue([]);
+    vi.mocked(getApplicationDates).mockResolvedValue([]);
+    vi.mocked(formatDateToPlainDate).mockImplementation((d) => d.toISOString().slice(0, 10));
+  });
+
+  const existingDate = (dateType: DateType, plainDate: string) => ({
+    dateType,
+    dateValue: { easternTZDate: new Date(`${plainDate}T12:00:00.000Z`) },
   });
 
   describe("ApplicationDate.dateType", () => {
@@ -139,42 +147,108 @@ describe("applicationDateResolvers", () => {
       expect(getApplication).toHaveBeenCalledExactlyOnceWith(testApplicationId);
     });
 
-    it("should log a Set Application Date action for each date, or a Deleted Application Date action if being cleared", async () => {
-      const testInput: SetApplicationDatesInput = {
-        applicationId: testApplicationId,
-        applicationDates: [
-          {
-            dateType: "Concept Start Date",
-            plainDate: testPlainDate,
-          },
-          {
-            dateType: "Federal Comment Period End Date",
-            plainDate: null,
-          },
-        ],
-      };
-      await __setApplicationDates(undefined, { input: testInput }, testContext);
-      expect(insertApplicationAction).toHaveBeenCalledTimes(2);
-      expect(insertApplicationAction).toHaveBeenNthCalledWith(
-        1,
-        {
+    describe("application action logging", () => {
+      const actionFor = (
+        actionType: "Set Application Date" | "Deleted Application Date",
+        dateType: DateType
+      ) => [
+        { applicationId: testApplicationId, actionType, dateType, userId: testUserId },
+        mockTransaction,
+      ];
+
+      it("should fetch existing dates using the transaction", async () => {
+        await __setApplicationDates(undefined, { input: testInput }, testContext);
+        expect(getApplicationDates).toHaveBeenCalledExactlyOnceWith(
+          testApplicationId,
+          mockTransaction
+        );
+      });
+
+      it("should log Set Application Date for new dates and Deleted Application Date for cleared existing dates", async () => {
+        vi.mocked(getApplicationDates).mockResolvedValue([
+          existingDate("Federal Comment Period End Date", testPlainDate),
+        ] as any);
+        const input: SetApplicationDatesInput = {
           applicationId: testApplicationId,
-          actionType: "Set Application Date",
-          dateType: "Concept Start Date",
-          userId: testUserId,
-        },
-        mockTransaction
-      );
-      expect(insertApplicationAction).toHaveBeenNthCalledWith(
-        2,
-        {
+          applicationDates: [
+            { dateType: "Concept Start Date", plainDate: testPlainDate },
+            { dateType: "Federal Comment Period End Date", plainDate: null },
+          ],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).toHaveBeenCalledTimes(2);
+        expect(insertApplicationAction).toHaveBeenNthCalledWith(
+          1,
+          ...actionFor("Set Application Date", "Concept Start Date")
+        );
+        expect(insertApplicationAction).toHaveBeenNthCalledWith(
+          2,
+          ...actionFor("Deleted Application Date", "Federal Comment Period End Date")
+        );
+      });
+
+      it("should log Set Application Date when the value changes", async () => {
+        vi.mocked(getApplicationDates).mockResolvedValue([
+          existingDate("Concept Start Date", "2024-12-31"),
+        ] as any);
+        const input: SetApplicationDatesInput = {
           applicationId: testApplicationId,
-          actionType: "Deleted Application Date",
-          dateType: "Federal Comment Period End Date",
-          userId: testUserId,
-        },
-        mockTransaction
-      );
+          applicationDates: [{ dateType: "Concept Start Date", plainDate: testPlainDate }],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).toHaveBeenCalledExactlyOnceWith(
+          ...actionFor("Set Application Date", "Concept Start Date")
+        );
+      });
+
+      it("should not log when the incoming value equals the existing value", async () => {
+        vi.mocked(getApplicationDates).mockResolvedValue([
+          existingDate("Concept Start Date", testPlainDate),
+        ] as any);
+        const input: SetApplicationDatesInput = {
+          applicationId: testApplicationId,
+          applicationDates: [{ dateType: "Concept Start Date", plainDate: testPlainDate }],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).not.toHaveBeenCalled();
+        expect(validateAndUpdateDates).toHaveBeenCalledOnce();
+      });
+
+      it("should not log when clearing a date that does not exist", async () => {
+        const input: SetApplicationDatesInput = {
+          applicationId: testApplicationId,
+          applicationDates: [{ dateType: "Concept Start Date", plainDate: null }],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).not.toHaveBeenCalled();
+        expect(validateAndUpdateDates).toHaveBeenCalledOnce();
+      });
+
+      it("should only log the dates that actually changed in a mixed input", async () => {
+        vi.mocked(getApplicationDates).mockResolvedValue([
+          existingDate("Concept Start Date", testPlainDate),
+          existingDate("Concept Completion Date", testPlainDate),
+        ] as any);
+        const input: SetApplicationDatesInput = {
+          applicationId: testApplicationId,
+          applicationDates: [
+            { dateType: "Concept Start Date", plainDate: testPlainDate },
+            { dateType: "Concept Completion Date", plainDate: null },
+            { dateType: "Federal Comment Period End Date", plainDate: null },
+            { dateType: "Application Intake Start Date", plainDate: testPlainDate },
+          ],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).toHaveBeenCalledTimes(2);
+        expect(insertApplicationAction).toHaveBeenNthCalledWith(
+          1,
+          ...actionFor("Deleted Application Date", "Concept Completion Date")
+        );
+        expect(insertApplicationAction).toHaveBeenNthCalledWith(
+          2,
+          ...actionFor("Set Application Date", "Application Intake Start Date")
+        );
+      });
     });
 
     it("should handle an error appropriately if it occurs", async () => {

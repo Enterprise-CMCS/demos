@@ -6,7 +6,7 @@ import { getApplication, PrismaApplication } from "../application";
 import { handlePrismaError } from "../../errors/handlePrismaError";
 import { formatDateToPlainDate, getEasternNow } from "../../dateUtilities";
 import { startPhasesByDates } from "../applicationPhase";
-import { validateAndUpdateDates } from ".";
+import { getApplicationDates, validateAndUpdateDates } from ".";
 import { __DEMOS_VERSION__ } from "../../flags";
 import { insertApplicationAction } from "../applicationAction/queries";
 
@@ -58,7 +58,15 @@ export async function __setApplicationDates(
   try {
     checkForDuplicateDateTypes(input);
     await prisma().$transaction(async (tx) => {
+      const existingDates = await getApplicationDates(input.applicationId, tx);
+      const existingPlainDateByType = new Map<DateType, string>(
+        existingDates.map((d) => [d.dateType, formatDateToPlainDate(d.dateValue.easternTZDate)])
+      );
       for (const applicationDate of input.applicationDates) {
+        const existingPlainDate = existingPlainDateByType.get(applicationDate.dateType);
+        if (applicationDate.plainDate == existingPlainDate) {
+          continue;
+        }
         await insertApplicationAction(
           {
             applicationId: input.applicationId,

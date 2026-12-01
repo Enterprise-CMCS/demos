@@ -7,6 +7,7 @@ import { handlePrismaError } from "../../errors/handlePrismaError.js";
 import { parseSetApplicationNotesInput, upsertApplicationNotes, deleteApplicationNotes } from ".";
 import { validateAllowedNoteChangeByPhase } from "./validateAllowedNoteChangeByPhase.js";
 import { insertApplicationAction } from "../applicationAction/queries";
+import { selectManyApplicationNotes } from "./queries/selectManyApplicationNotes.js";
 
 export function checkForDuplicateNoteTypes(input: SetApplicationNotesInput): void {
   const inputNoteTypes = input.applicationNotes.map((applicationNote) => applicationNote.noteType);
@@ -39,7 +40,18 @@ export async function __setApplicationNotes(
   try {
     checkForDuplicateNoteTypes(input);
     await prisma().$transaction(async (tx) => {
+      const existingNotes = await selectManyApplicationNotes(
+        { applicationId: input.applicationId },
+        tx
+      );
+      const existingContentByType = new Map<NoteType, string>(
+        existingNotes.map((n) => [n.noteTypeId as NoteType, n.content])
+      );
       for (const applicationNote of input.applicationNotes) {
+        const existingContent = existingContentByType.get(applicationNote.noteType);
+        if (applicationNote.content == existingContent) {
+          continue;
+        }
         await insertApplicationAction(
           {
             applicationId: input.applicationId,
