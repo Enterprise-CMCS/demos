@@ -156,6 +156,12 @@ export class Lambda extends Construct {
       environmentEncryption: key,
     });
 
+    // Remove this after upgrading to node 26
+    NagSuppressions.addResourceSuppressions(this.lambda, [{
+      id: "AwsSolutions-L1",
+      reason: "Not yet ready to upgrade to Node 26",
+    }]);
+
     let alias;
 
     if (props.useAlias) {
