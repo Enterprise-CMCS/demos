@@ -1,7 +1,7 @@
 -- ticket:             DEMOS-3081
 -- author:             Connor J. Parke
 -- data_owner:         n/a
--- environments:       prod
+-- environments:       test
 -- expected_rows:      137
 -- source:             Changes in validation rules for completeness review due dates requires updating existing values
 -- runner:             demosctl
