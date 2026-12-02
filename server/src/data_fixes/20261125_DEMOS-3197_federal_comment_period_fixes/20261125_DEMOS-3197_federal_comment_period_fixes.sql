@@ -1,19 +1,20 @@
 -- ticket:             DEMOS-3197
 -- author:             Dustin Horning
--- data_owner:         CMS Data Steward
--- environments:       dev, test, impl
+-- data_owner:         Stephanie Hauf
+-- environments:       prod
 -- expected_rows:      8
 -- source:             State application federal comment period corrections for Michigan, Utah, Nebraska, and Washington
 -- runner:             demosctl
 -- requires_migration: 20260312131729_prisma_init_baseline
 -- reverse:            20261125_DEMOS-3197_revert_federal_comment_period_fixes.sql
---
+
+-- INFO
 -- Correct known federal comment periods:
--- Flint Michigan: 01/06/2026-02/05/2026
--- Utah Traditional Healing: 12/03/2024-01/01/2025
+-- Flint Michigan: 01/06/2026-02/05/2026 - NO DATES
+-- Utah Traditional Healing: 12/03/2024-01/01/2025 - HAS DATES
 -- Nebraska SUD: 11/14/2025-12/14/2025
 -- Washington Traditional Health Care Practices: 10/06/2026-11/05/2026
--- All rows are marked as manual corrections rather than PMDA migrations.
+-- Inserted rows are marked as manual; Washington's existing migration flags are preserved.
 
 CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;
 
@@ -38,12 +39,7 @@ BEGIN
         current_timestamp,
         current_timestamp,
         false
-    )
-    ON CONFLICT (application_id, date_type_id)
-    DO UPDATE SET
-        date_value = EXCLUDED.date_value,
-        updated_at = current_timestamp,
-        is_migrated_from_pmda = false;
+    );
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected != 1 THEN
@@ -65,12 +61,7 @@ BEGIN
         current_timestamp,
         current_timestamp,
         false
-    )
-    ON CONFLICT (application_id, date_type_id)
-    DO UPDATE SET
-        date_value = EXCLUDED.date_value,
-        updated_at = current_timestamp,
-        is_migrated_from_pmda = false;
+    );
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected != 1 THEN
@@ -93,12 +84,7 @@ BEGIN
         current_timestamp,
         current_timestamp,
         false
-    )
-    ON CONFLICT (application_id, date_type_id)
-    DO UPDATE SET
-        date_value = EXCLUDED.date_value,
-        updated_at = current_timestamp,
-        is_migrated_from_pmda = false;
+    );
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected != 1 THEN
@@ -120,12 +106,7 @@ BEGIN
         current_timestamp,
         current_timestamp,
         false
-    )
-    ON CONFLICT (application_id, date_type_id)
-    DO UPDATE SET
-        date_value = EXCLUDED.date_value,
-        updated_at = current_timestamp,
-        is_migrated_from_pmda = false;
+    );
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected != 1 THEN
@@ -149,12 +130,7 @@ BEGIN
         current_timestamp,
         current_timestamp,
         false
-    )
-    ON CONFLICT (application_id, date_type_id)
-    DO UPDATE SET
-        date_value = EXCLUDED.date_value,
-        updated_at = current_timestamp,
-        is_migrated_from_pmda = false;
+    );
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected != 1 THEN
@@ -176,12 +152,7 @@ BEGIN
         current_timestamp,
         current_timestamp,
         false
-    )
-    ON CONFLICT (application_id, date_type_id)
-    DO UPDATE SET
-        date_value = EXCLUDED.date_value,
-        updated_at = current_timestamp,
-        is_migrated_from_pmda = false;
+    );
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected != 1 THEN
@@ -191,26 +162,13 @@ BEGIN
 
 
     -- Washington: Washington Traditional Health Care Practices Demonstration
-    INSERT INTO demos_app.application_date (
-        application_id,
-        date_type_id,
-        date_value,
-        created_at,
-        updated_at,
-        is_migrated_from_pmda
-    ) VALUES (
-        'f6d5c893-e594-476b-a907-6b3d0b93af21'::uuid,
-        'Federal Comment Period Start Date',
-        '2026-10-06 00:00:00-04'::timestamptz,
-        current_timestamp,
-        current_timestamp,
-        false
-    )
-    ON CONFLICT (application_id, date_type_id)
-    DO UPDATE SET
-        date_value = EXCLUDED.date_value,
-        updated_at = current_timestamp,
-        is_migrated_from_pmda = false;
+    UPDATE demos_app.application_date
+    SET date_value = '2026-10-06 00:00:00-04'::timestamptz,
+        updated_at = current_timestamp
+    WHERE application_id = 'f6d5c893-e594-476b-a907-6b3d0b93af21'::uuid
+      AND date_type_id = 'Federal Comment Period Start Date'
+            AND date_value = '2026-10-03 00:00:00-04'::timestamptz
+            AND is_migrated_from_pmda = false;
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected != 1 THEN
@@ -218,26 +176,13 @@ BEGIN
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
-    INSERT INTO demos_app.application_date (
-        application_id,
-        date_type_id,
-        date_value,
-        created_at,
-        updated_at,
-        is_migrated_from_pmda
-    ) VALUES (
-        'f6d5c893-e594-476b-a907-6b3d0b93af21'::uuid,
-        'Federal Comment Period End Date',
-        '2026-11-05 23:59:59.999-05'::timestamptz,
-        current_timestamp,
-        current_timestamp,
-        false
-    )
-    ON CONFLICT (application_id, date_type_id)
-    DO UPDATE SET
-        date_value = EXCLUDED.date_value,
-        updated_at = current_timestamp,
-        is_migrated_from_pmda = false;
+    UPDATE demos_app.application_date
+    SET date_value = '2026-11-05 23:59:59.999-05'::timestamptz,
+        updated_at = current_timestamp
+    WHERE application_id = 'f6d5c893-e594-476b-a907-6b3d0b93af21'::uuid
+      AND date_type_id = 'Federal Comment Period End Date'
+            AND date_value = '2026-11-02 23:59:59.999-05'::timestamptz
+            AND is_migrated_from_pmda = false;
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected != 1 THEN
@@ -245,21 +190,21 @@ BEGIN
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
-    INSERT INTO data_fix_result (rows_affected) VALUES (v_total_rows);
+    INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);
 END
 $$;
 
 SELECT
     result.rows_affected,
     application_date.application_id,
-    MAX(application_date.date_value) FILTER (
+    (MAX(application_date.date_value) FILTER (
         WHERE application_date.date_type_id = 'Federal Comment Period Start Date'
-    )::date AS federal_comment_start,
-    MAX(application_date.date_value) FILTER (
+    ) AT TIME ZONE 'America/New_York')::date AS federal_comment_start,
+    (MAX(application_date.date_value) FILTER (
         WHERE application_date.date_type_id = 'Federal Comment Period End Date'
-    )::date AS federal_comment_end,
-    BOOL_AND(application_date.is_migrated_from_pmda = false) AS is_manual_override
-FROM data_fix_result AS result
+    ) AT TIME ZONE 'America/New_York')::date AS federal_comment_end,
+    BOOL_AND(application_date.is_migrated_from_pmda = false) AS all_dates_non_migrated
+FROM pg_temp.data_fix_result AS result
 JOIN demos_app.application_date
     ON application_date.application_id IN (
         'eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8'::uuid,
