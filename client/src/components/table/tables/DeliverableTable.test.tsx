@@ -28,6 +28,7 @@ const BASE_DELIVERABLE_ROW = {
   stateDocuments: [],
   cmsDocuments: [],
   deliverableActions: [],
+  canBeDeleted: true,
 };
 
 const MOCK_DELIVERABLE_TABLE_ROWS = [
