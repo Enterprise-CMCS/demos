@@ -19,6 +19,9 @@ DECLARE
     v_rows_affected int;
     v_total_rows int := 0;
 BEGIN
+
+-- NO DATES PREVIOUSLY SO DELETE.
+    -- Michigan: Flint Michigan 1115 Demonstration
     DELETE FROM demos_app.application_date
     WHERE application_id = v_application_id
       AND date_type_id = 'Federal Comment Period Start Date'
@@ -43,30 +46,7 @@ BEGIN
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
-    DELETE FROM demos_app.application_date
-    WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
-      AND date_type_id = 'Federal Comment Period Start Date'
-      AND date_value = '2024-12-03 00:00:00-05'::timestamptz
-      AND is_migrated_from_pmda = false;
-
-    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
-    IF v_rows_affected != 1 THEN
-        RAISE EXCEPTION 'Expected exactly 1 Utah start-date row to revert, but % rows were affected', v_rows_affected;
-    END IF;
-    v_total_rows := v_total_rows + v_rows_affected;
-
-    DELETE FROM demos_app.application_date
-    WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
-      AND date_type_id = 'Federal Comment Period End Date'
-      AND date_value = '2025-01-01 23:59:59.999-05'::timestamptz
-      AND is_migrated_from_pmda = false;
-
-    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
-    IF v_rows_affected != 1 THEN
-        RAISE EXCEPTION 'Expected exactly 1 Utah end-date row to revert, but % rows were affected', v_rows_affected;
-    END IF;
-    v_total_rows := v_total_rows + v_rows_affected;
-
+    -- Nebraska: Substance Use DIsorder Demonstration Program
     DELETE FROM demos_app.application_date
     WHERE application_id = '7bf7ab51-40a2-4475-b154-5b77c1761385'::uuid
       AND date_type_id = 'Federal Comment Period Start Date'
@@ -91,6 +71,34 @@ BEGIN
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
+
+    -- Utah: Traditional Healing Demonstration
+    DELETE FROM demos_app.application_date
+    WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
+      AND date_type_id = 'Federal Comment Period Start Date'
+      AND date_value = '2024-12-03 00:00:00-05'::timestamptz
+      AND is_migrated_from_pmda = false;
+
+    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
+    IF v_rows_affected != 1 THEN
+        RAISE EXCEPTION 'Expected exactly 1 Utah start-date row to revert, but % rows were affected', v_rows_affected;
+    END IF;
+    v_total_rows := v_total_rows + v_rows_affected;
+
+    DELETE FROM demos_app.application_date
+    WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
+      AND date_type_id = 'Federal Comment Period End Date'
+      AND date_value = '2025-01-01 23:59:59.999-05'::timestamptz
+      AND is_migrated_from_pmda = false;
+
+    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
+    IF v_rows_affected != 1 THEN
+        RAISE EXCEPTION 'Expected exactly 1 Utah end-date row to revert, but % rows were affected', v_rows_affected;
+    END IF;
+    v_total_rows := v_total_rows + v_rows_affected;
+
+-- HAS PREVIOUS DATES SO UPDATE.
+    -- Washington: Washington Traditional Health Care Practices Demonstration
     UPDATE demos_app.application_date
     SET date_value = '2026-10-03 00:00:00-04'::timestamptz,
       updated_at = current_timestamp

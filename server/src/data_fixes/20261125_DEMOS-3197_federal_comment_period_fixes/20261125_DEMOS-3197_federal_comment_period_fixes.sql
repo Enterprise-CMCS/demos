@@ -24,6 +24,8 @@ DECLARE
     v_rows_affected int;
     v_total_rows int := 0;
 BEGIN
+
+-- ITEMS WITH NO PREVIOUS DATES
     -- Michigan: Flint Michigan 1115 Demonstration
     INSERT INTO demos_app.application_date (
         application_id,
@@ -66,6 +68,51 @@ BEGIN
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected != 1 THEN
         RAISE EXCEPTION 'Expected exactly 1 end-date row for Flint Michigan, but % rows were affected', v_rows_affected;
+    END IF;
+    v_total_rows := v_total_rows + v_rows_affected;
+
+    -- Nebraska: Substance Use DIsorder Demonstration Program
+    INSERT INTO demos_app.application_date (
+        application_id,
+        date_type_id,
+        date_value,
+        created_at,
+        updated_at,
+        is_migrated_from_pmda
+    ) VALUES (
+        '7bf7ab51-40a2-4475-b154-5b77c1761385'::uuid,
+        'Federal Comment Period Start Date',
+        '2025-11-14 00:00:00-05'::timestamptz,
+        current_timestamp,
+        current_timestamp,
+        false
+    );
+
+    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
+    IF v_rows_affected != 1 THEN
+        RAISE EXCEPTION 'Expected exactly 1 Nebraska start-date row, but % rows were affected', v_rows_affected;
+    END IF;
+    v_total_rows := v_total_rows + v_rows_affected;
+
+    INSERT INTO demos_app.application_date (
+        application_id,
+        date_type_id,
+        date_value,
+        created_at,
+        updated_at,
+        is_migrated_from_pmda
+    ) VALUES (
+        '7bf7ab51-40a2-4475-b154-5b77c1761385'::uuid,
+        'Federal Comment Period End Date',
+        '2025-12-14 23:59:59.999-05'::timestamptz,
+        current_timestamp,
+        current_timestamp,
+        false
+    );
+
+    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
+    IF v_rows_affected != 1 THEN
+        RAISE EXCEPTION 'Expected exactly 1 Nebraska end-date row, but % rows were affected', v_rows_affected;
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
@@ -114,53 +161,7 @@ BEGIN
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
-
-    -- Nebraska: Substance Use DIsorder Demonstration Program
-    INSERT INTO demos_app.application_date (
-        application_id,
-        date_type_id,
-        date_value,
-        created_at,
-        updated_at,
-        is_migrated_from_pmda
-    ) VALUES (
-        '7bf7ab51-40a2-4475-b154-5b77c1761385'::uuid,
-        'Federal Comment Period Start Date',
-        '2025-11-14 00:00:00-05'::timestamptz,
-        current_timestamp,
-        current_timestamp,
-        false
-    );
-
-    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
-    IF v_rows_affected != 1 THEN
-        RAISE EXCEPTION 'Expected exactly 1 Nebraska start-date row, but % rows were affected', v_rows_affected;
-    END IF;
-    v_total_rows := v_total_rows + v_rows_affected;
-
-    INSERT INTO demos_app.application_date (
-        application_id,
-        date_type_id,
-        date_value,
-        created_at,
-        updated_at,
-        is_migrated_from_pmda
-    ) VALUES (
-        '7bf7ab51-40a2-4475-b154-5b77c1761385'::uuid,
-        'Federal Comment Period End Date',
-        '2025-12-14 23:59:59.999-05'::timestamptz,
-        current_timestamp,
-        current_timestamp,
-        false
-    );
-
-    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
-    IF v_rows_affected != 1 THEN
-        RAISE EXCEPTION 'Expected exactly 1 Nebraska end-date row, but % rows were affected', v_rows_affected;
-    END IF;
-    v_total_rows := v_total_rows + v_rows_affected;
-
-
+-- ITEM WITH PREVIOUS DATES
     -- Washington: Washington Traditional Health Care Practices Demonstration
     UPDATE demos_app.application_date
     SET date_value = '2026-10-06 00:00:00-04'::timestamptz,
