@@ -10,6 +10,7 @@ import {
   User as PrismaUser,
 } from "@prisma/client";
 import { GraphQLContext } from "../../auth";
+import { prisma } from "../../prismaClient";
 import { GraphQLResolveInfo } from "graphql";
 import {
   approveDeliverableExtension,
@@ -22,6 +23,7 @@ import {
   startDeliverableReview,
   submitDeliverable,
   updateDeliverable,
+  getDeleteDeliverableErrors,
   getDeliverable,
   getManyDeliverables,
   selectDeliverable,
@@ -265,5 +267,7 @@ export const deliverableResolvers = {
       context: GraphQLContext
     ): Promise<PrismaPrivateComment[]> =>
       context.loaders.privateCommentsByDeliverableId.load(parent.id),
+    canBeDeleted: async (parent: PrismaDeliverable): Promise<boolean> =>
+      (await getDeleteDeliverableErrors(parent, prisma())).length === 0,
   },
 };

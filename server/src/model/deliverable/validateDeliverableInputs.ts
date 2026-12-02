@@ -226,17 +226,23 @@ export function validateDenyDeliverableExtensionInput(
   );
 }
 
+export async function getDeleteDeliverableErrors(
+  deliverable: PrismaDeliverable,
+  tx: PrismaTransactionClient
+): Promise<string[]> {
+  const errors: (string | undefined)[] = [
+    // Only deliverables that have not been acted on may be deleted
+    checkDeliverableHasStatus(deliverable, ["Upcoming", "Past Due"]),
+    await checkDeliverableHasNoDocuments(deliverable, tx),
+    await checkDeliverableHasNoComments(deliverable, tx),
+  ];
+  return errors.filter((e) => e !== undefined);
+}
+
 export async function validateDeleteDeliverableInput(
   deliverable: PrismaDeliverable,
   tx: PrismaTransactionClient
 ): Promise<void> {
-  const errors: (string | undefined)[] = [];
-
-  errors.push(
-    // Extensions may be processed for any active deliverable
-    checkDeliverableHasStatus(deliverable, ["Upcoming", "Past Due"]),
-    await checkDeliverableHasNoDocuments(deliverable, tx),
-    await checkDeliverableHasNoComments(deliverable, tx)
-  );
+  const errors = await getDeleteDeliverableErrors(deliverable, tx);
   cleanErrorsAndThrow(errors, "deleteDeliverable", "DELETE_DELIVERABLE_VALIDATION_FAILED");
 }

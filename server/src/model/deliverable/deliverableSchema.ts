@@ -36,6 +36,7 @@ export const deliverableSchema = gql`
     extensionRequests: [DeliverableExtension!]!
     publicComments: [DeliverableComment!]!
     privateComments: [DeliverableComment!]! @auth(requires: ["Access CMS Field"])
+    canBeDeleted: Boolean! @auth(requires: ["Access CMS Field"])
     createdAt: DateTime!
     updatedAt: DateTime!
   }
@@ -134,6 +135,7 @@ export interface Deliverable {
   extensionRequests: DeliverableExtension[];
   publicComments: DeliverableComment[];
   privateComments: DeliverableComment[];
+  canBeDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

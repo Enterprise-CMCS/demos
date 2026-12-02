@@ -43,6 +43,7 @@ vi.mock(".", () => ({
   createDeliverable: vi.fn(),
   deleteDeliverable: vi.fn(),
   denyDeliverableExtension: vi.fn(),
+  getDeleteDeliverableErrors: vi.fn(),
   selectDeliverable: vi.fn(),
   selectDeliverableOrThrow: vi.fn(),
   selectManyDeliverables: vi.fn(),
@@ -53,6 +54,10 @@ vi.mock(".", () => ({
   startDeliverableReview: vi.fn(),
   submitDeliverable: vi.fn(),
   updateDeliverable: vi.fn(),
+}));
+
+vi.mock("../../prismaClient", () => ({
+  prisma: vi.fn(),
 }));
 
 import {
@@ -68,6 +73,7 @@ import {
   updateDeliverable,
   selectDeliverable,
   selectDeliverableOrThrow,
+  getDeleteDeliverableErrors,
   getDeliverable,
   getManyDeliverables,
 } from ".";
@@ -762,6 +768,24 @@ describe("deliverableResolvers", () => {
           testDeliverableId
         );
         expect(result).toBe(comments);
+      });
+    });
+
+    describe("Deliverable.canBeDeleted", () => {
+      it("returns true when there are no delete errors", async () => {
+        vi.mocked(getDeleteDeliverableErrors).mockResolvedValue([]);
+        const result = await deliverableResolvers.Deliverable.canBeDeleted(
+          testDeliverable as PrismaDeliverable
+        );
+        expect(result).toBe(true);
+      });
+
+      it("returns false when there are delete errors", async () => {
+        vi.mocked(getDeleteDeliverableErrors).mockResolvedValue(["has documents"]);
+        const result = await deliverableResolvers.Deliverable.canBeDeleted(
+          testDeliverable as PrismaDeliverable
+        );
+        expect(result).toBe(false);
       });
     });
   });
