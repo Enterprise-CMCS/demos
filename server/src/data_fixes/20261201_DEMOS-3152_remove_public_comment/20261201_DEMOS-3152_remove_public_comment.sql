@@ -1,6 +1,6 @@
 -- ticket:             DEMOS-3152
--- author:             DEMOS team
--- data_owner:         DEMOS-3152 requester
+-- author:             Dustin Horning
+-- data_owner:         Stephanie Hauf
 -- environments:       prod
 -- expected_rows:      1
 -- source:             DEMOS-3152 request to remove the duplicate deliverable comment
@@ -36,5 +36,3 @@ BEGIN
     INSERT INTO data_fix_result (rows_affected) VALUES (deleted_rows);
 END
 $$;
-
-SELECT rows_affected FROM pg_temp.data_fix_result;
