@@ -531,8 +531,8 @@ describe("DeliverableTable demos-state-user view mode", () => {
 describe("DeliverableTable Remove action", () => {
   const FINALIZED_ROWS: DeliverableTableRow[] = [
     { ...BASE_DELIVERABLE_ROW, id: "active", status: "Upcoming" },
-    { ...BASE_DELIVERABLE_ROW, id: "approved", status: "Approved" },
-    { ...BASE_DELIVERABLE_ROW, id: "accepted", status: "Accepted" },
+    { ...BASE_DELIVERABLE_ROW, id: "approved", status: "Approved", canBeDeleted: false },
+    { ...BASE_DELIVERABLE_ROW, id: "accepted", status: "Accepted", canBeDeleted: false },
   ];
 
   it("disables Remove when the only selected row is finalized", async () => {
@@ -543,7 +543,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
   });
 
   it("disables Remove when any of multiple selected rows is finalized", async () => {
@@ -555,7 +555,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
   });
 
   it("enables Remove when the selected row is Upcoming", async () => {
@@ -583,7 +583,9 @@ describe("DeliverableTable Remove action", () => {
 
   it("disables Remove when a selected row has a non-deletable non-final status", async () => {
     renderComponent(cmsMockUser, {
-      deliverables: [{ ...BASE_DELIVERABLE_ROW, id: "submitted", status: "Submitted" }],
+      deliverables: [
+        { ...BASE_DELIVERABLE_ROW, id: "submitted", status: "Submitted", canBeDeleted: false },
+      ],
       viewMode: "demos-cms-user",
     });
     const user = userEvent.setup();
@@ -592,7 +594,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
   });
 
   it("enables Remove when selected rows are Upcoming and Past Due", async () => {
@@ -617,7 +619,7 @@ describe("DeliverableTable Remove action", () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         { ...BASE_DELIVERABLE_ROW, id: "upcoming", status: "Upcoming" },
-        { ...BASE_DELIVERABLE_ROW, id: "submitted", status: "Submitted" },
+        { ...BASE_DELIVERABLE_ROW, id: "submitted", status: "Submitted", canBeDeleted: false },
       ],
       viewMode: "demos-cms-user",
     });
@@ -628,17 +630,17 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
   });
 
-  it("disables Remove when a selected row has files", async () => {
+  it("disables Remove when a selected row cannot be deleted", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         {
           ...BASE_DELIVERABLE_ROW,
           id: "has-file",
           status: "Upcoming",
-          cmsDocuments: [{ id: "doc-1" }],
+          canBeDeleted: false,
         },
       ],
       viewMode: "demos-cms-user",
@@ -652,42 +654,20 @@ describe("DeliverableTable Remove action", () => {
     expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
   });
 
-  it("disables Remove when a selected row has comments", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "has-comment",
-          status: "Past Due",
-          publicComments: [{ id: "comment-1" }],
-        },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-has-comment"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
-  });
-
-  it("disables Remove when one of multiple selected rows has files or comments", async () => {
+  it("disables Remove when one of multiple selected rows cannot be deleted", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         {
           ...BASE_DELIVERABLE_ROW,
           id: "delete-ready",
           status: "Upcoming",
-          cmsDocuments: [],
-          publicComments: [],
+          canBeDeleted: true,
         },
         {
           ...BASE_DELIVERABLE_ROW,
           id: "has-comment",
           status: "Upcoming",
-          publicComments: [{ id: "comment-1" }],
+          canBeDeleted: false,
         },
       ],
       viewMode: "demos-cms-user",
@@ -702,21 +682,20 @@ describe("DeliverableTable Remove action", () => {
     expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
   });
 
-  it("enables Remove after the selected row with files or comments is deselected", async () => {
+  it("enables Remove after the selected undeletable row is deselected", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         {
           ...BASE_DELIVERABLE_ROW,
           id: "delete-ready",
           status: "Upcoming",
-          cmsDocuments: [],
-          publicComments: [],
+          canBeDeleted: true,
         },
         {
           ...BASE_DELIVERABLE_ROW,
           id: "has-file",
           status: "Upcoming",
-          cmsDocuments: [{ id: "doc-1" }],
+          canBeDeleted: false,
         },
       ],
       viewMode: "demos-cms-user",
@@ -735,20 +714,20 @@ describe("DeliverableTable Remove action", () => {
     expect(removeButton).toHaveAttribute("title", "Delete");
   });
 
-  it("disables Remove when multiple selected rows all have files or comments", async () => {
+  it("disables Remove when multiple selected rows all cannot be deleted", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         {
           ...BASE_DELIVERABLE_ROW,
           id: "has-file",
           status: "Upcoming",
-          cmsDocuments: [{ id: "doc-1" }],
+          canBeDeleted: false,
         },
         {
           ...BASE_DELIVERABLE_ROW,
           id: "has-comment",
           status: "Upcoming",
-          publicComments: [{ id: "comment-1" }],
+          canBeDeleted: false,
         },
       ],
       viewMode: "demos-cms-user",
