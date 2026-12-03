@@ -45,3 +45,8 @@ BEGIN
 END
 $$;
 
+SELECT count(*) AS deliverable_public_comment_count,
+       count(*) FILTER (WHERE id = 'cefd8fb1-b5f3-4d63-a5ed-ceef2ff92c90'::uuid) AS target_public_comment_count
+FROM demos_app.public_comment
+WHERE deliverable_id = '32457d7d-c058-4f13-81e3-d03d1e522ee6'::uuid;
+
