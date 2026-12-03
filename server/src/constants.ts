@@ -85,11 +85,6 @@ export const ACTIVE_DELIVERABLE_STATUSES = [
   "Under CMS Review",
 ] as const satisfies DeliverableStatus[];
 
-export const DELETABLE_DELIVERABLE_STATUSES = [
-  "Upcoming",
-  "Past Due",
-] as const satisfies DeliverableStatus[];
-
 export const STATE_ACTIONABLE_DELIVERABLE_STATUSES = [
   "Upcoming",
   "Past Due",

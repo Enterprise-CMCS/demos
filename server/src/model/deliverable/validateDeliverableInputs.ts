@@ -28,7 +28,7 @@ import {
   Deliverable as PrismaDeliverable,
   DeliverableExtension as PrismaDeliverableExtension,
 } from "@prisma/client";
-import { ACTIVE_DELIVERABLE_STATUSES, DELETABLE_DELIVERABLE_STATUSES } from "../../constants";
+import { ACTIVE_DELIVERABLE_STATUSES } from "../../constants";
 import { cleanErrorsAndThrow } from "../../errors/cleanErrorsAndThrow";
 import { checkDemonstrationStatus } from "../demonstration";
 
@@ -233,7 +233,8 @@ export async function validateDeleteDeliverableInput(
   const errors: (string | undefined)[] = [];
 
   errors.push(
-    checkDeliverableHasStatus(deliverable, DELETABLE_DELIVERABLE_STATUSES),
+    // Extensions may be processed for any active deliverable
+    checkDeliverableHasStatus(deliverable, ["Upcoming", "Past Due"]),
     await checkDeliverableHasNoDocuments(deliverable, tx),
     await checkDeliverableHasNoComments(deliverable, tx)
   );

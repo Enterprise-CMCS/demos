@@ -10,7 +10,6 @@ import {
   User as PrismaUser,
 } from "@prisma/client";
 import { GraphQLContext } from "../../auth";
-import { DELETABLE_DELIVERABLE_STATUSES } from "../../constants";
 import { GraphQLResolveInfo } from "graphql";
 import {
   approveDeliverableExtension,
@@ -271,7 +270,8 @@ export const deliverableResolvers = {
       args: unknown,
       context: GraphQLContext
     ): Promise<boolean> => {
-      if (!(DELETABLE_DELIVERABLE_STATUSES as readonly string[]).includes(parent.statusId)) {
+      const deletableStatuses: DeliverableStatus[] = ["Upcoming", "Past Due"];
+      if (!deletableStatuses.includes(parent.statusId as DeliverableStatus)) {
         return false;
       }
 
