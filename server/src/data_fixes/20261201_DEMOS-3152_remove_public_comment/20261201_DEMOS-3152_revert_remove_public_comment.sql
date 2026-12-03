@@ -41,7 +41,7 @@ BEGIN
         RAISE EXCEPTION 'expected to restore one public comment from the latest deletion history; restored %', restored_rows;
     END IF;
 
-    INSERT INTO data_fix_result (rows_affected) VALUES (restored_rows);
+    INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (restored_rows);
 END
 $$;
 

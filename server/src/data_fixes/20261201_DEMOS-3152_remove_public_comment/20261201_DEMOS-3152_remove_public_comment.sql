@@ -33,7 +33,7 @@ BEGIN
         RAISE EXCEPTION 'expected public comment deletion history for reversal';
     END IF;
 
-    INSERT INTO data_fix_result (rows_affected) VALUES (deleted_rows);
+    INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (deleted_rows);
 END
 $$;
 
