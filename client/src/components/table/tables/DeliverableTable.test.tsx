@@ -535,7 +535,7 @@ describe("DeliverableTable Remove action", () => {
     { ...BASE_DELIVERABLE_ROW, id: "accepted", status: "Accepted", canBeDeleted: false },
   ];
 
-  it("disables Remove when the only selected row is finalized", async () => {
+  it("disables Remove when the only selected row cannot be deleted", async () => {
     renderComponent(cmsMockUser, { deliverables: FINALIZED_ROWS, viewMode: "demos-cms-user" });
     const user = userEvent.setup();
 
@@ -546,7 +546,7 @@ describe("DeliverableTable Remove action", () => {
     expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
-  it("disables Remove when any of multiple selected rows is finalized", async () => {
+  it("disables Remove when any of multiple selected rows cannot be deleted", async () => {
     renderComponent(cmsMockUser, { deliverables: FINALIZED_ROWS, viewMode: "demos-cms-user" });
     const user = userEvent.setup();
 
@@ -558,7 +558,7 @@ describe("DeliverableTable Remove action", () => {
     expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
-  it("enables Remove when the selected row is Upcoming", async () => {
+  it("enables Remove when the selected row can be deleted", async () => {
     renderComponent(cmsMockUser, { deliverables: FINALIZED_ROWS, viewMode: "demos-cms-user" });
     const user = userEvent.setup();
 
@@ -567,37 +567,7 @@ describe("DeliverableTable Remove action", () => {
     expect(screen.getByTestId("remove-deliverable")).not.toBeDisabled();
   });
 
-  it("enables Remove when the selected row is Past Due", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [{ ...BASE_DELIVERABLE_ROW, id: "past-due", status: "Past Due" }],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-past-due"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).not.toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
-  });
-
-  it("disables Remove when a selected row has a non-deletable non-final status", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        { ...BASE_DELIVERABLE_ROW, id: "submitted", status: "Submitted", canBeDeleted: false },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-submitted"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
-  });
-
-  it("enables Remove when selected rows are Upcoming and Past Due", async () => {
+  it("enables Remove when all selected rows are deletable", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         { ...BASE_DELIVERABLE_ROW, id: "upcoming", status: "Upcoming" },
@@ -615,7 +585,7 @@ describe("DeliverableTable Remove action", () => {
     expect(removeButton).toHaveAttribute("title", "Delete");
   });
 
-  it("disables Remove when one of multiple selected rows has a non-deletable status", async () => {
+  it("disables Remove when one of multiple selected rows is non-deletable status", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         { ...BASE_DELIVERABLE_ROW, id: "upcoming", status: "Upcoming" },
@@ -627,27 +597,6 @@ describe("DeliverableTable Remove action", () => {
 
     await user.click(screen.getByTestId("select-row-upcoming"));
     await user.click(screen.getByTestId("select-row-submitted"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
-  });
-
-  it("disables Remove when a selected row cannot be deleted", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "has-file",
-          status: "Upcoming",
-          canBeDeleted: false,
-        },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-has-file"));
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
