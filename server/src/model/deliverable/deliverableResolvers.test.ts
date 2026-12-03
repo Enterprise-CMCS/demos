@@ -43,7 +43,6 @@ vi.mock(".", () => ({
   createDeliverable: vi.fn(),
   deleteDeliverable: vi.fn(),
   denyDeliverableExtension: vi.fn(),
-  getDeleteDeliverableErrors: vi.fn(),
   selectDeliverable: vi.fn(),
   selectDeliverableOrThrow: vi.fn(),
   selectManyDeliverables: vi.fn(),
@@ -54,10 +53,6 @@ vi.mock(".", () => ({
   startDeliverableReview: vi.fn(),
   submitDeliverable: vi.fn(),
   updateDeliverable: vi.fn(),
-}));
-
-vi.mock("../../prismaClient", () => ({
-  prisma: vi.fn(),
 }));
 
 import {
@@ -73,7 +68,6 @@ import {
   updateDeliverable,
   selectDeliverable,
   selectDeliverableOrThrow,
-  getDeleteDeliverableErrors,
   getDeliverable,
   getManyDeliverables,
 } from ".";
@@ -772,20 +766,66 @@ describe("deliverableResolvers", () => {
     });
 
     describe("Deliverable.canBeDeleted", () => {
-      it("returns true when there are no delete errors", async () => {
-        vi.mocked(getDeleteDeliverableErrors).mockResolvedValue([]);
-        const result = await deliverableResolvers.Deliverable.canBeDeleted(
-          testDeliverable as PrismaDeliverable
+      const resolveWithLoaded = async (
+        status: DeliverableStatus,
+        loaded: {
+          cmsDocuments?: unknown[];
+          stateDocuments?: unknown[];
+          publicComments?: unknown[];
+          privateComments?: unknown[];
+        } = {}
+      ) => {
+        vi.mocked(mockLoaders.cmsDocumentsByDeliverableId.load).mockResolvedValue(
+          (loaded.cmsDocuments ?? []) as PrismaDocument[]
         );
-        expect(result).toBe(true);
+        vi.mocked(mockLoaders.stateDocumentsByDeliverableId.load).mockResolvedValue(
+          (loaded.stateDocuments ?? []) as PrismaDocument[]
+        );
+        vi.mocked(mockLoaders.publicCommentsByDeliverableId.load).mockResolvedValue(
+          (loaded.publicComments ?? []) as PrismaPublicComment[]
+        );
+        vi.mocked(mockLoaders.privateCommentsByDeliverableId.load).mockResolvedValue(
+          (loaded.privateComments ?? []) as PrismaPrivateComment[]
+        );
+        return await deliverableResolvers.Deliverable.canBeDeleted(
+          { ...testDeliverable, statusId: status } as PrismaDeliverable,
+          undefined,
+          mockContext
+        );
+      };
+
+      it.each(["Upcoming", "Past Due"] as DeliverableStatus[])(
+        "returns true for a %s deliverable with no documents or comments",
+        async (status) => {
+          expect(await resolveWithLoaded(status)).toBe(true);
+          expect(mockLoaders.cmsDocumentsByDeliverableId.load).toHaveBeenCalledExactlyOnceWith(
+            testDeliverableId
+          );
+          expect(mockLoaders.stateDocumentsByDeliverableId.load).toHaveBeenCalledExactlyOnceWith(
+            testDeliverableId
+          );
+          expect(mockLoaders.publicCommentsByDeliverableId.load).toHaveBeenCalledExactlyOnceWith(
+            testDeliverableId
+          );
+          expect(mockLoaders.privateCommentsByDeliverableId.load).toHaveBeenCalledExactlyOnceWith(
+            testDeliverableId
+          );
+        }
+      );
+
+      it("returns false without loading anything if the status is not deletable", async () => {
+        expect(await resolveWithLoaded("Submitted")).toBe(false);
+        expect(mockLoaders.cmsDocumentsByDeliverableId.load).not.toHaveBeenCalled();
+        expect(mockLoaders.privateCommentsByDeliverableId.load).not.toHaveBeenCalled();
       });
 
-      it("returns false when there are delete errors", async () => {
-        vi.mocked(getDeleteDeliverableErrors).mockResolvedValue(["has documents"]);
-        const result = await deliverableResolvers.Deliverable.canBeDeleted(
-          testDeliverable as PrismaDeliverable
-        );
-        expect(result).toBe(false);
+      it.each([
+        ["CMS documents", { cmsDocuments: [{ id: "doc" }] }],
+        ["state documents", { stateDocuments: [{ id: "doc" }] }],
+        ["public comments", { publicComments: [{ id: "comment" }] }],
+        ["private comments", { privateComments: [{ id: "comment" }] }],
+      ])("returns false if the deliverable has %s", async (_label, loaded) => {
+        expect(await resolveWithLoaded("Upcoming", loaded)).toBe(false);
       });
     });
   });

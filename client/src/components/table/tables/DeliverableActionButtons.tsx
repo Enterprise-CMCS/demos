@@ -10,12 +10,12 @@ import { EditIcon } from "components/icons/Navigation/EditIcon";
 import { selectionTooltip } from "./actionTooltips";
 import type { FormattedDeliverableTableRow } from "./DeliverableTable";
 
-export const DELIVERABLE_CANT_DELETE_HAS_FILES =
+export const DELIVERABLE_CANT_DELETE =
   "Only Upcoming/Past Due \ndeliverables w/o comments \nor files can be deleted.";
 
 const getDeleteTooltip = (selectedCount: number, canBeDeleted: boolean): string => {
   if (selectedCount === 0) return "Select a Deliverable to Delete";
-  if (!canBeDeleted) return DELIVERABLE_CANT_DELETE_HAS_FILES;
+  if (!canBeDeleted) return DELIVERABLE_CANT_DELETE;
 
   return selectionTooltip({
     action: "Delete",

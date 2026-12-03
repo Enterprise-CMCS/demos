@@ -9,7 +9,7 @@ import {
   formatDeliverableStatus,
   getLatestSubmissionDate,
 } from "./DeliverableTable";
-import { DELIVERABLE_CANT_DELETE_HAS_FILES } from "./DeliverableActionButtons";
+import { DELIVERABLE_CANT_DELETE } from "./DeliverableActionButtons";
 import { sortDeliverablesByDefault } from "util/sortDeliverables";
 import type { DeliverableTableRow } from "./DeliverableTable";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
@@ -543,7 +543,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
   it("disables Remove when any of multiple selected rows is finalized", async () => {
@@ -555,7 +555,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
   it("enables Remove when the selected row is Upcoming", async () => {
@@ -594,7 +594,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
   it("enables Remove when selected rows are Upcoming and Past Due", async () => {
@@ -630,7 +630,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
   it("disables Remove when a selected row cannot be deleted", async () => {
@@ -651,7 +651,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
   it("disables Remove when one of multiple selected rows cannot be deleted", async () => {
@@ -679,7 +679,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
   it("enables Remove after the selected undeletable row is deselected", async () => {
@@ -739,7 +739,7 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
   it("renders the latest submission date in the Submission Date column", async () => {

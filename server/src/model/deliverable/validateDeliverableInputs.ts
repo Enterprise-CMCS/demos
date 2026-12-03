@@ -28,7 +28,7 @@ import {
   Deliverable as PrismaDeliverable,
   DeliverableExtension as PrismaDeliverableExtension,
 } from "@prisma/client";
-import { ACTIVE_DELIVERABLE_STATUSES } from "../../constants";
+import { ACTIVE_DELIVERABLE_STATUSES, DELETABLE_DELIVERABLE_STATUSES } from "../../constants";
 import { cleanErrorsAndThrow } from "../../errors/cleanErrorsAndThrow";
 import { checkDemonstrationStatus } from "../demonstration";
 
@@ -226,23 +226,16 @@ export function validateDenyDeliverableExtensionInput(
   );
 }
 
-export async function getDeleteDeliverableErrors(
-  deliverable: PrismaDeliverable,
-  tx: PrismaTransactionClient
-): Promise<string[]> {
-  const errors: (string | undefined)[] = [
-    // Only deliverables that have not been acted on may be deleted
-    checkDeliverableHasStatus(deliverable, ["Upcoming", "Past Due"]),
-    await checkDeliverableHasNoDocuments(deliverable, tx),
-    await checkDeliverableHasNoComments(deliverable, tx),
-  ];
-  return errors.filter((e) => e !== undefined);
-}
-
 export async function validateDeleteDeliverableInput(
   deliverable: PrismaDeliverable,
   tx: PrismaTransactionClient
 ): Promise<void> {
-  const errors = await getDeleteDeliverableErrors(deliverable, tx);
+  const errors: (string | undefined)[] = [];
+
+  errors.push(
+    checkDeliverableHasStatus(deliverable, DELETABLE_DELIVERABLE_STATUSES),
+    await checkDeliverableHasNoDocuments(deliverable, tx),
+    await checkDeliverableHasNoComments(deliverable, tx)
+  );
   cleanErrorsAndThrow(errors, "deleteDeliverable", "DELETE_DELIVERABLE_VALIDATION_FAILED");
 }
