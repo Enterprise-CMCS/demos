@@ -15,7 +15,7 @@ const headerLines = (overrides: Record<string, string | undefined> = {}) => {
     environments: "dev, test",
     expected_rows: "2",
     source: "Synthetic fixture",
-    runner: "demosctl",
+    runner: "demosdfx",
     requires_migration: MIGRATION,
     reverse: REVERSE,
     ...overrides,
@@ -50,7 +50,7 @@ const REVERSE_SQL = fixFile(VALID_BODY, { reverse: "none", reverses: FIX });
 const lint = (body: string = VALID_BODY, overrides: Record<string, string | undefined> = {}) =>
   lintFile(FIX, fixFile(body, overrides), DIR, [MIGRATION]);
 
-const withStatements = (sql: string) => `${VALID_BODY}\n${sql}\n`;
+const withStatements = (sql: string) => `${VALID_BODY}\n${sql}\nSELECT 1;\n`;
 
 // The 1-based line on which a statement appended after `body` starts
 const lineAfter = (body: string) => fixFile(body).split("\n").length + 1;
@@ -62,7 +62,7 @@ const NOT_ALLOWED = expect.stringMatching(/^top-level .+ is not allowed/);
 const SET_IN_DO = "SET/RESET is not allowed in DO blocks; use only SELECT, INSERT, UPDATE, DELETE";
 
 describe("parseHeader", () => {
-  test("should parse a demosctl header", () => {
+  test("should parse a demosdfx header", () => {
     expect(parseHeader(fixFile())).toEqual({
       ticket: "DEMOS-1000",
       author: "Example Author",
@@ -71,7 +71,7 @@ describe("parseHeader", () => {
       expectedRows: 2,
       source: "Synthetic fixture",
       reverse: REVERSE,
-      runner: "demosctl",
+      runner: "demosdfx",
       requiresMigration: MIGRATION,
     });
   });
@@ -100,8 +100,9 @@ describe("parseHeader", () => {
     [{ expected_rows: "five" }, "expected_rows must be a non-negative integer"],
     [{ expected_rows: "-1" }, "expected_rows must be a non-negative integer"],
     [{ environments: " , " }, "environments must list at least one environment"],
-    [{ runner: "bash" }, "runner must be demosctl or psql, not bash"],
-    [{ requires_migration: undefined }, "runner: demosctl files require requires_migration"],
+    [{ runner: "bash" }, "runner must be demosdfx or psql, not bash"],
+    [{ runner: "demosctl" }, "runner must be demosdfx or psql, not demosctl"],
+    [{ requires_migration: undefined }, "runner: demosdfx files require requires_migration"],
     [{ requires_migration: "../migrations" }, "requires_migration must be a migration folder name"],
     [{ reverse: "none" }, "reverse: none requires reverses: <forward fix file>"],
     [{ reverse: "none (this file is the reverse)" }, "reverse must be none or a .sql file name"],
@@ -120,11 +121,11 @@ describe("parseHeader", () => {
 });
 
 describe("lintFile", () => {
-  test("should pass a valid demosctl file with BEGIN ... END inside a DO block", async () => {
+  test("should pass a valid demosdfx file with BEGIN ... END inside a DO block", async () => {
     expect(await lint(`-- commit: just a comment\n${VALID_BODY}`)).toEqual([]);
   });
 
-  test("should pass a valid demosctl file with CRLF line endings", async () => {
+  test("should pass a valid demosdfx file with CRLF line endings", async () => {
     expect(await lintFile(FIX, toCrlf(fixFile()), DIR, [MIGRATION])).toEqual([]);
   });
 
@@ -142,26 +143,45 @@ describe("lintFile", () => {
     expect(await lint(VALID_BODY, { reverse: FIX })).toEqual(["reverse must name a different file"]);
   });
 
-  test("should require a known migration folder for demosctl files", async () => {
+  test("should require a known migration folder for demosdfx files", async () => {
     expect(await lintFile(FIX, fixFile(), DIR, ["20250101000000_other"])).toEqual([
       `requires_migration ${MIGRATION} is not a folder in server/src/model/migrations`,
     ]);
   });
 
-  test("should reject override on demosctl files", async () => {
+  test("should reject override on demosdfx files", async () => {
     expect(await lint(VALID_BODY, { override: "some_trigger" })).toEqual([
-      "override is not supported for runner: demosctl files",
+      "override is not supported for runner: demosdfx files",
     ]);
   });
 
   test("should require the temporary data_fix_result table", async () => {
-    expect(await lint("UPDATE demos_app.example SET status = 'new';")).toEqual([
+    expect(await lint("UPDATE demos_app.example SET status = 'new';\nSELECT 1;")).toEqual([
       "missing CREATE TEMPORARY TABLE data_fix_result",
     ]);
-    const problems = await lint("CREATE TABLE data_fix_result (rows_affected int);");
+    const problems = await lint("CREATE TABLE data_fix_result (rows_affected int);\nSELECT 1;");
     expect(problems).toHaveLength(2);
     expect(problems).toContainEqual(NOT_ALLOWED);
     expect(problems).toContain("missing CREATE TEMPORARY TABLE data_fix_result");
+  });
+
+  test("should require the body to end with an aggregate evidence SELECT", async () => {
+    const endingWithDo = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;
+DO $$
+BEGIN
+    INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (2);
+END
+$$;`;
+    expect(await lint(endingWithDo)).toEqual(["data fix body must end with an aggregate evidence SELECT"]);
+
+    const endingWithInsert = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;
+INSERT INTO data_fix_result (rows_affected) VALUES (2);`;
+    expect(await lint(endingWithInsert)).toEqual(["data fix body must end with an aggregate evidence SELECT"]);
+
+    expect(await lint("-- comments only")).toEqual([
+      "missing CREATE TEMPORARY TABLE data_fix_result",
+      "data fix body must end with an aggregate evidence SELECT",
+    ]);
   });
 
   test("should name the rejected statement and the allowed ones", async () => {

@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
-    include: ["./demosctl/commands/__fixtures__/dataFix.integration.test.ts"],
+    include: ["./src/__fixtures__/dataFix.integration.test.ts"],
     testTimeout: 180_000,
     hookTimeout: 15_000,
     fileParallelism: false,
