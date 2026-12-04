@@ -353,6 +353,36 @@ function analyzeUpdate(stmt: UpdateStmt, rawSql: string): AnalyzedUpdateStatemen
   };
 }
 
+function extractInsertValuesRows(
+  stmt: InsertStmt,
+  columns: string[],
+): Record<string, string | null>[] | null {
+  if (columns.length === 0 || !stmt.selectStmt || !("SelectStmt" in stmt.selectStmt)) {
+    return null;
+  }
+  const valuesLists = stmt.selectStmt.SelectStmt.valuesLists;
+  if (!valuesLists || valuesLists.length === 0) {
+    return null;
+  }
+
+  const rows: Record<string, string | null>[] = [];
+  for (const rowNode of valuesLists) {
+    if (!("List" in rowNode) || !Array.isArray(rowNode.List.items)) {
+      return null;
+    }
+    const items = rowNode.List.items;
+    if (items.length !== columns.length) {
+      return null;
+    }
+    const row: Record<string, string | null> = {};
+    for (let i = 0; i < columns.length; i += 1) {
+      row[columns[i]] = renderStaticLiteral(items[i]);
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
 function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatement {
   const relation = stmt.relation;
   if (!relation?.relname) {
@@ -364,6 +394,7 @@ function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatemen
     .filter((name): name is string => Boolean(name));
 
   const operation = stmt.onConflictClause?.action === "ONCONFLICT_UPDATE" ? "upsert" : "insert";
+  const hasOnConflictNothing = stmt.onConflictClause?.action === "ONCONFLICT_NOTHING";
 
   return {
     operation,
@@ -371,6 +402,8 @@ function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatemen
     table: relation.relname,
     rawSql,
     columns,
+    valuesRows: extractInsertValuesRows(stmt, columns),
+    hasOnConflictNothing,
     hasWithClause: Boolean(stmt.withClause),
     hasReturning: Boolean(stmt.returningClause),
   };
