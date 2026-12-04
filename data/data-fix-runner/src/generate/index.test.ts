@@ -87,6 +87,102 @@ describe("generateDataFix", () => {
     expect(result.reverseSql).toContain(expectedWhere);
   });
 
+  test("wraps multi-statement composite-PK UPDATE in DO block with literal-swap reversals", async () => {
+    const sql = [
+      "UPDATE demos_app.application_date",
+      "SET date_value = '2026-04-21T04:00:00.000Z'::timestamptz",
+      "WHERE application_id = '00000000-0000-4000-8000-000000000001'",
+      "  AND date_type_id = 'submission-date'",
+      "  AND date_value = '2026-04-20T04:00:00.000Z'::timestamptz;",
+      "",
+      "UPDATE demos_app.application_date",
+      "SET date_value = '2026-05-01T04:00:00.000Z'::timestamptz",
+      "WHERE application_id = '00000000-0000-4000-8000-000000000001'",
+      "  AND date_type_id = 'approval-date'",
+      "  AND date_value = '2026-04-30T04:00:00.000Z'::timestamptz;",
+    ].join("\n");
+
+    const result = await generateDataFix({
+      sql,
+      meta: { ...BASE_META, expectedRows: 2 },
+      dryRun: true,
+    });
+
+    for (const generatedSql of [result.forwardSql, result.reverseSql]) {
+      expect(generatedSql).toContain("DO $$");
+      expect(generatedSql).toContain("GET DIAGNOSTICS v_rows = ROW_COUNT;");
+      expect(generatedSql).toContain("IF v_total_rows <> 2 THEN");
+      expect(generatedSql).toContain(
+        "INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);",
+      );
+      expect(generatedSql).toContain("END $$;");
+    }
+
+    expect(result.reverseSql).toContain("SET date_value = '2026-04-20T04:00:00.000Z'::timestamptz");
+    expect(result.reverseSql).toContain(
+      "WHERE application_id = '00000000-0000-4000-8000-000000000001' " +
+        "AND date_type_id = 'submission-date' " +
+        "AND date_value = '2026-04-21T04:00:00.000Z'::timestamptz",
+    );
+    expect(result.reverseSql).toContain("SET date_value = '2026-04-30T04:00:00.000Z'::timestamptz");
+    expect(result.reverseSql).toContain(
+      "WHERE application_id = '00000000-0000-4000-8000-000000000001' " +
+        "AND date_type_id = 'approval-date' " +
+        "AND date_value = '2026-05-01T04:00:00.000Z'::timestamptz",
+    );
+  });
+
+  test("orders multi-table static-PK INSERT reversals children-before-parents in DO block", async () => {
+    const sql = [
+      "INSERT INTO demos_app.reference (id, name, description, s3_path, owner_user_id, owner_person_type_id, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000010', 'Guide', 'Notes', 'refs/guide.pdf', " +
+        "'00000000-0000-4000-8000-000000000099', 'demos-cms-user', CURRENT_TIMESTAMP);",
+      "",
+      "INSERT INTO demos_app.reference_configuration (id, reference_id, status_id)",
+      "VALUES ('00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000010', 'draft');",
+    ].join("\n");
+
+    const result = await generateDataFix({
+      sql,
+      meta: { ...BASE_META, expectedRows: 2 },
+      dryRun: true,
+    });
+
+    expect(result.forwardSql).toContain("DO $$");
+    expect(result.reverseSql).toContain("DO $$");
+    expect(result.reverseSql).toContain("IF v_total_rows <> 2 THEN");
+
+    const childDeleteIdx = result.reverseSql.indexOf(
+      "DELETE FROM demos_app.reference_configuration\n  WHERE id = '00000000-0000-4000-8000-000000000020'",
+    );
+    const parentDeleteIdx = result.reverseSql.indexOf(
+      "DELETE FROM demos_app.reference\n  WHERE id = '00000000-0000-4000-8000-000000000010'",
+    );
+    expect(childDeleteIdx).toBeGreaterThan(-1);
+    expect(parentDeleteIdx).toBeGreaterThan(-1);
+    expect(childDeleteIdx).toBeLessThan(parentDeleteIdx);
+  });
+
+  test("avoids dollar-quote collisions when a multi-statement DO block contains $$", async () => {
+    const sql = [
+      "UPDATE demos_app.amendment SET description = 'Cost $$10' " +
+        "WHERE id = '00000000-0000-4000-8000-000000000001' AND description = 'Cost $5';",
+      "UPDATE demos_app.amendment SET description = 'Cost $20' " +
+        "WHERE id = '00000000-0000-4000-8000-000000000002' AND description = 'Cost $15';",
+    ].join("\n");
+
+    const result = await generateDataFix({
+      sql,
+      meta: { ...BASE_META, expectedRows: 2 },
+      dryRun: true,
+    });
+
+    expect(result.forwardSql).toContain("DO $demosdfx$");
+    expect(result.forwardSql).toContain("END $demosdfx$;");
+    expect(result.reverseSql).toContain("DO $demosdfx$");
+    expect(result.reverseSql).toContain("END $demosdfx$;");
+  });
+
   test("resolves default requires_migration and writes no files in dryRun mode", async () => {
     const outDir = makeTempDir();
     const latestMigration = listMigrations().at(-1);
@@ -183,6 +279,35 @@ describe("generateDataFix", () => {
       name: "non-bijective UPDATE missing primary key",
       sql: "UPDATE demos_app.application SET is_migrated_from_pmda = true WHERE is_migrated_from_pmda = false;",
       error: /not bijective: WHERE must pin primary key column\(s\)/,
+    },
+    {
+      name: "INSERT without explicit column list",
+      sql:
+        "INSERT INTO demos_app.reference_configuration " +
+        "VALUES ('00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000010', 'draft');",
+      error: /must specify explicit columns and static VALUES rows to extract primary keys/,
+    },
+    {
+      name: "INSERT ... SELECT",
+      sql:
+        "INSERT INTO demos_app.reference_configuration (id, reference_id, status_id) " +
+        "SELECT id, reference_id, status_id FROM demos_app.reference_configuration;",
+      error: /must specify explicit columns and static VALUES rows to extract primary keys/,
+    },
+    {
+      name: "INSERT missing static PK value",
+      sql:
+        "INSERT INTO demos_app.reference_configuration (id, reference_id, status_id) " +
+        "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000010', 'draft');",
+      error: /missing a static literal for primary key column "id"/,
+    },
+    {
+      name: "INSERT ... ON CONFLICT DO NOTHING",
+      sql:
+        "INSERT INTO demos_app.reference_configuration (id, reference_id, status_id) " +
+        "VALUES ('00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000010', 'draft') " +
+        "ON CONFLICT DO NOTHING;",
+      error: /ON CONFLICT DO NOTHING.*cannot be reversed by static PK DELETE/,
     },
     {
       name: "invalid ticket format",
