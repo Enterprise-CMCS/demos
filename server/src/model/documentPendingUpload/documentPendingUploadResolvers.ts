@@ -50,7 +50,7 @@ export const documentPendingUploadResolvers = {
 
       try {
         return await prisma().$transaction(async (tx) => {
-          await updateAssociatedPhase(tx, input.applicationId, input.phaseName);
+          await updateAssociatedPhase(tx, input.applicationId, input.phaseName, context.user.id);
           return await getS3Adapter().uploadDocument(
             {
               name: input.name,
