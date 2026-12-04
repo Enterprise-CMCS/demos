@@ -10,7 +10,6 @@ import { up } from "./commands/up";
 import { down } from "./commands/down";
 import { runMigration } from "./commands/runMigration";
 import { testMigration } from "./commands/testMigration";
-import { dataFix, dataFixLint } from "./commands/dataFix";
 import { main } from "./demosctl";
 
 vi.mock("./commands/buildClient");
@@ -22,7 +21,6 @@ vi.mock("./commands/up");
 vi.mock("./commands/down");
 vi.mock("./commands/runMigration");
 vi.mock("./commands/testMigration");
-vi.mock("./commands/dataFix");
 
 const expectFunc = async (
   command: string,
@@ -76,64 +74,6 @@ describe("demosctl root", () => {
     expect(down).toHaveBeenCalledTimes(1);
     expect(runMigration).toHaveBeenCalledTimes(1);
     expect(testMigration).toHaveBeenCalledTimes(1);
-  });
-
-  test.each([0, 1] as const)("should return data-fix:lint exit code %s", async (exitCode) => {
-    vi.mocked(dataFixLint).mockResolvedValueOnce(exitCode);
-    process.argv = ["", "", "data-fix:lint", "all"];
-
-    expect(await main()).toEqual(exitCode);
-    expect(dataFixLint).toHaveBeenCalledExactlyOnceWith(undefined);
-    expect(dataFix).not.toHaveBeenCalled();
-  });
-
-  test("should pass an optional folder to data-fix:lint", async () => {
-    vi.mocked(dataFixLint).mockResolvedValueOnce(0);
-    process.argv = ["", "", "data-fix:lint", "all", "some/dir"];
-    expect(await main()).toEqual(0);
-    expect(dataFixLint).toHaveBeenCalledExactlyOnceWith("some/dir");
-    expect(dataFix).not.toHaveBeenCalled();
-  });
-
-  test("should require all for data-fix:lint", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    process.argv = ["", "", "data-fix:lint", "some/dir"];
-    const resp = await main();
-
-    expect(console.error).toHaveBeenCalledWith("usage: data-fix:lint all [dir]");
-    expect(dataFixLint).not.toHaveBeenCalled();
-    expect(dataFix).not.toHaveBeenCalled();
-    expect(resp).toEqual(1);
-  });
-
-  test.each([
-    { mode: "dry run", apply: false, exitCode: 0, ciResultFile: undefined },
-    { mode: "apply", apply: true, exitCode: 1, ciResultFile: "/workspace/.data-fix-result.json" },
-  ])("should pass Jenkins metadata with apply=$apply and return exit code $exitCode", async ({ apply, exitCode, ciResultFile }) => {
-    vi.stubEnv("DATA_FIX_RESULT_FILE", ciResultFile);
-    vi.stubEnv("APPROVED_BY", "test-approver");
-    vi.stubEnv("APPLIED_BY", "test-user");
-    vi.stubEnv("GIT_COMMIT", "test-commit");
-    vi.stubEnv("BUILD_URL", "https://example.invalid/build/1");
-    vi.mocked(dataFix).mockResolvedValueOnce(exitCode);
-    process.argv = ["", "", "data-fix", "dev", "example.sql", ...(apply ? ["--apply"] : [])];
-    expect(await main()).toEqual(exitCode);
-    expect(dataFix).toHaveBeenCalledExactlyOnceWith("dev", "example.sql", {
-      apply, approvedBy: "test-approver", appliedBy: "test-user",
-      gitCommit: "test-commit", buildUrl: "https://example.invalid/build/1",
-      ...(ciResultFile ? { ciResultFile } : {}),
-    });
-    expect(dataFixLint).not.toHaveBeenCalled();
-  });
-
-  test.each([[], ["--apply"], ["example.sql", "--unknown"], ["example.sql", "--apply", "extra"]])("should reject invalid data-fix arguments %j", async (...args) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    process.argv = ["", "", "data-fix", "dev", ...args];
-    expect(await main()).toEqual(1);
-    expect(console.error).toHaveBeenCalledWith("usage: data-fix <env> <file> [--apply]");
-    expect(dataFix).not.toHaveBeenCalled();
-    expect(dataFixLint).not.toHaveBeenCalled();
   });
 
   test("should require a stage name", async () => {

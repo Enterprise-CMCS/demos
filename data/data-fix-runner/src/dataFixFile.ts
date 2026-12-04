@@ -1,6 +1,8 @@
 import { hasSqlDetails, parse, parsePlPgSQL, parseSync } from "libpg-query";
 import type { Node, ParseResult } from "@pgsql/types";
 
+export type DataFixRunner = "demosdfx" | "psql";
+
 export type DataFixHeader = {
   ticket: string;
   author: string;
@@ -12,7 +14,7 @@ export type DataFixHeader = {
   reverses?: string;
   override?: string;
   mappingSha256?: string;
-  runner: "demosctl" | "psql";
+  runner: DataFixRunner;
   requiresMigration?: string;
 };
 
@@ -48,7 +50,7 @@ const REJECTED_STATEMENTS: Record<string, string> = {
 };
 
 // Checked in every string the parser returns: DO bodies, string literals and names
-const BANNED_STRINGS: [RegExp, string][] = [
+export const BANNED_STRINGS: [RegExp, string][] = [
   [/\bset_config\b/i, "set_config"],
   [/\breset\s+role\b|\bset\s+(?:local|session)\s+role\b|\bset\s+role\b(?!\s*=)/i, "SET ROLE / RESET ROLE"],
   [/\bsession\s+authorization\b/i, "SESSION AUTHORIZATION"],
@@ -57,6 +59,17 @@ const BANNED_STRINGS: [RegExp, string][] = [
     "changing the runner's timeouts",
   ],
 ];
+
+export function findBannedStrings(values: Iterable<string>): string[] {
+  const list = Array.isArray(values) ? values : [...values];
+  const matched: string[] = [];
+  for (const [pattern, label] of BANNED_STRINGS) {
+    if (list.some((value) => pattern.test(value))) {
+      matched.push(label);
+    }
+  }
+  return matched;
+}
 
 function ensure(condition: boolean, message: string): asserts condition {
   if (!condition) {
@@ -84,16 +97,12 @@ export function parseHeader(sql: string): DataFixHeader {
   }
 
   const runner = values.get("runner") ?? "psql";
-  ensure(runner === "demosctl" || runner === "psql", `runner must be demosctl or psql, not ${runner}`);
+  ensure(runner === "demosdfx" || runner === "psql", `runner must be demosdfx or psql, not ${runner}`);
 
   const expectedRowsRaw = values.get("expected_rows")!;
   ensure(/^\d+$/.test(expectedRowsRaw), "expected_rows must be a non-negative integer");
 
-  const environments = values
-    .get("environments")!
-    .split(",")
-    .map((env) => env.trim())
-    .filter((env) => env !== "");
+  const environments = values.get("environments")!.split(",").map((env) => env.trim()).filter((env) => env !== "");
   ensure(environments.length > 0, "environments must list at least one environment");
 
   const reverseRaw = values.get("reverse")!;
@@ -108,7 +117,7 @@ export function parseHeader(sql: string): DataFixHeader {
   ensure(reverses === undefined || SQL_FILE_NAME.test(reverses), "reverses must be a .sql file name");
 
   const requiresMigration = values.get("requires_migration");
-  ensure(runner !== "demosctl" || requiresMigration !== undefined, "runner: demosctl files require requires_migration");
+  ensure(runner !== "demosdfx" || requiresMigration !== undefined, "runner: demosdfx files require requires_migration");
   ensure(
     requiresMigration === undefined || FOLDER_NAME.test(requiresMigration),
     "requires_migration must be a migration folder name",
@@ -259,7 +268,7 @@ function parseError(sql: string, error: unknown): string {
   return `SQL does not parse${line}${metaCommandHint}: ${message}`;
 }
 
-async function lintDemosctlBody(sql: string): Promise<string[]> {
+async function lintDemosdfxBody(sql: string): Promise<string[]> {
   let statements: Node[];
   try {
     statements = statementsOf(await parse(sql));
@@ -285,13 +294,15 @@ async function lintDemosctlBody(sql: string): Promise<string[]> {
   const doBodyLint = await lintDoBodies(sql);
   problems.push(...doBodyLint.problems);
   strings.push(...doBodyLint.strings);
-  for (const [pattern, label] of BANNED_STRINGS) {
-    if (strings.some((value) => pattern.test(value))) {
-      problems.push(`${label} is not allowed anywhere in the file`);
-    }
+  for (const label of findBannedStrings(strings)) {
+    problems.push(`${label} is not allowed anywhere in the file`);
   }
   if (!statements.some(isDataFixResultTable)) {
     problems.push("missing CREATE TEMPORARY TABLE data_fix_result");
+  }
+  const lastStatement = statements.at(-1);
+  if (lastStatement === undefined || !("SelectStmt" in lastStatement)) {
+    problems.push("data fix body must end with an aggregate evidence SELECT");
   }
   return [...new Set(problems)];
 }
@@ -305,10 +316,7 @@ export async function lintFile(fileName: string, sql: string, dir: string[], mig
   }
 
   const problems: string[] = [];
-  for (const [key, target] of [
-    ["reverse", header.reverse],
-    ["reverses", header.reverses],
-  ]) {
+  for (const [key, target] of [["reverse", header.reverse], ["reverses", header.reverses]]) {
     if (target === undefined) {
       continue;
     }
@@ -318,14 +326,14 @@ export async function lintFile(fileName: string, sql: string, dir: string[], mig
       problems.push(`${key} file ${target} not found`);
     }
   }
-  if (header.runner === "demosctl") {
+  if (header.runner === "demosdfx") {
     if (header.override !== undefined) {
-      problems.push("override is not supported for runner: demosctl files");
+      problems.push("override is not supported for runner: demosdfx files");
     }
     if (header.requiresMigration !== undefined && !migrations.includes(header.requiresMigration)) {
       problems.push(`requires_migration ${header.requiresMigration} is not a folder in server/src/model/migrations`);
     }
-    problems.push(...(await lintDemosctlBody(sql)));
+    problems.push(...(await lintDemosdfxBody(sql)));
   }
   return problems;
 }

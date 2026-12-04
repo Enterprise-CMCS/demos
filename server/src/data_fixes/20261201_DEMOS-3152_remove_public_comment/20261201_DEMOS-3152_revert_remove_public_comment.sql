@@ -4,7 +4,7 @@
 -- environments:       prod
 -- expected_rows:      1
 -- source:             Reversal of the DEMOS-3152 public comment removal
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20261104004932_add_data_fix_log
 -- reverse:            none
 -- reverses:           20261201_DEMOS-3152_remove_public_comment.sql

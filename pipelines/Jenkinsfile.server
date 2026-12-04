@@ -76,12 +76,15 @@ stages {
       script {
         handleError(params.HANDLE_ERRORS) {
           if (hasChange('server/src/data_fixes') ||
-              hasChange('deployment/demosctl/lib/dataFixFile.ts') ||
-              hasChange('deployment/demosctl/commands/dataFix.ts')) {
-            dirCon('deployment', 'node') {
+              hasChange('server/src/model/migrations') ||
+              hasChange('data/data-fix-runner')) {
+            dirCon('data/data-fix-runner', 'node') {
               sh '''
               npm ci
-              npx tsx demosctl/index data-fix:lint all
+              npm run tsc:ci
+              npm run lint
+              npm run test
+              npm run demosdfx -- lint
               '''
             }
           }

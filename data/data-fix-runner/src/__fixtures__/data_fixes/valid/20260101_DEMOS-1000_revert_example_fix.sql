@@ -4,7 +4,7 @@
 -- environments:       dev, test
 -- expected_rows:      2
 -- source:             Reverse of the synthetic example fix
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20260101000000_example_migration
 -- reverse:            none
 -- reverses:           20260101_DEMOS-1000_example_fix.sql
