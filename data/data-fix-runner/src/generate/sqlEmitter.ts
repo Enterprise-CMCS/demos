@@ -64,18 +64,136 @@ function renderLiteralUpdateSwap(
   ].join("\n");
 }
 
+interface EvidenceMetric {
+  alias: string;
+  schema: string;
+  table: string;
+  whereClause: string;
+}
+
+function joinOrPredicates(predicates: string[]): string {
+  if (predicates.length === 1) {
+    return predicates[0];
+  }
+  return predicates.map((predicate) => `(${predicate})`).join(" OR ");
+}
+
 function renderEvidenceSelect(
-  strategy: Extract<ReversalStrategy, { kind: "literal-update-swap" }>,
+  reversals: ReversalStrategy[],
   direction: "forward" | "reverse",
 ): string {
-  const expectedValues = direction === "forward" ? strategy.matchCurrent : strategy.restoreSet;
-  const whereClause = formatRowPredicates(strategy.pkPredicates, expectedValues);
-  const alias = formatIdentifier(`${strategy.table}_matching_rows`);
-  return [
-    `SELECT count(*) AS ${alias}`,
-    `FROM ${formatIdentifier(strategy.schema)}.${formatIdentifier(strategy.table)}`,
-    `WHERE ${whereClause};`,
-  ].join("\n");
+  const grouped = new Map<
+    string,
+    { alias: string; schema: string; table: string; predicates: string[] }
+  >();
+
+  const addPredicate = (
+    schema: string,
+    table: string,
+    suffix: string,
+    predicate: string,
+  ): void => {
+    const key = `${schema}.${table}:${suffix}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      if (!existing.predicates.includes(predicate)) {
+        existing.predicates.push(predicate);
+      }
+      return;
+    }
+    grouped.set(key, {
+      alias: formatIdentifier(`${table}_${suffix}`),
+      schema,
+      table,
+      predicates: [predicate],
+    });
+  };
+
+  for (const strategy of reversals) {
+    if (strategy.kind === "literal-update-swap") {
+      const expectedValues =
+        direction === "forward" ? strategy.matchCurrent : strategy.restoreSet;
+      addPredicate(
+        strategy.schema,
+        strategy.table,
+        "matching_rows",
+        formatRowPredicates(strategy.pkPredicates, expectedValues),
+      );
+    } else if (strategy.kind === "fk-ordered-delete") {
+      for (const pkTuple of strategy.pkTuples) {
+        addPredicate(
+          strategy.schema,
+          strategy.table,
+          "present_rows",
+          formatRowPredicates(pkTuple, {}),
+        );
+      }
+    } else {
+      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
+    }
+  }
+
+  const metrics: EvidenceMetric[] = [...grouped.values()].map((entry) => ({
+    alias: entry.alias,
+    schema: entry.schema,
+    table: entry.table,
+    whereClause: joinOrPredicates(entry.predicates),
+  }));
+
+  if (metrics.length === 1) {
+    const [metric] = metrics;
+    return [
+      `SELECT count(*) AS ${metric.alias}`,
+      `FROM ${formatIdentifier(metric.schema)}.${formatIdentifier(metric.table)}`,
+      `WHERE ${metric.whereClause};`,
+    ].join("\n");
+  }
+
+  const subqueries = metrics.map(
+    (metric) =>
+      `  (SELECT count(*) FROM ${formatIdentifier(metric.schema)}.${formatIdentifier(metric.table)} WHERE ${metric.whereClause}) AS ${metric.alias}`,
+  );
+  return `SELECT\n${subqueries.join(",\n")};`;
+}
+
+function pickDollarTag(sqlParts: string[]): string {
+  if (!sqlParts.some((part) => part.includes("$$"))) {
+    return "$$";
+  }
+  for (let suffix = 0; ; suffix += 1) {
+    const tag = suffix === 0 ? "$demosdfx$" : `$demosdfx_${suffix}$`;
+    if (!sqlParts.some((part) => part.includes(tag))) {
+      return tag;
+    }
+  }
+}
+
+function renderFkOrderedDelete(
+  strategy: Extract<ReversalStrategy, { kind: "fk-ordered-delete" }>,
+): string[] {
+  return [...strategy.pkTuples].reverse().map((pkTuple) => {
+    const wherePredicates = Object.entries(pkTuple).map(([col, literal]) =>
+      formatWherePredicate(col, literal),
+    );
+    return [
+      `DELETE FROM ${formatIdentifier(strategy.schema)}.${formatIdentifier(strategy.table)}`,
+      `WHERE ${wherePredicates.join(" AND ")}`,
+    ].join("\n");
+  });
+}
+
+function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
+  const statements: string[] = [];
+  for (const strategy of reversals) {
+    if (strategy.kind === "literal-update-swap") {
+      statements.push(renderLiteralUpdateSwap(strategy));
+    } else if (strategy.kind === "fk-ordered-delete") {
+      statements.push(...renderFkOrderedDelete(strategy));
+    } else {
+      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
+    }
+  }
+  return statements;
 }
 
 function wrapSingleStatementCte(dmlSql: string, evidenceSql: string): string {
@@ -93,8 +211,43 @@ function wrapSingleStatementCte(dmlSql: string, evidenceSql: string): string {
   ].join("\n");
 }
 
+function wrapDoBlock(
+  statements: string[],
+  expectedRows: number,
+  evidenceSql: string,
+): string {
+  const tag = pickDollarTag(statements);
+  const statementBlocks = statements.map((stmtSql) =>
+    [
+      `${indentBlock(stmtSql, "  ")};`,
+      "  GET DIAGNOSTICS v_rows = ROW_COUNT;",
+      "  v_total_rows := v_total_rows + v_rows;",
+    ].join("\n"),
+  );
+
+  return [
+    "CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;",
+    "",
+    `DO ${tag}`,
+    "DECLARE",
+    "  v_rows INT;",
+    "  v_total_rows INT := 0;",
+    "BEGIN",
+    statementBlocks.join("\n\n"),
+    "",
+    `  IF v_total_rows <> ${expectedRows} THEN`,
+    `    RAISE EXCEPTION 'Expected % rows affected, got %', ${expectedRows}, v_total_rows;`,
+    "  END IF;",
+    "",
+    "  INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);",
+    `END ${tag};`,
+    "",
+    evidenceSql,
+  ].join("\n");
+}
+
 export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
-  const { meta, forwardFileName, reverseFileName, forwardSlices, reversals } = plan;
+  const { meta, forwardFileName, reverseFileName, forwardSlices, historyGuardTables, reversals } = plan;
 
   const forwardHeader = formatHeader([
     ["ticket", meta.ticket],
@@ -121,18 +274,24 @@ export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
     ["reverses", forwardFileName],
   ]);
 
-  if (forwardSlices.length !== 1 || reversals.length !== 1 || reversals[0].kind !== "literal-update-swap") {
-    throw new Error("only single-statement literal-update-swap plans are currently supported by emitSqlPair");
-  }
+  const forwardEvidence = renderEvidenceSelect(reversals, "forward");
+  const reverseEvidence = renderEvidenceSelect(reversals, "reverse");
 
-  const forwardBody = wrapSingleStatementCte(
-    forwardSlices[0],
-    renderEvidenceSelect(reversals[0], "forward"),
-  );
-  const reverseBody = wrapSingleStatementCte(
-    renderLiteralUpdateSwap(reversals[0]),
-    renderEvidenceSelect(reversals[0], "reverse"),
-  );
+  const forwardBody =
+    forwardSlices.length === 1 &&
+    historyGuardTables.length === 0 &&
+    reversals.length === 1 &&
+    reversals[0].kind === "literal-update-swap"
+      ? wrapSingleStatementCte(forwardSlices[0], forwardEvidence)
+      : wrapDoBlock(forwardSlices, meta.expectedRows, forwardEvidence);
+
+  const reverseStatements = renderReversalStatements(reversals);
+  const reverseBody =
+    reversals.length === 1 &&
+    reversals[0].kind === "literal-update-swap" &&
+    reverseStatements.length === 1
+      ? wrapSingleStatementCte(reverseStatements[0], reverseEvidence)
+      : wrapDoBlock(reverseStatements, meta.expectedRows, reverseEvidence);
 
   return {
     forwardSql: `${forwardHeader}\n\n${forwardBody}\n`,
