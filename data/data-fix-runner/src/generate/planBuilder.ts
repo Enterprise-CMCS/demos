@@ -1,5 +1,6 @@
 import { sortTablesChildrenFirst } from "./schemaCatalog";
 import type {
+  AnalyzedDeleteStatement,
   AnalyzedInsertStatement,
   AnalyzedStatement,
   AnalyzedUpdateStatement,
@@ -113,40 +114,52 @@ function validateTableAndColumns(stmt: AnalyzedStatement, catalog: SchemaCatalog
   return tableSchema;
 }
 
-function planBijectiveUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSchema): ReversalStrategy {
+type BijectiveResult =
+  | { ok: true; strategy: Extract<ReversalStrategy, { kind: "literal-update-swap" }> }
+  | { ok: false; reason: string };
+
+function tryPlanBijectiveUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSchema): BijectiveResult {
   if (stmt.hasWithClause || stmt.hasFromClause) {
-    throw new Error(
-      `UPDATE on demos_app.${stmt.table} uses a WITH or FROM clause and is not bijective for literal value swap`,
-    );
+    return {
+      ok: false,
+      reason: `UPDATE on demos_app.${stmt.table} uses a WITH or FROM clause and is not bijective for literal value swap`,
+    };
   }
   if (stmt.hasNonLiteralSet) {
-    throw new Error(
-      `UPDATE on demos_app.${stmt.table} must assign static literal values in SET for literal value swap`,
-    );
+    return {
+      ok: false,
+      reason: `UPDATE on demos_app.${stmt.table} must assign static literal values in SET for literal value swap`,
+    };
   }
   if (stmt.hasComplexWhere) {
-    throw new Error(
-      `UPDATE on demos_app.${stmt.table} must use simple AND equality predicates in WHERE for literal value swap`,
-    );
+    return {
+      ok: false,
+      reason: `UPDATE on demos_app.${stmt.table} must use simple AND equality predicates in WHERE for literal value swap`,
+    };
   }
   if (tableSchema.primaryKey.length === 0) {
-    throw new Error(`table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`);
+    return {
+      ok: false,
+      reason: `table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`,
+    };
   }
 
   const missingPk = tableSchema.primaryKey.filter(
     (pk) => !(pk in stmt.whereEqualityPredicates) || stmt.whereEqualityPredicates[pk] === "NULL",
   );
   if (missingPk.length > 0) {
-    throw new Error(
-      `UPDATE on demos_app.${stmt.table} is not bijective: WHERE must pin primary key column(s): ${missingPk.join(", ")}`,
-    );
+    return {
+      ok: false,
+      reason: `UPDATE on demos_app.${stmt.table} is not bijective: WHERE must pin primary key column(s): ${missingPk.join(", ")}`,
+    };
   }
 
   const missingPrior = stmt.setColumns.filter((col) => !(col in stmt.whereEqualityPredicates));
   if (missingPrior.length > 0) {
-    throw new Error(
-      `UPDATE on demos_app.${stmt.table} is not bijective: WHERE must pin prior value(s) for modified column(s): ${missingPrior.join(", ")}`,
-    );
+    return {
+      ok: false,
+      reason: `UPDATE on demos_app.${stmt.table} is not bijective: WHERE must pin prior value(s) for modified column(s): ${missingPrior.join(", ")}`,
+    };
   }
 
   const pkPredicates: Record<string, string> = {};
@@ -162,28 +175,65 @@ function planBijectiveUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSc
   }
 
   return {
-    kind: "literal-update-swap",
-    schema: stmt.schema,
-    table: stmt.table,
-    pkPredicates,
-    restoreSet,
-    matchCurrent,
+    ok: true,
+    strategy: {
+      kind: "literal-update-swap",
+      schema: stmt.schema,
+      table: stmt.table,
+      pkPredicates,
+      restoreSet,
+      matchCurrent,
+    },
   };
 }
 
-function planStaticPkInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): ReversalStrategy {
+function planUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSchema): ReversalStrategy {
+  const bijective = tryPlanBijectiveUpdate(stmt, tableSchema);
+  if (bijective.ok) {
+    return bijective.strategy;
+  }
+
+  if (tableSchema.historyTable) {
+    if (tableSchema.primaryKey.length === 0) {
+      throw new Error(`table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`);
+    }
+    return {
+      kind: "history-restore-update",
+      schema: stmt.schema,
+      table: stmt.table,
+      historyTable: tableSchema.historyTable.tableName,
+      pkColumns: tableSchema.primaryKey,
+      columns: tableSchema.historyTable.columns,
+    };
+  }
+
+  throw new Error(
+    `${bijective.reason}; and demos_app.${stmt.table} has no history trigger in history_triggers.sql for history-based reversal`,
+  );
+}
+
+type StaticPkInsertResult =
+  | { ok: true; strategy: Extract<ReversalStrategy, { kind: "fk-ordered-delete" }> }
+  | { ok: false; reason: string };
+
+function tryPlanStaticPkInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): StaticPkInsertResult {
   if (stmt.hasOnConflictNothing) {
-    throw new Error(
-      `INSERT ... ON CONFLICT DO NOTHING on demos_app.${stmt.table} cannot be reversed by static PK DELETE because pre-existing rows may be skipped`,
-    );
+    return {
+      ok: false,
+      reason: `INSERT ... ON CONFLICT DO NOTHING on demos_app.${stmt.table} cannot be reversed by static PK DELETE because pre-existing rows may be skipped`,
+    };
   }
   if (tableSchema.primaryKey.length === 0) {
-    throw new Error(`table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`);
+    return {
+      ok: false,
+      reason: `table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`,
+    };
   }
   if (!stmt.valuesRows || stmt.valuesRows.length === 0) {
-    throw new Error(
-      `INSERT on demos_app.${stmt.table} must specify explicit columns and static VALUES rows to extract primary keys`,
-    );
+    return {
+      ok: false,
+      reason: `INSERT on demos_app.${stmt.table} must specify explicit columns and static VALUES rows to extract primary keys`,
+    };
   }
 
   const pkTuples: Record<string, string>[] = [];
@@ -193,9 +243,10 @@ function planStaticPkInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSch
     for (const pk of tableSchema.primaryKey) {
       const literal = row[pk];
       if (!literal || literal === "NULL") {
-        throw new Error(
-          `INSERT on demos_app.${stmt.table} (row ${rowIndex + 1}) is missing a static literal for primary key column "${pk}"`,
-        );
+        return {
+          ok: false,
+          reason: `INSERT on demos_app.${stmt.table} (row ${rowIndex + 1}) is missing a static literal for primary key column "${pk}"`,
+        };
       }
       pkTuple[pk] = literal;
     }
@@ -203,21 +254,91 @@ function planStaticPkInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSch
   }
 
   return {
-    kind: "fk-ordered-delete",
-    schema: stmt.schema,
-    table: stmt.table,
-    pkTuples,
+    ok: true,
+    strategy: {
+      kind: "fk-ordered-delete",
+      schema: stmt.schema,
+      table: stmt.table,
+      pkTuples,
+    },
   };
 }
 
-function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog): ReversalStrategy[] {
-  const reversed = [...rawReversals].reverse();
-  const deleteSlots: number[] = [];
-  const deleteStrategies: Extract<ReversalStrategy, { kind: "fk-ordered-delete" }>[] = [];
+function planInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): ReversalStrategy {
+  const staticPk = tryPlanStaticPkInsert(stmt, tableSchema);
+  if (staticPk.ok) {
+    return staticPk.strategy;
+  }
 
+  if (tableSchema.historyTable) {
+    if (tableSchema.primaryKey.length === 0) {
+      throw new Error(`table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`);
+    }
+    return {
+      kind: "history-delete-inserted",
+      schema: stmt.schema,
+      table: stmt.table,
+      historyTable: tableSchema.historyTable.tableName,
+      pkColumns: tableSchema.primaryKey,
+    };
+  }
+
+  throw new Error(
+    `${staticPk.reason}; and demos_app.${stmt.table} has no history trigger in history_triggers.sql for history-based reversal`,
+  );
+}
+
+function planDelete(stmt: AnalyzedDeleteStatement, tableSchema: TableSchema): ReversalStrategy {
+  if (!tableSchema.historyTable) {
+    throw new Error(
+      `DELETE on demos_app.${stmt.table} cannot be reversed deterministically because demos_app.${stmt.table} has no history trigger in history_triggers.sql`,
+    );
+  }
+  return {
+    kind: "history-restore-delete",
+    schema: stmt.schema,
+    table: stmt.table,
+    historyTable: tableSchema.historyTable.tableName,
+    columns: tableSchema.historyTable.columns,
+  };
+}
+
+function isHistoryStrategy(
+  strategy: ReversalStrategy,
+): strategy is Extract<
+  ReversalStrategy,
+  {
+    kind:
+      | "history-delete-inserted"
+      | "history-restore-delete"
+      | "history-restore-update"
+      | "history-restore-upsert";
+  }
+> {
+  return strategy.kind.startsWith("history-");
+}
+
+function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog): ReversalStrategy[] {
+  const reversed: ReversalStrategy[] = [];
+  const seenHistoryKeys = new Set<string>();
+
+  for (const strategy of [...rawReversals].reverse()) {
+    if (isHistoryStrategy(strategy)) {
+      const key = `${strategy.kind}:${strategy.schema}.${strategy.table}`;
+      if (seenHistoryKeys.has(key)) {
+        continue;
+      }
+      seenHistoryKeys.add(key);
+    }
+    reversed.push(strategy);
+  }
+
+  // Ensure DELETE-based reversals run children-before-parents.
+  const deleteSlots: number[] = [];
+  const deleteStrategies: ReversalStrategy[] = [];
   for (let i = 0; i < reversed.length; i += 1) {
     const strategy = reversed[i];
-    if (strategy.kind === "fk-ordered-delete") {
+    if (strategy.kind === "fk-ordered-delete" || strategy.kind === "history-delete-inserted") {
       deleteSlots.push(i);
       deleteStrategies.push(strategy);
     }
@@ -242,6 +363,36 @@ function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog
     }
   }
 
+  // Ensure INSERT-based restorations run parents-before-children.
+  const restoreInsertSlots: number[] = [];
+  const restoreInsertStrategies: ReversalStrategy[] = [];
+  for (let i = 0; i < reversed.length; i += 1) {
+    const strategy = reversed[i];
+    if (strategy.kind === "history-restore-delete") {
+      restoreInsertSlots.push(i);
+      restoreInsertStrategies.push(strategy);
+    }
+  }
+
+  if (restoreInsertStrategies.length > 1) {
+    const orderedParentsFirst = sortTablesChildrenFirst(
+      restoreInsertStrategies.map((strategy) => strategy.table),
+      catalog,
+    ).reverse();
+    const tableRank = new Map<string, number>(orderedParentsFirst.map((table, idx) => [table, idx]));
+    const sortedInserts = restoreInsertStrategies
+      .map((strategy, originalIdx) => ({ strategy, originalIdx }))
+      .sort((a, b) => {
+        const rankDiff = (tableRank.get(a.strategy.table) ?? 0) - (tableRank.get(b.strategy.table) ?? 0);
+        return rankDiff !== 0 ? rankDiff : a.originalIdx - b.originalIdx;
+      })
+      .map((entry) => entry.strategy);
+
+    for (let i = 0; i < restoreInsertSlots.length; i += 1) {
+      reversed[restoreInsertSlots[i]] = sortedInserts[i];
+    }
+  }
+
   return reversed;
 }
 
@@ -258,6 +409,8 @@ export function buildGenerationPlan(
   const resolvedMeta = resolveGenerateMeta(meta, defaultMigration);
   const rawReversals: ReversalStrategy[] = [];
   const forwardSlices: string[] = [];
+  const historyGuardTables: string[] = [];
+  const seenHistoryGuards = new Set<string>();
 
   for (const stmt of statements) {
     if (stmt.hasReturning) {
@@ -266,15 +419,25 @@ export function buildGenerationPlan(
     const tableSchema = validateTableAndColumns(stmt, catalog);
     forwardSlices.push(stmt.rawSql);
 
+    let strategy: ReversalStrategy;
     if (stmt.operation === "update") {
-      rawReversals.push(planBijectiveUpdate(stmt, tableSchema));
+      strategy = planUpdate(stmt, tableSchema);
     } else if (stmt.operation === "insert") {
-      rawReversals.push(planStaticPkInsert(stmt, tableSchema));
+      strategy = planInsert(stmt, tableSchema);
+    } else if (stmt.operation === "delete") {
+      strategy = planDelete(stmt, tableSchema);
     } else {
       throw new Error(
-        `${stmt.operation.toUpperCase()} statements are not yet supported; provide bijective UPDATE or static-PK INSERT statements`,
+        `${stmt.operation.toUpperCase()} statements are not yet supported; provide INSERT, UPDATE, or DELETE statements`,
       );
     }
+
+    if (isHistoryStrategy(strategy) && !seenHistoryGuards.has(strategy.historyTable)) {
+      seenHistoryGuards.add(strategy.historyTable);
+      historyGuardTables.push(strategy.historyTable);
+    }
+
+    rawReversals.push(strategy);
   }
 
   const reversals = orderReversals(rawReversals, catalog);
@@ -288,7 +451,7 @@ export function buildGenerationPlan(
     folderName: baseName,
     meta: resolvedMeta,
     forwardSlices,
-    historyGuardTables: [],
+    historyGuardTables,
     reversals,
     warnings: [],
   };
