@@ -1,3 +1,4 @@
+import { FOLDER_NAME, PLACEHOLDER } from "../dataFixFile";
 import { sortTablesChildrenFirst } from "./schemaCatalog";
 import type {
   AnalyzedDeleteStatement,
@@ -10,13 +11,12 @@ import type {
   ReversalStrategy,
   SchemaCatalog,
   TableSchema,
+  TriggerEvent,
 } from "./types";
 
 const TICKET_PATTERN = /^DEMOS-\d+$/;
 const SLUG_PATTERN = /^[a-z0-9_]+$/;
 const DATE_PREFIX_PATTERN = /^\d{8}$/;
-const FOLDER_NAME_PATTERN = /^[^/\\]+$/;
-const PLACEHOLDER_PATTERN = /<[^>]*>/;
 
 function todayUtcPrefix(): string {
   return new Date().toISOString().slice(0, 10).replaceAll("-", "");
@@ -27,7 +27,7 @@ function assertNonEmptyField(name: string, value: string | undefined): string {
   if (trimmed === "") {
     throw new Error(`missing required metadata field: ${name}`);
   }
-  if (PLACEHOLDER_PATTERN.test(trimmed)) {
+  if (PLACEHOLDER.test(trimmed)) {
     throw new Error(`metadata field ${name} must not contain angle-bracket placeholders`);
   }
   return trimmed;
@@ -70,7 +70,7 @@ export function resolveGenerateMeta(meta: GenerateMeta, defaultMigration?: strin
   if (requiresMigration === "") {
     throw new Error("requires_migration is required and no migrations were found to default to");
   }
-  if (!FOLDER_NAME_PATTERN.test(requiresMigration) || PLACEHOLDER_PATTERN.test(requiresMigration)) {
+  if (!FOLDER_NAME.test(requiresMigration) || PLACEHOLDER.test(requiresMigration)) {
     throw new Error(`requires_migration must be a valid migration folder name, got: ${requiresMigration}`);
   }
 
@@ -187,6 +187,12 @@ function tryPlanBijectiveUpdate(stmt: AnalyzedUpdateStatement, tableSchema: Tabl
   };
 }
 
+function assertHasPrimaryKey(tableSchema: TableSchema): void {
+  if (tableSchema.primaryKey.length === 0) {
+    throw new Error(`table "demos_app.${tableSchema.tableName}" has no primary key defined in Prisma schema`);
+  }
+}
+
 function planUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSchema): ReversalStrategy {
   const bijective = tryPlanBijectiveUpdate(stmt, tableSchema);
   if (bijective.ok) {
@@ -194,9 +200,7 @@ function planUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSchema): Re
   }
 
   if (tableSchema.historyTable) {
-    if (tableSchema.primaryKey.length === 0) {
-      throw new Error(`table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`);
-    }
+    assertHasPrimaryKey(tableSchema);
     return {
       kind: "history-restore-update",
       schema: stmt.schema,
@@ -271,9 +275,7 @@ function planInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): Re
   }
 
   if (tableSchema.historyTable) {
-    if (tableSchema.primaryKey.length === 0) {
-      throw new Error(`table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`);
-    }
+    assertHasPrimaryKey(tableSchema);
     return {
       kind: "history-delete-inserted",
       schema: stmt.schema,
@@ -294,9 +296,7 @@ function planUpsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): Re
       `UPSERT (INSERT ... ON CONFLICT DO UPDATE) on demos_app.${stmt.table} cannot be reversed deterministically because demos_app.${stmt.table} has no history trigger in history_triggers.sql`,
     );
   }
-  if (tableSchema.primaryKey.length === 0) {
-    throw new Error(`table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`);
-  }
+  assertHasPrimaryKey(tableSchema);
   return {
     kind: "history-restore-upsert",
     schema: stmt.schema,
@@ -337,6 +337,38 @@ function isHistoryStrategy(
   return strategy.kind.startsWith("history-");
 }
 
+function reorderMatchingSlots(
+  reversals: ReversalStrategy[],
+  predicate: (strategy: ReversalStrategy) => boolean,
+  orderTables: (tables: string[]) => string[],
+): void {
+  const slots: number[] = [];
+  const matching: ReversalStrategy[] = [];
+  for (let i = 0; i < reversals.length; i += 1) {
+    if (predicate(reversals[i])) {
+      slots.push(i);
+      matching.push(reversals[i]);
+    }
+  }
+  if (matching.length <= 1) {
+    return;
+  }
+
+  const orderedTables = orderTables(matching.map((strategy) => strategy.table));
+  const tableRank = new Map<string, number>(orderedTables.map((table, idx) => [table, idx]));
+  const sorted = matching
+    .map((strategy, originalIdx) => ({ strategy, originalIdx }))
+    .sort((a, b) => {
+      const rankDiff = (tableRank.get(a.strategy.table) ?? 0) - (tableRank.get(b.strategy.table) ?? 0);
+      return rankDiff !== 0 ? rankDiff : a.originalIdx - b.originalIdx;
+    })
+    .map((entry) => entry.strategy);
+
+  for (let i = 0; i < slots.length; i += 1) {
+    reversals[slots[i]] = sorted[i];
+  }
+}
+
 function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog): ReversalStrategy[] {
   const reversed: ReversalStrategy[] = [];
   const seenHistoryKeys = new Set<string>();
@@ -353,73 +385,26 @@ function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog
   }
 
   // Ensure DELETE-based reversals run children-before-parents.
-  const deleteSlots: number[] = [];
-  const deleteStrategies: ReversalStrategy[] = [];
-  for (let i = 0; i < reversed.length; i += 1) {
-    const strategy = reversed[i];
-    if (
+  reorderMatchingSlots(
+    reversed,
+    (strategy) =>
       strategy.kind === "fk-ordered-delete"
       || strategy.kind === "history-delete-inserted"
-      || strategy.kind === "history-restore-upsert"
-    ) {
-      deleteSlots.push(i);
-      deleteStrategies.push(strategy);
-    }
-  }
-
-  if (deleteStrategies.length > 1) {
-    const orderedTables = sortTablesChildrenFirst(
-      deleteStrategies.map((strategy) => strategy.table),
-      catalog,
-    );
-    const tableRank = new Map<string, number>(orderedTables.map((table, idx) => [table, idx]));
-    const sortedDeletes = deleteStrategies
-      .map((strategy, originalIdx) => ({ strategy, originalIdx }))
-      .sort((a, b) => {
-        const rankDiff = (tableRank.get(a.strategy.table) ?? 0) - (tableRank.get(b.strategy.table) ?? 0);
-        return rankDiff !== 0 ? rankDiff : a.originalIdx - b.originalIdx;
-      })
-      .map((entry) => entry.strategy);
-
-    for (let i = 0; i < deleteSlots.length; i += 1) {
-      reversed[deleteSlots[i]] = sortedDeletes[i];
-    }
-  }
+      || strategy.kind === "history-restore-upsert",
+    (tables) => sortTablesChildrenFirst(tables, catalog),
+  );
 
   // Ensure INSERT-based restorations run parents-before-children.
-  const restoreInsertSlots: number[] = [];
-  const restoreInsertStrategies: ReversalStrategy[] = [];
-  for (let i = 0; i < reversed.length; i += 1) {
-    const strategy = reversed[i];
-    if (strategy.kind === "history-restore-delete") {
-      restoreInsertSlots.push(i);
-      restoreInsertStrategies.push(strategy);
-    }
-  }
-
-  if (restoreInsertStrategies.length > 1) {
-    const orderedParentsFirst = sortTablesChildrenFirst(
-      restoreInsertStrategies.map((strategy) => strategy.table),
-      catalog,
-    ).reverse();
-    const tableRank = new Map<string, number>(orderedParentsFirst.map((table, idx) => [table, idx]));
-    const sortedInserts = restoreInsertStrategies
-      .map((strategy, originalIdx) => ({ strategy, originalIdx }))
-      .sort((a, b) => {
-        const rankDiff = (tableRank.get(a.strategy.table) ?? 0) - (tableRank.get(b.strategy.table) ?? 0);
-        return rankDiff !== 0 ? rankDiff : a.originalIdx - b.originalIdx;
-      })
-      .map((entry) => entry.strategy);
-
-    for (let i = 0; i < restoreInsertSlots.length; i += 1) {
-      reversed[restoreInsertSlots[i]] = sortedInserts[i];
-    }
-  }
+  reorderMatchingSlots(
+    reversed,
+    (strategy) => strategy.kind === "history-restore-delete",
+    (tables) => sortTablesChildrenFirst(tables, catalog).reverse(),
+  );
 
   return reversed;
 }
 
-function relevantTriggerEvents(operation: AnalyzedStatement["operation"]): string[] {
+function relevantTriggerEvents(operation: AnalyzedStatement["operation"]): TriggerEvent[] {
   switch (operation) {
     case "update":
       return ["UPDATE"];
