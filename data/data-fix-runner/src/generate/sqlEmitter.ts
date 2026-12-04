@@ -66,6 +66,7 @@ function renderLiteralUpdateSwap(
 
 interface EvidenceMetric {
   alias: string;
+  countExpr: string;
   schema: string;
   table: string;
   whereClause: string;
@@ -84,16 +85,17 @@ function renderEvidenceSelect(
 ): string {
   const grouped = new Map<
     string,
-    { alias: string; schema: string; table: string; predicates: string[] }
+    { alias: string; countExpr: string; schema: string; table: string; predicates: string[] }
   >();
 
-  const addPredicate = (
+  const addMetric = (
+    key: string,
     schema: string,
     table: string,
-    suffix: string,
+    aliasName: string,
+    countExpr: string,
     predicate: string,
   ): void => {
-    const key = `${schema}.${table}:${suffix}`;
     const existing = grouped.get(key);
     if (existing) {
       if (!existing.predicates.includes(predicate)) {
@@ -102,7 +104,8 @@ function renderEvidenceSelect(
       return;
     }
     grouped.set(key, {
-      alias: formatIdentifier(`${table}_${suffix}`),
+      alias: formatIdentifier(aliasName),
+      countExpr,
       schema,
       table,
       predicates: [predicate],
@@ -113,21 +116,57 @@ function renderEvidenceSelect(
     if (strategy.kind === "literal-update-swap") {
       const expectedValues =
         direction === "forward" ? strategy.matchCurrent : strategy.restoreSet;
-      addPredicate(
+      addMetric(
+        `${strategy.schema}.${strategy.table}:matching_rows`,
         strategy.schema,
         strategy.table,
-        "matching_rows",
+        `${strategy.table}_matching_rows`,
+        "count(*)",
         formatRowPredicates(strategy.pkPredicates, expectedValues),
       );
     } else if (strategy.kind === "fk-ordered-delete") {
       for (const pkTuple of strategy.pkTuples) {
-        addPredicate(
+        addMetric(
+          `${strategy.schema}.${strategy.table}:present_rows`,
           strategy.schema,
           strategy.table,
-          "present_rows",
+          `${strategy.table}_present_rows`,
+          "count(*)",
           formatRowPredicates(pkTuple, {}),
         );
       }
+    } else if (strategy.kind === "history-restore-delete") {
+      const revisionType = direction === "forward" ? "D" : "I";
+      const suffix = direction === "forward" ? "deleted_rows" : "restored_rows";
+      addMetric(
+        `${strategy.schema}.${strategy.historyTable}:${revisionType}:${suffix}`,
+        strategy.schema,
+        strategy.historyTable,
+        `${strategy.table}_${suffix}`,
+        `count(*) FILTER (WHERE revision_type = '${revisionType}')`,
+        "modified_at = CURRENT_TIMESTAMP",
+      );
+    } else if (strategy.kind === "history-restore-update") {
+      const suffix = direction === "forward" ? "updated_rows" : "restored_rows";
+      addMetric(
+        `${strategy.schema}.${strategy.historyTable}:U:${suffix}`,
+        strategy.schema,
+        strategy.historyTable,
+        `${strategy.table}_${suffix}`,
+        "count(*) FILTER (WHERE revision_type = 'U')",
+        "modified_at = CURRENT_TIMESTAMP",
+      );
+    } else if (strategy.kind === "history-delete-inserted") {
+      const revisionType = direction === "forward" ? "I" : "D";
+      const suffix = direction === "forward" ? "inserted_rows" : "deleted_rows";
+      addMetric(
+        `${strategy.schema}.${strategy.historyTable}:${revisionType}:${suffix}`,
+        strategy.schema,
+        strategy.historyTable,
+        `${strategy.table}_${suffix}`,
+        `count(*) FILTER (WHERE revision_type = '${revisionType}')`,
+        "modified_at = CURRENT_TIMESTAMP",
+      );
     } else {
       throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
     }
@@ -135,6 +174,7 @@ function renderEvidenceSelect(
 
   const metrics: EvidenceMetric[] = [...grouped.values()].map((entry) => ({
     alias: entry.alias,
+    countExpr: entry.countExpr,
     schema: entry.schema,
     table: entry.table,
     whereClause: joinOrPredicates(entry.predicates),
@@ -143,7 +183,7 @@ function renderEvidenceSelect(
   if (metrics.length === 1) {
     const [metric] = metrics;
     return [
-      `SELECT count(*) AS ${metric.alias}`,
+      `SELECT ${metric.countExpr} AS ${metric.alias}`,
       `FROM ${formatIdentifier(metric.schema)}.${formatIdentifier(metric.table)}`,
       `WHERE ${metric.whereClause};`,
     ].join("\n");
@@ -151,7 +191,7 @@ function renderEvidenceSelect(
 
   const subqueries = metrics.map(
     (metric) =>
-      `  (SELECT count(*) FROM ${formatIdentifier(metric.schema)}.${formatIdentifier(metric.table)} WHERE ${metric.whereClause}) AS ${metric.alias}`,
+      `  (SELECT ${metric.countExpr} FROM ${formatIdentifier(metric.schema)}.${formatIdentifier(metric.table)} WHERE ${metric.whereClause}) AS ${metric.alias}`,
   );
   return `SELECT\n${subqueries.join(",\n")};`;
 }
@@ -182,6 +222,110 @@ function renderFkOrderedDelete(
   });
 }
 
+function formatSqlString(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+function renderHistoryRestoreDelete(
+  strategy: Extract<ReversalStrategy, { kind: "history-restore-delete" }>,
+): string {
+  const schema = formatIdentifier(strategy.schema);
+  const table = formatIdentifier(strategy.table);
+  const historyTable = formatIdentifier(strategy.historyTable);
+  const colList = strategy.columns.map(formatIdentifier).join(", ");
+  const selectList = strategy.columns.map((col) => `history.${formatIdentifier(col)}`).join(", ");
+
+  return [
+    `INSERT INTO ${schema}.${table} (${colList})`,
+    `SELECT ${selectList}`,
+    `FROM ${schema}.${historyTable} AS history`,
+    "WHERE history.modified_at = v_applied_at",
+    "  AND history.revision_type = 'D'",
+  ].join("\n");
+}
+
+function renderHistoryRestoreUpdate(
+  strategy: Extract<ReversalStrategy, { kind: "history-restore-update" }>,
+): string {
+  const schema = formatIdentifier(strategy.schema);
+  const table = formatIdentifier(strategy.table);
+  const historyTable = formatIdentifier(strategy.historyTable);
+  const pkSet = new Set(strategy.pkColumns);
+  const updateCols = strategy.columns.filter((col) => !pkSet.has(col));
+  const colsToRestore = updateCols.length > 0 ? updateCols : strategy.columns;
+
+  const setClauses = colsToRestore
+    .map((col) => {
+      const id = formatIdentifier(col);
+      return `${id} = prev.${id}`;
+    })
+    .join(",\n    ");
+
+  const curPkCols = strategy.pkColumns.map((pk) => `cur.${formatIdentifier(pk)}`).join(", ");
+  const prevSelectCols = colsToRestore.map((col) => `p.${formatIdentifier(col)}`).join(", ");
+  const prevPkMatch = strategy.pkColumns
+    .map((pk) => {
+      const id = formatIdentifier(pk);
+      return `p.${id} = changed.${id}`;
+    })
+    .join(" AND ");
+  const targetPkMatch = strategy.pkColumns
+    .map((pk) => {
+      const id = formatIdentifier(pk);
+      return `target.${id} = changed.${id}`;
+    })
+    .join(" AND ");
+
+  return [
+    `UPDATE ${schema}.${table} AS target`,
+    `SET ${setClauses}`,
+    "FROM (",
+    `  SELECT DISTINCT ON (${curPkCols})`,
+    `    ${curPkCols},`,
+    "    cur.revision_id AS first_revision_id",
+    `  FROM ${schema}.${historyTable} AS cur`,
+    "  WHERE cur.modified_at = v_applied_at",
+    "    AND cur.revision_type = 'U'",
+    `  ORDER BY ${curPkCols}, cur.revision_id ASC`,
+    ") AS changed",
+    "CROSS JOIN LATERAL (",
+    `  SELECT ${prevSelectCols}`,
+    `  FROM ${schema}.${historyTable} AS p`,
+    `  WHERE ${prevPkMatch}`,
+    "    AND p.revision_id < changed.first_revision_id",
+    "  ORDER BY p.revision_id DESC",
+    "  LIMIT 1",
+    ") AS prev",
+    `WHERE ${targetPkMatch}`,
+  ].join("\n");
+}
+
+function renderHistoryDeleteInserted(
+  strategy: Extract<ReversalStrategy, { kind: "history-delete-inserted" }>,
+): string {
+  const schema = formatIdentifier(strategy.schema);
+  const table = formatIdentifier(strategy.table);
+  const historyTable = formatIdentifier(strategy.historyTable);
+  const hPkCols = strategy.pkColumns.map((pk) => `h.${formatIdentifier(pk)}`).join(", ");
+  const targetPkMatch = strategy.pkColumns
+    .map((pk) => {
+      const id = formatIdentifier(pk);
+      return `target.${id} = inserted.${id}`;
+    })
+    .join(" AND ");
+
+  return [
+    `DELETE FROM ${schema}.${table} AS target`,
+    "USING (",
+    `  SELECT DISTINCT ${hPkCols}`,
+    `  FROM ${schema}.${historyTable} AS h`,
+    "  WHERE h.modified_at = v_applied_at",
+    "    AND h.revision_type = 'I'",
+    ") AS inserted",
+    `WHERE ${targetPkMatch}`,
+  ].join("\n");
+}
+
 function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
   const statements: string[] = [];
   for (const strategy of reversals) {
@@ -189,6 +333,12 @@ function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
       statements.push(renderLiteralUpdateSwap(strategy));
     } else if (strategy.kind === "fk-ordered-delete") {
       statements.push(...renderFkOrderedDelete(strategy));
+    } else if (strategy.kind === "history-restore-delete") {
+      statements.push(renderHistoryRestoreDelete(strategy));
+    } else if (strategy.kind === "history-restore-update") {
+      statements.push(renderHistoryRestoreUpdate(strategy));
+    } else if (strategy.kind === "history-delete-inserted") {
+      statements.push(renderHistoryDeleteInserted(strategy));
     } else {
       throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
     }
@@ -211,35 +361,88 @@ function wrapSingleStatementCte(dmlSql: string, evidenceSql: string): string {
   ].join("\n");
 }
 
-function wrapDoBlock(
-  statements: string[],
-  expectedRows: number,
-  evidenceSql: string,
-): string {
+interface DoBlockOptions {
+  expectedRows: number;
+  evidenceSql: string;
+  historyGuardTables?: string[];
+  lookupAppliedAtForFile?: string;
+}
+
+function wrapDoBlock(statements: string[], options: DoBlockOptions): string {
+  const { expectedRows, evidenceSql, historyGuardTables = [], lookupAppliedAtForFile } = options;
   const tag = pickDollarTag(statements);
-  const statementBlocks = statements.map((stmtSql) =>
+  const declarations = [
+    "  v_rows INT;",
+    "  v_total_rows INT := 0;",
+  ];
+  if (lookupAppliedAtForFile) {
+    declarations.push("  v_applied_at TIMESTAMPTZ;");
+  }
+
+  const bodySections: string[] = [];
+
+  if (lookupAppliedAtForFile) {
+    const fileLiteral = formatSqlString(lookupAppliedAtForFile);
+    bodySections.push(
+      [
+        "  SELECT applied_at",
+        "  INTO v_applied_at",
+        "  FROM demos_app.data_fix_log",
+        `  WHERE file_name = ${fileLiteral}`,
+        "  ORDER BY applied_at DESC",
+        "  LIMIT 1;",
+        "",
+        "  IF v_applied_at IS NULL THEN",
+        `    RAISE EXCEPTION 'No applied data_fix_log entry found for %', ${fileLiteral};`,
+        "  END IF;",
+      ].join("\n"),
+    );
+  }
+
+  for (const stmtSql of statements) {
+    bodySections.push(
+      [
+        `${indentBlock(stmtSql, "  ")};`,
+        "  GET DIAGNOSTICS v_rows = ROW_COUNT;",
+        "  v_total_rows := v_total_rows + v_rows;",
+      ].join("\n"),
+    );
+  }
+
+  bodySections.push(
     [
-      `${indentBlock(stmtSql, "  ")};`,
-      "  GET DIAGNOSTICS v_rows = ROW_COUNT;",
-      "  v_total_rows := v_total_rows + v_rows;",
+      `  IF v_total_rows <> ${expectedRows} THEN`,
+      `    RAISE EXCEPTION 'Expected % rows affected, got %', ${expectedRows}, v_total_rows;`,
+      "  END IF;",
     ].join("\n"),
   );
+
+  if (expectedRows > 0 && historyGuardTables.length > 0) {
+    for (const historyTable of historyGuardTables) {
+      const qualified = `demos_app.${formatIdentifier(historyTable)}`;
+      bodySections.push(
+        [
+          "  IF NOT EXISTS (",
+          `    SELECT 1 FROM ${qualified}`,
+          "    WHERE modified_at = CURRENT_TIMESTAMP",
+          "  ) THEN",
+          `    RAISE EXCEPTION 'Expected history rows in ${qualified} at CURRENT_TIMESTAMP for reversal';`,
+          "  END IF;",
+        ].join("\n"),
+      );
+    }
+  }
+
+  bodySections.push("  INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);");
 
   return [
     "CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;",
     "",
     `DO ${tag}`,
     "DECLARE",
-    "  v_rows INT;",
-    "  v_total_rows INT := 0;",
+    declarations.join("\n"),
     "BEGIN",
-    statementBlocks.join("\n\n"),
-    "",
-    `  IF v_total_rows <> ${expectedRows} THEN`,
-    `    RAISE EXCEPTION 'Expected % rows affected, got %', ${expectedRows}, v_total_rows;`,
-    "  END IF;",
-    "",
-    "  INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);",
+    bodySections.join("\n\n"),
     `END ${tag};`,
     "",
     evidenceSql,
@@ -283,15 +486,24 @@ export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
     reversals.length === 1 &&
     reversals[0].kind === "literal-update-swap"
       ? wrapSingleStatementCte(forwardSlices[0], forwardEvidence)
-      : wrapDoBlock(forwardSlices, meta.expectedRows, forwardEvidence);
+      : wrapDoBlock(forwardSlices, {
+        expectedRows: meta.expectedRows,
+        evidenceSql: forwardEvidence,
+        historyGuardTables,
+      });
 
+  const usesHistoryReversal = reversals.some((strategy) => strategy.kind.startsWith("history-"));
   const reverseStatements = renderReversalStatements(reversals);
   const reverseBody =
     reversals.length === 1 &&
     reversals[0].kind === "literal-update-swap" &&
     reverseStatements.length === 1
       ? wrapSingleStatementCte(reverseStatements[0], reverseEvidence)
-      : wrapDoBlock(reverseStatements, meta.expectedRows, reverseEvidence);
+      : wrapDoBlock(reverseStatements, {
+        expectedRows: meta.expectedRows,
+        evidenceSql: reverseEvidence,
+        lookupAppliedAtForFile: usesHistoryReversal ? forwardFileName : undefined,
+      });
 
   return {
     forwardSql: `${forwardHeader}\n\n${forwardBody}\n`,
