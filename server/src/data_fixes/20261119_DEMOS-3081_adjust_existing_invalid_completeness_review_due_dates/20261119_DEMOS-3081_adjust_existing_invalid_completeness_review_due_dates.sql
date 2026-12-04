@@ -4,7 +4,7 @@
 -- environments:       prod
 -- expected_rows:      26
 -- source:             Changes in validation rules for completeness review due dates requires updating existing values
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20260312131729_prisma_init_baseline
 -- reverse:            20261119_DEMOS-3081_revert_adjust_existing_invalid_completeness_review_due_dates.sql
 --
