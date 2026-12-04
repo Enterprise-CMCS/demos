@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { ForeignKeyEdge, HistoryTableInfo, SchemaCatalog, TableSchema } from "./types";
+import type { ForeignKeyEdge, HistoryTableInfo, SchemaCatalog, TableSchema, TriggerInfo } from "./types";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..", "..");
 export const DEFAULT_MODELS_DIR = path.join(REPO_ROOT, "server", "src", "model");
@@ -11,6 +11,13 @@ export const DEFAULT_HISTORY_TRIGGERS_PATH = path.join(
   "src",
   "sql",
   "history_triggers.sql",
+);
+export const DEFAULT_FUNCTIONS_SQL_PATH = path.join(
+  REPO_ROOT,
+  "server",
+  "src",
+  "sql",
+  "functions.sql",
 );
 
 interface RawModelBlock {
@@ -323,9 +330,69 @@ function loadHistoryTriggers(historyTriggersPath: string): Map<string, HistoryTa
   return parseHistoryTriggersSql(source);
 }
 
+export function parseFunctionsSqlTriggers(source: string): Map<string, TriggerInfo[]> {
+  // Strip dollar-quoted function bodies and SQL line comments so we only scan top-level trigger DDL.
+  const stripped = source
+    .replace(/\$\$[\s\S]*?\$\$/g, "$$$$")
+    .replace(/--[^\n]*/g, "");
+
+  const triggersByTable = new Map<string, TriggerInfo[]>();
+  const seen = new Set<string>();
+  const triggerPattern =
+    /CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+("?[^"\s]+"?)\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+([\s\S]*?)\s+ON\s+(?:demos_app\.)?("?[^"\s;]+"?)\b/gi;
+
+  for (const match of stripped.matchAll(triggerPattern)) {
+    const triggerName = unquoteIdentifier(match[1]);
+    const timing = match[2].replace(/\s+/g, " ").toUpperCase() as TriggerInfo["timing"];
+    const rawEvents = match[3];
+    const tableName = unquoteIdentifier(match[4]);
+
+    const events: string[] = [];
+    for (const part of rawEvents.split(/\s+OR\s+/i)) {
+      const eventMatch = /^\s*(INSERT|UPDATE|DELETE|TRUNCATE)\b/i.exec(part);
+      if (eventMatch) {
+        const eventName = eventMatch[1].toUpperCase();
+        if (!events.includes(eventName)) {
+          events.push(eventName);
+        }
+      }
+    }
+
+    if (events.length === 0) {
+      continue;
+    }
+
+    const dedupeKey = `${tableName}:${triggerName}:${timing}:${events.join(",")}`;
+    if (seen.has(dedupeKey)) {
+      continue;
+    }
+    seen.add(dedupeKey);
+
+    const list = triggersByTable.get(tableName) ?? [];
+    list.push({ triggerName, tableName, timing, events });
+    triggersByTable.set(tableName, list);
+  }
+
+  return triggersByTable;
+}
+
+function loadFunctionsTriggers(functionsSqlPath: string): Map<string, TriggerInfo[]> {
+  let source: string;
+  try {
+    source = fs.readFileSync(functionsSqlPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return new Map();
+    }
+    throw error;
+  }
+  return parseFunctionsSqlTriggers(source);
+}
+
 export function loadSchemaCatalog(
   modelsDir: string = DEFAULT_MODELS_DIR,
   historyTriggersPath: string = DEFAULT_HISTORY_TRIGGERS_PATH,
+  functionsSqlPath: string = DEFAULT_FUNCTIONS_SQL_PATH,
 ): SchemaCatalog {
   const prismaFiles = collectPrismaFiles(modelsDir);
   const rawBlocks: RawModelBlock[] = [];
@@ -340,6 +407,7 @@ export function loadSchemaCatalog(
     rawBlocks.map((block) => [block.modelName, extractTableName(block)]),
   );
   const historyByTable = loadHistoryTriggers(historyTriggersPath);
+  const triggersByTable = loadFunctionsTriggers(functionsSqlPath);
   const tables = new Map<string, TableSchema>();
 
   for (const block of rawBlocks) {
@@ -353,6 +421,6 @@ export function loadSchemaCatalog(
 
   return {
     tables,
-    triggersByTable: new Map(),
+    triggersByTable,
   };
 }

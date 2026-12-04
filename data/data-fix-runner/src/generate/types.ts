@@ -133,6 +133,7 @@ export interface GenerateOptions {
   outDir?: string;
   modelsDir?: string;
   historyTriggersPath?: string;
+  functionsSqlPath?: string;
   migrationsDir?: string;
   dryRun?: boolean;
   force?: boolean;
