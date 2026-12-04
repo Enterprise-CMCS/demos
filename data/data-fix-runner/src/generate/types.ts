@@ -1,0 +1,147 @@
+export interface GenerateMeta {
+  ticket: string;
+  slug: string;
+  datePrefix?: string;
+  author: string;
+  dataOwner: string;
+  environments: string;
+  source: string;
+  expectedRows: number;
+  requiresMigration?: string;
+}
+
+export interface ResolvedGenerateMeta {
+  ticket: string;
+  slug: string;
+  datePrefix: string;
+  author: string;
+  dataOwner: string;
+  environments: string;
+  source: string;
+  expectedRows: number;
+  requiresMigration: string;
+}
+
+export interface ForeignKeyEdge {
+  columns: string[];
+  referencesTable: string;
+}
+
+export interface HistoryTableInfo {
+  tableName: string;
+  columns: string[];
+}
+
+export interface TableSchema {
+  tableName: string;
+  columns: string[];
+  primaryKey: string[];
+  foreignKeys: ForeignKeyEdge[];
+  historyTable?: HistoryTableInfo;
+}
+
+export interface TriggerInfo {
+  triggerName: string;
+  tableName: string;
+  timing: "BEFORE" | "AFTER" | "INSTEAD OF";
+  events: string[];
+}
+
+export interface SchemaCatalog {
+  tables: Map<string, TableSchema>;
+  triggersByTable: Map<string, TriggerInfo[]>;
+}
+
+export interface AnalyzedUpdateStatement {
+  operation: "update";
+  schema: string;
+  table: string;
+  rawSql: string;
+  setColumns: string[];
+  setAssignments: Record<string, string>;
+  whereColumns: string[];
+  whereEqualityPredicates: Record<string, string>;
+  hasComplexWhere: boolean;
+  hasNonLiteralSet: boolean;
+  hasFromClause: boolean;
+  hasWithClause: boolean;
+  hasReturning: boolean;
+}
+
+export interface AnalyzedInsertStatement {
+  operation: "insert" | "upsert";
+  schema: string;
+  table: string;
+  rawSql: string;
+  columns: string[];
+  hasWithClause: boolean;
+  hasReturning: boolean;
+}
+
+export interface AnalyzedDeleteStatement {
+  operation: "delete";
+  schema: string;
+  table: string;
+  rawSql: string;
+  whereColumns: string[];
+  hasWithClause: boolean;
+  hasReturning: boolean;
+}
+
+export type AnalyzedStatement =
+  | AnalyzedUpdateStatement
+  | AnalyzedInsertStatement
+  | AnalyzedDeleteStatement;
+
+export type ReversalStrategy =
+  | { kind: "fk-ordered-delete"; schema: string; table: string; pkTuples: Record<string, string>[] }
+  | {
+    kind: "literal-update-swap";
+    schema: string;
+    table: string;
+    pkPredicates: Record<string, string>;
+    restoreSet: Record<string, string>;
+    matchCurrent: Record<string, string>;
+  }
+  | { kind: "history-delete-inserted"; schema: string; table: string; pkColumns: string[] }
+  | { kind: "history-restore-delete"; schema: string; table: string; columns: string[] }
+  | { kind: "history-restore-update"; schema: string; table: string; pkColumns: string[]; columns: string[] }
+  | { kind: "history-restore-upsert"; schema: string; table: string; pkColumns: string[]; columns: string[] };
+
+export interface GenerationPlan {
+  forwardFileName: string;
+  reverseFileName: string;
+  folderName: string;
+  meta: ResolvedGenerateMeta;
+  forwardSlices: string[];
+  historyGuardTables: string[];
+  reversals: ReversalStrategy[];
+  warnings: string[];
+}
+
+export interface EmittedSqlPair {
+  forwardSql: string;
+  reverseSql: string;
+}
+
+export interface GenerateOptions {
+  sql: string;
+  meta: GenerateMeta;
+  outDir?: string;
+  modelsDir?: string;
+  migrationsDir?: string;
+  dryRun?: boolean;
+  force?: boolean;
+}
+
+export interface GenerateResult {
+  folderPath: string;
+  forwardPath: string;
+  reversePath: string;
+  forwardFileName: string;
+  reverseFileName: string;
+  forwardSql: string;
+  reverseSql: string;
+  warnings: string[];
+  written: boolean;
+}
