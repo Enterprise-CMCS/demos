@@ -187,6 +187,28 @@ function renderHistoryDeleteInserted(
   ].join("\n");
 }
 
+function renderHistoryRestoreUpsert(
+  strategy: Extract<ReversalStrategy, { kind: "history-restore-upsert" }>,
+): string[] {
+  return [
+    renderHistoryDeleteInserted({
+      kind: "history-delete-inserted",
+      schema: strategy.schema,
+      table: strategy.table,
+      historyTable: strategy.historyTable,
+      pkColumns: strategy.pkColumns,
+    }),
+    renderHistoryRestoreUpdate({
+      kind: "history-restore-update",
+      schema: strategy.schema,
+      table: strategy.table,
+      historyTable: strategy.historyTable,
+      pkColumns: strategy.pkColumns,
+      columns: strategy.columns,
+    }),
+  ];
+}
+
 function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
   const statements: string[] = [];
   for (const strategy of reversals) {
@@ -201,7 +223,7 @@ function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
     } else if (strategy.kind === "history-delete-inserted") {
       statements.push(renderHistoryDeleteInserted(strategy));
     } else {
-      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
+      statements.push(...renderHistoryRestoreUpsert(strategy));
     }
   }
   return statements;

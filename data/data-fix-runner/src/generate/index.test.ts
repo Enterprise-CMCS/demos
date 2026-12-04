@@ -220,6 +220,29 @@ describe("generateDataFix", () => {
     expect(result.reverseSql).toContain("AND h.revision_type = 'I'");
   });
 
+  test("generates history-guarded forward and two-phase reverse SQL for history-tracked UPSERT", async () => {
+    const sql = [
+      "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000001', 'submission-date', '2026-08-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP)",
+      "ON CONFLICT (application_id, date_type_id)",
+      "DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;",
+    ].join("\n");
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+
+    expect(result.forwardSql).toContain("DO $$");
+    expect(result.forwardSql).toContain("SELECT 1 FROM demos_app.application_date_history");
+    expect(result.forwardSql).toContain("WHERE modified_at = CURRENT_TIMESTAMP");
+
+    expect(result.reverseSql).toContain("FROM demos_app.data_fix_log");
+    expect(result.reverseSql).toContain(`WHERE file_name = '${result.forwardFileName}'`);
+    expect(result.reverseSql).toContain("DELETE FROM demos_app.application_date AS target");
+    expect(result.reverseSql).toContain("AND h.revision_type = 'I'");
+    expect(result.reverseSql).toContain("UPDATE demos_app.application_date AS target");
+    expect(result.reverseSql).toContain("AND cur.revision_type = 'U'");
+    expect(result.reverseSql).toContain("AND p.revision_id < changed.first_revision_id");
+  });
+
   test("avoids dollar-quote collisions when a multi-statement DO block contains $$", async () => {
     const sql = [
       "UPDATE demos_app.amendment SET description = 'Cost $$10' " +
@@ -328,6 +351,14 @@ describe("generateDataFix", () => {
       error: /unknown column "no_such_col"/,
     },
     {
+      name: "unknown column in ON CONFLICT DO UPDATE",
+      sql:
+        "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at) " +
+        "VALUES ('00000000-0000-4000-8000-000000000001', 'submission-date', '2026-08-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP) " +
+        "ON CONFLICT (application_id, no_such_col) DO UPDATE SET date_value = EXCLUDED.date_value;",
+      error: /unknown column "no_such_col"/,
+    },
+    {
       name: "non-bijective UPDATE missing prior value on non-history table",
       sql: "UPDATE demos_app.state SET name = 'New Name' WHERE id = 'MD';",
       error: /not bijective: WHERE must pin prior value\(s\).*has no history trigger in history_triggers\.sql/,
@@ -356,6 +387,13 @@ describe("generateDataFix", () => {
       name: "INSERT ... ON CONFLICT DO NOTHING on non-history table",
       sql: "INSERT INTO demos_app.state (id, name, region) VALUES ('MD', 'Maryland', 3) ON CONFLICT DO NOTHING;",
       error: /ON CONFLICT DO NOTHING.*cannot be reversed by static PK DELETE.*has no history trigger in history_triggers\.sql/,
+    },
+    {
+      name: "UPSERT on non-history table",
+      sql:
+        "INSERT INTO demos_app.state (id, name, region) VALUES ('MD', 'Maryland', 3) " +
+        "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;",
+      error: /UPSERT \(INSERT \.\.\. ON CONFLICT DO UPDATE\) on demos_app\.state cannot be reversed deterministically.*has no history trigger in history_triggers\.sql/,
     },
     {
       name: "DELETE on non-history table",

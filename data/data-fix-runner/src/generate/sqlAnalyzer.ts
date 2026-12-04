@@ -383,6 +383,25 @@ function extractInsertValuesRows(
   return rows;
 }
 
+function extractOnConflictColumns(stmt: InsertStmt): string[] {
+  const clause = stmt.onConflictClause;
+  if (!clause) {
+    return [];
+  }
+  const cols = new Set<string>();
+  for (const elem of clause.infer?.indexElems ?? []) {
+    if ("IndexElem" in elem && elem.IndexElem.name) {
+      cols.add(elem.IndexElem.name);
+    }
+  }
+  for (const target of clause.targetList ?? []) {
+    if ("ResTarget" in target && target.ResTarget.name) {
+      cols.add(target.ResTarget.name);
+    }
+  }
+  return [...cols];
+}
+
 function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatement {
   const relation = stmt.relation;
   if (!relation?.relname) {
@@ -402,6 +421,7 @@ function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatemen
     table: relation.relname,
     rawSql,
     columns,
+    onConflictColumns: extractOnConflictColumns(stmt),
     valuesRows: extractInsertValuesRows(stmt, columns),
     hasOnConflictNothing,
     hasWithClause: Boolean(stmt.withClause),
