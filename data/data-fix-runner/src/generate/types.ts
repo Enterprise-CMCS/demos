@@ -74,6 +74,8 @@ export interface AnalyzedInsertStatement {
   table: string;
   rawSql: string;
   columns: string[];
+  valuesRows: Record<string, string | null>[] | null;
+  hasOnConflictNothing: boolean;
   hasWithClause: boolean;
   hasReturning: boolean;
 }

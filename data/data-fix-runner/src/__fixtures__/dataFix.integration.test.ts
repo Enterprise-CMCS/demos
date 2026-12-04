@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -541,5 +541,72 @@ WHERE id = ${applicationIdLiteral}
     const reversed = await integrationState(database, scope);
     assert.equal(reversed.application?.is_migrated_from_pmda, false);
     assertApplicationHistoryDelta(committed, reversed, false);
+  });
+
+  test("generates a multi-table static-PK INSERT pair with FK-ordered reverse DELETE and round-trips cleanly", async () => {
+    await database.query(
+      `INSERT INTO demos_app.users (id, person_type_id, cognito_subject, username, is_migrated_from_pmda, has_logged_in, updated_at)
+       VALUES ($1, 'demos-cms-user', $2, $3, false, true, CURRENT_TIMESTAMP)`,
+      [scope.personId, randomUUID(), `synth-${scope.suffix}`],
+    );
+    const statuses = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.reference_configuration_status ORDER BY id LIMIT 1",
+    );
+    assert.equal(statuses.rows.length, 1, "expected at least 1 reference_configuration_status row");
+    const statusId = statuses.rows[0].id;
+
+    const refId = randomUUID();
+    const refConfigId = randomUUID();
+    const refIdLit = quoteFixtureUuid(refId);
+    const refConfigIdLit = quoteFixtureUuid(refConfigId);
+    const ownerIdLit = quoteFixtureUuid(scope.personId);
+
+    const centralSql = `-- Parent reference row
+INSERT INTO demos_app.reference (id, name, description, s3_path, owner_user_id, owner_person_type_id, updated_at)
+VALUES (${refIdLit}, 'Synthetic Guide', 'Integration test guide', 'refs/synth.pdf', ${ownerIdLit}, 'demos-cms-user', CURRENT_TIMESTAMP);
+
+-- Child reference_configuration row referencing parent
+INSERT INTO demos_app.reference_configuration (id, reference_id, status_id)
+VALUES (${refConfigIdLit}, ${refIdLit}, '${statusId}');
+`;
+
+    const uniqueSlug = `gen_multi_ins_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
+    const generated = await generateDataFix({
+      sql: centralSql,
+      meta: {
+        ticket: TICKET,
+        slug: uniqueSlug,
+        datePrefix: "20261203",
+        author: "synthetic-integration-author",
+        dataOwner: "synthetic-integration-owner",
+        environments: "dev",
+        source: "local synthetic multi-insert integration test",
+        expectedRows: 2,
+        requiresMigration: requiredMigration,
+      },
+      outDir: temporaryDirectory,
+    });
+
+    const countInserted = async () => {
+      const refCount = await database.query<{ cnt: string }>(
+        "SELECT count(*)::text AS cnt FROM demos_app.reference WHERE id = $1",
+        [refId],
+      );
+      const cfgCount = await database.query<{ cnt: string }>(
+        "SELECT count(*)::text AS cnt FROM demos_app.reference_configuration WHERE id = $1",
+        [refConfigId],
+      );
+      return { ref: Number(refCount.rows[0]?.cnt), cfg: Number(cfgCount.rows[0]?.cnt) };
+    };
+
+    assert.deepEqual(await countInserted(), { ref: 0, cfg: 0 });
+
+    const applied = await runFix(generated.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(applied.code, 0, applied.output);
+    assert.deepEqual(await countInserted(), { ref: 1, cfg: 1 });
+
+    const reversedRun = await runFix(generated.reversePath, config, APPLY_OPTIONS);
+    assert.equal(reversedRun.code, 0, reversedRun.output);
+    assert.deepEqual(await countInserted(), { ref: 0, cfg: 0 });
   });
 });

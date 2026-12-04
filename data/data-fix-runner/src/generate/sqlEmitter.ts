@@ -57,6 +57,46 @@ function renderLiteralUpdateSwap(
   ].join("\n");
 }
 
+function pickDollarTag(sqlParts: string[]): string {
+  if (!sqlParts.some((part) => part.includes("$$"))) {
+    return "$$";
+  }
+  for (let suffix = 0; ; suffix += 1) {
+    const tag = suffix === 0 ? "$demosdfx$" : `$demosdfx_${suffix}$`;
+    if (!sqlParts.some((part) => part.includes(tag))) {
+      return tag;
+    }
+  }
+}
+
+function renderFkOrderedDelete(
+  strategy: Extract<ReversalStrategy, { kind: "fk-ordered-delete" }>,
+): string[] {
+  return [...strategy.pkTuples].reverse().map((pkTuple) => {
+    const wherePredicates = Object.entries(pkTuple).map(([col, literal]) =>
+      formatWherePredicate(col, literal),
+    );
+    return [
+      `DELETE FROM ${formatIdentifier(strategy.schema)}.${formatIdentifier(strategy.table)}`,
+      `WHERE ${wherePredicates.join(" AND ")}`,
+    ].join("\n");
+  });
+}
+
+function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
+  const statements: string[] = [];
+  for (const strategy of reversals) {
+    if (strategy.kind === "literal-update-swap") {
+      statements.push(renderLiteralUpdateSwap(strategy));
+    } else if (strategy.kind === "fk-ordered-delete") {
+      statements.push(...renderFkOrderedDelete(strategy));
+    } else {
+      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
+    }
+  }
+  return statements;
+}
+
 function wrapSingleStatementCte(dmlSql: string): string {
   return [
     "CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;",
@@ -72,8 +112,39 @@ function wrapSingleStatementCte(dmlSql: string): string {
   ].join("\n");
 }
 
+function wrapDoBlock(statements: string[], expectedRows: number): string {
+  const tag = pickDollarTag(statements);
+  const statementBlocks = statements.map((stmtSql) =>
+    [
+      `${indentBlock(stmtSql, "  ")};`,
+      "  GET DIAGNOSTICS v_rows = ROW_COUNT;",
+      "  v_total_rows := v_total_rows + v_rows;",
+    ].join("\n"),
+  );
+
+  return [
+    "CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;",
+    "",
+    `DO ${tag}`,
+    "DECLARE",
+    "  v_rows INT;",
+    "  v_total_rows INT := 0;",
+    "BEGIN",
+    statementBlocks.join("\n\n"),
+    "",
+    `  IF v_total_rows <> ${expectedRows} THEN`,
+    `    RAISE EXCEPTION 'Expected % rows affected, got %', ${expectedRows}, v_total_rows;`,
+    "  END IF;",
+    "",
+    "  INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);",
+    `END ${tag};`,
+    "",
+    "SELECT rows_affected FROM pg_temp.data_fix_result;",
+  ].join("\n");
+}
+
 export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
-  const { meta, forwardFileName, reverseFileName, forwardSlices, reversals } = plan;
+  const { meta, forwardFileName, reverseFileName, forwardSlices, historyGuardTables, reversals } = plan;
 
   const forwardHeader = formatHeader([
     ["ticket", meta.ticket],
@@ -100,12 +171,16 @@ export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
     ["reverses", forwardFileName],
   ]);
 
-  if (forwardSlices.length !== 1 || reversals.length !== 1 || reversals[0].kind !== "literal-update-swap") {
-    throw new Error("only single-statement literal-update-swap plans are currently supported by emitSqlPair");
-  }
+  const forwardBody =
+    forwardSlices.length === 1 && historyGuardTables.length === 0
+      ? wrapSingleStatementCte(forwardSlices[0])
+      : wrapDoBlock(forwardSlices, meta.expectedRows);
 
-  const forwardBody = wrapSingleStatementCte(forwardSlices[0]);
-  const reverseBody = wrapSingleStatementCte(renderLiteralUpdateSwap(reversals[0]));
+  const reverseStatements = renderReversalStatements(reversals);
+  const reverseBody =
+    reversals.length === 1 && reversals[0].kind === "literal-update-swap" && reverseStatements.length === 1
+      ? wrapSingleStatementCte(reverseStatements[0])
+      : wrapDoBlock(reverseStatements, meta.expectedRows);
 
   return {
     forwardSql: `${forwardHeader}\n\n${forwardBody}\n`,
