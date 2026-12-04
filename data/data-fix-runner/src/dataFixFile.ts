@@ -19,9 +19,9 @@ export type DataFixHeader = {
 };
 
 const HEADER_LINE = /^--\s*([a-z][a-z0-9_]*)\s*:\s*(.*?)\s*$/;
-const PLACEHOLDER = /<[^>]*>/;
+export const PLACEHOLDER = /<[^>]*>/;
 const SQL_FILE_NAME = /^[^/\\]+\.sql$/;
-const FOLDER_NAME = /^[^/\\]+$/;
+export const FOLDER_NAME = /^[^/\\]+$/;
 
 const REQUIRED_KEYS = ["ticket", "author", "data_owner", "environments", "expected_rows", "source", "reverse"];
 const HEADER_KEYS = [...REQUIRED_KEYS, "override", "mapping_sha256", "reverses", "runner", "requires_migration"];
@@ -36,7 +36,7 @@ const DO_BODY_STATEMENTS: Record<string, string> = {
 const TOP_LEVEL_STATEMENTS: Record<string, string> = { DoStmt: "DO", ...DO_BODY_STATEMENTS };
 
 // Readable names for rejected parser node types; any other type is reported by its node name
-const REJECTED_STATEMENTS: Record<string, string> = {
+export const REJECTED_STATEMENTS: Record<string, string> = {
   TransactionStmt: "transaction control (BEGIN, COMMIT, ROLLBACK, SAVEPOINT)",
   VariableSetStmt: "SET/RESET",
   AlterTableStmt: "ALTER TABLE",
@@ -175,7 +175,7 @@ function walk(node: unknown, visit: (key: string, value: unknown) => void): void
 }
 
 // Collects every string value in the parse tree; comments never reach it
-function stringValues(node: unknown): string[] {
+export function stringValues(node: unknown): string[] {
   const values: string[] = [];
   walk(node, (key, value) => {
     if (key === "sval" && typeof value === "string") {
