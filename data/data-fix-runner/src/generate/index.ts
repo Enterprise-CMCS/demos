@@ -5,7 +5,12 @@ import { lintFile, lintReversePairs, parseHeader } from "../dataFixFile";
 import type { DataFixHeader } from "../dataFixFile";
 import { DEFAULT_FIX_DIR, DEFAULT_MIGRATIONS_DIR, listEntries } from "../dataFixLint";
 import { buildGenerationPlan } from "./planBuilder";
-import { DEFAULT_HISTORY_TRIGGERS_PATH, DEFAULT_MODELS_DIR, loadSchemaCatalog } from "./schemaCatalog";
+import {
+  DEFAULT_FUNCTIONS_SQL_PATH,
+  DEFAULT_HISTORY_TRIGGERS_PATH,
+  DEFAULT_MODELS_DIR,
+  loadSchemaCatalog,
+} from "./schemaCatalog";
 import { analyzeCentralSql } from "./sqlAnalyzer";
 import { emitSqlPair } from "./sqlEmitter";
 import type { GenerateOptions, GenerateResult } from "./types";
@@ -21,12 +26,13 @@ export async function generateDataFix(options: GenerateOptions): Promise<Generat
   const outDir = options.outDir ?? DEFAULT_FIX_DIR;
   const modelsDir = options.modelsDir ?? DEFAULT_MODELS_DIR;
   const historyTriggersPath = options.historyTriggersPath ?? DEFAULT_HISTORY_TRIGGERS_PATH;
+  const functionsSqlPath = options.functionsSqlPath ?? DEFAULT_FUNCTIONS_SQL_PATH;
   const migrationsDir = options.migrationsDir ?? DEFAULT_MIGRATIONS_DIR;
 
   const migrations = listMigrations(migrationsDir);
   const latestMigration = migrations.at(-1);
 
-  const catalog = loadSchemaCatalog(modelsDir, historyTriggersPath);
+  const catalog = loadSchemaCatalog(modelsDir, historyTriggersPath, functionsSqlPath);
   const analyzedStatements = await analyzeCentralSql(options.sql);
   const plan = buildGenerationPlan(analyzedStatements, options.meta, catalog, latestMigration);
   const { forwardSql, reverseSql } = emitSqlPair(plan);
