@@ -168,7 +168,41 @@ function renderEvidenceSelect(
         "modified_at = CURRENT_TIMESTAMP",
       );
     } else {
-      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
+      if (direction === "forward") {
+        addMetric(
+          `${strategy.schema}.${strategy.historyTable}:I:inserted_rows`,
+          strategy.schema,
+          strategy.historyTable,
+          `${strategy.table}_inserted_rows`,
+          "count(*) FILTER (WHERE revision_type = 'I')",
+          "modified_at = CURRENT_TIMESTAMP",
+        );
+        addMetric(
+          `${strategy.schema}.${strategy.historyTable}:U:updated_rows`,
+          strategy.schema,
+          strategy.historyTable,
+          `${strategy.table}_updated_rows`,
+          "count(*) FILTER (WHERE revision_type = 'U')",
+          "modified_at = CURRENT_TIMESTAMP",
+        );
+      } else {
+        addMetric(
+          `${strategy.schema}.${strategy.historyTable}:D:deleted_rows`,
+          strategy.schema,
+          strategy.historyTable,
+          `${strategy.table}_deleted_rows`,
+          "count(*) FILTER (WHERE revision_type = 'D')",
+          "modified_at = CURRENT_TIMESTAMP",
+        );
+        addMetric(
+          `${strategy.schema}.${strategy.historyTable}:U:restored_rows`,
+          strategy.schema,
+          strategy.historyTable,
+          `${strategy.table}_restored_rows`,
+          "count(*) FILTER (WHERE revision_type = 'U')",
+          "modified_at = CURRENT_TIMESTAMP",
+        );
+      }
     }
   }
 
@@ -186,6 +220,23 @@ function renderEvidenceSelect(
       `SELECT ${metric.countExpr} AS ${metric.alias}`,
       `FROM ${formatIdentifier(metric.schema)}.${formatIdentifier(metric.table)}`,
       `WHERE ${metric.whereClause};`,
+    ].join("\n");
+  }
+
+  const [firstMetric] = metrics;
+  const shareSingleSource = metrics.every(
+    (metric) =>
+      metric.schema === firstMetric.schema &&
+      metric.table === firstMetric.table &&
+      metric.whereClause === firstMetric.whereClause,
+  );
+  if (shareSingleSource) {
+    const projections = metrics.map((metric) => `  ${metric.countExpr} AS ${metric.alias}`);
+    return [
+      "SELECT",
+      projections.join(",\n"),
+      `FROM ${formatIdentifier(firstMetric.schema)}.${formatIdentifier(firstMetric.table)}`,
+      `WHERE ${firstMetric.whereClause};`,
     ].join("\n");
   }
 
@@ -326,6 +377,28 @@ function renderHistoryDeleteInserted(
   ].join("\n");
 }
 
+function renderHistoryRestoreUpsert(
+  strategy: Extract<ReversalStrategy, { kind: "history-restore-upsert" }>,
+): string[] {
+  return [
+    renderHistoryDeleteInserted({
+      kind: "history-delete-inserted",
+      schema: strategy.schema,
+      table: strategy.table,
+      historyTable: strategy.historyTable,
+      pkColumns: strategy.pkColumns,
+    }),
+    renderHistoryRestoreUpdate({
+      kind: "history-restore-update",
+      schema: strategy.schema,
+      table: strategy.table,
+      historyTable: strategy.historyTable,
+      pkColumns: strategy.pkColumns,
+      columns: strategy.columns,
+    }),
+  ];
+}
+
 function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
   const statements: string[] = [];
   for (const strategy of reversals) {
@@ -340,7 +413,7 @@ function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
     } else if (strategy.kind === "history-delete-inserted") {
       statements.push(renderHistoryDeleteInserted(strategy));
     } else {
-      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
+      statements.push(...renderHistoryRestoreUpsert(strategy));
     }
   }
   return statements;

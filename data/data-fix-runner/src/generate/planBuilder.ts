@@ -103,7 +103,7 @@ function validateTableAndColumns(stmt: AnalyzedStatement, catalog: SchemaCatalog
       ? [...stmt.setColumns, ...stmt.whereColumns]
       : stmt.operation === "delete"
         ? stmt.whereColumns
-        : stmt.columns;
+        : [...stmt.columns, ...stmt.onConflictColumns];
 
   for (const col of referencedColumns) {
     if (!knownColumns.has(col)) {
@@ -288,6 +288,25 @@ function planInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): Re
   );
 }
 
+function planUpsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): ReversalStrategy {
+  if (!tableSchema.historyTable) {
+    throw new Error(
+      `UPSERT (INSERT ... ON CONFLICT DO UPDATE) on demos_app.${stmt.table} cannot be reversed deterministically because demos_app.${stmt.table} has no history trigger in history_triggers.sql`,
+    );
+  }
+  if (tableSchema.primaryKey.length === 0) {
+    throw new Error(`table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`);
+  }
+  return {
+    kind: "history-restore-upsert",
+    schema: stmt.schema,
+    table: stmt.table,
+    historyTable: tableSchema.historyTable.tableName,
+    pkColumns: tableSchema.primaryKey,
+    columns: tableSchema.historyTable.columns,
+  };
+}
+
 function planDelete(stmt: AnalyzedDeleteStatement, tableSchema: TableSchema): ReversalStrategy {
   if (!tableSchema.historyTable) {
     throw new Error(
@@ -338,7 +357,11 @@ function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog
   const deleteStrategies: ReversalStrategy[] = [];
   for (let i = 0; i < reversed.length; i += 1) {
     const strategy = reversed[i];
-    if (strategy.kind === "fk-ordered-delete" || strategy.kind === "history-delete-inserted") {
+    if (
+      strategy.kind === "fk-ordered-delete"
+      || strategy.kind === "history-delete-inserted"
+      || strategy.kind === "history-restore-upsert"
+    ) {
       deleteSlots.push(i);
       deleteStrategies.push(strategy);
     }
@@ -422,14 +445,12 @@ export function buildGenerationPlan(
     let strategy: ReversalStrategy;
     if (stmt.operation === "update") {
       strategy = planUpdate(stmt, tableSchema);
-    } else if (stmt.operation === "insert") {
-      strategy = planInsert(stmt, tableSchema);
     } else if (stmt.operation === "delete") {
       strategy = planDelete(stmt, tableSchema);
+    } else if (stmt.operation === "upsert") {
+      strategy = planUpsert(stmt, tableSchema);
     } else {
-      throw new Error(
-        `${stmt.operation.toUpperCase()} statements are not yet supported; provide INSERT, UPDATE, or DELETE statements`,
-      );
+      strategy = planInsert(stmt, tableSchema);
     }
 
     if (isHistoryStrategy(strategy) && !seenHistoryGuards.has(strategy.historyTable)) {
