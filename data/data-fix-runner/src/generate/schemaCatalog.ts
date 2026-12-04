@@ -1,10 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { ForeignKeyEdge, SchemaCatalog, TableSchema } from "./types";
+import type { ForeignKeyEdge, HistoryTableInfo, SchemaCatalog, TableSchema } from "./types";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..", "..");
 export const DEFAULT_MODELS_DIR = path.join(REPO_ROOT, "server", "src", "model");
+export const DEFAULT_HISTORY_TRIGGERS_PATH = path.join(
+  REPO_ROOT,
+  "server",
+  "src",
+  "sql",
+  "history_triggers.sql",
+);
 
 interface RawModelBlock {
   modelName: string;
@@ -258,7 +265,68 @@ export function sortTablesChildrenFirst(tableNames: string[], catalog: SchemaCat
   return sorted;
 }
 
-export function loadSchemaCatalog(modelsDir: string = DEFAULT_MODELS_DIR): SchemaCatalog {
+function unquoteIdentifier(identifier: string): string {
+  const trimmed = identifier.trim();
+  if (trimmed.startsWith("\"") && trimmed.endsWith("\"") && trimmed.length >= 2) {
+    return trimmed.slice(1, -1).replaceAll("\"\"", "\"");
+  }
+  return trimmed;
+}
+
+export function parseHistoryTriggersSql(source: string): Map<string, HistoryTableInfo> {
+  const functionToHistory = new Map<string, HistoryTableInfo>();
+
+  const fnPattern =
+    /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:demos_app\.)?([A-Za-z0-9_]+)\s*\(\)\s*RETURNS\s+TRIGGER\s+AS\s+\$\$([\s\S]*?)\$\$\s+LANGUAGE\s+plpgsql\s*;/gi;
+  for (const match of source.matchAll(fnPattern)) {
+    const fnName = match[1];
+    const fnBody = match[2];
+    const insertMatch = /INSERT\s+INTO\s+(?:demos_app\.)?("?[^"\s(]+"?)\s*\(([^)]+)\)/i.exec(fnBody);
+    if (!insertMatch) {
+      continue;
+    }
+    const historyTableName = unquoteIdentifier(insertMatch[1]);
+    const columns = insertMatch[2]
+      .split(",")
+      .map((col) => unquoteIdentifier(col))
+      .filter((col) => col !== "" && col !== "revision_type");
+    if (columns.length > 0) {
+      functionToHistory.set(fnName, { tableName: historyTableName, columns });
+    }
+  }
+
+  const historyByTable = new Map<string, HistoryTableInfo>();
+  const triggerPattern =
+    /CREATE\s+TRIGGER\s+[A-Za-z0-9_]+\s+AFTER\s+INSERT\s+OR\s+UPDATE\s+OR\s+DELETE\s+ON\s+(?:demos_app\.)?("?[^"\s]+"?)\s+FOR\s+EACH\s+ROW\s+EXECUTE\s+(?:FUNCTION|PROCEDURE)\s+(?:demos_app\.)?([A-Za-z0-9_]+)\s*\(\)\s*;/gi;
+  for (const match of source.matchAll(triggerPattern)) {
+    const tableName = unquoteIdentifier(match[1]);
+    const fnName = match[2];
+    const historyInfo = functionToHistory.get(fnName);
+    if (historyInfo) {
+      historyByTable.set(tableName, historyInfo);
+    }
+  }
+
+  return historyByTable;
+}
+
+function loadHistoryTriggers(historyTriggersPath: string): Map<string, HistoryTableInfo> {
+  let source: string;
+  try {
+    source = fs.readFileSync(historyTriggersPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return new Map();
+    }
+    throw error;
+  }
+  return parseHistoryTriggersSql(source);
+}
+
+export function loadSchemaCatalog(
+  modelsDir: string = DEFAULT_MODELS_DIR,
+  historyTriggersPath: string = DEFAULT_HISTORY_TRIGGERS_PATH,
+): SchemaCatalog {
   const prismaFiles = collectPrismaFiles(modelsDir);
   const rawBlocks: RawModelBlock[] = [];
 
@@ -271,10 +339,15 @@ export function loadSchemaCatalog(modelsDir: string = DEFAULT_MODELS_DIR): Schem
   const modelToTable = new Map<string, string>(
     rawBlocks.map((block) => [block.modelName, extractTableName(block)]),
   );
+  const historyByTable = loadHistoryTriggers(historyTriggersPath);
   const tables = new Map<string, TableSchema>();
 
   for (const block of rawBlocks) {
     const schema = parseModelBlock(block, modelNames, modelToTable);
+    const historyTable = historyByTable.get(schema.tableName);
+    if (historyTable) {
+      schema.historyTable = historyTable;
+    }
     tables.set(schema.tableName, schema);
   }
 

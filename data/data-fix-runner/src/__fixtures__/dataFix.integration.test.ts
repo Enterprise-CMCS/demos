@@ -609,4 +609,65 @@ VALUES (${refConfigIdLit}, ${refIdLit}, '${statusId}');
     assert.equal(reversedRun.code, 0, reversedRun.output);
     assert.deepEqual(await countInserted(), { ref: 0, cfg: 0 });
   });
+
+  test("generates a history-tracked DELETE pair and restores the deleted row on reverse", async () => {
+    const dateTypes = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.date_type ORDER BY id LIMIT 1",
+    );
+    assert.equal(dateTypes.rows.length, 1, "expected at least 1 seeded date_type row");
+    const dt1 = dateTypes.rows[0].id;
+    const origDate = "2026-04-20T04:00:00.000Z";
+
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dt1, origDate],
+    );
+
+    const appIdLit = quoteFixtureUuid(scope.applicationId);
+    const centralSql = `-- Remove synthetic application_date row
+DELETE FROM demos_app.application_date
+WHERE application_id = ${appIdLit}
+  AND date_type_id = '${dt1}';
+`;
+
+    const uniqueSlug = `gen_hist_del_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
+    const generated = await generateDataFix({
+      sql: centralSql,
+      meta: {
+        ticket: TICKET,
+        slug: uniqueSlug,
+        datePrefix: "20261203",
+        author: "synthetic-integration-author",
+        dataOwner: "synthetic-integration-owner",
+        environments: "dev",
+        source: "local synthetic history-delete integration test",
+        expectedRows: 1,
+        requiresMigration: requiredMigration,
+      },
+      outDir: temporaryDirectory,
+    });
+
+    const readRow = async () => {
+      const res = await database.query<{ date_value: Date; is_migrated_from_pmda: boolean }>(
+        `SELECT date_value, is_migrated_from_pmda FROM demos_app.application_date
+         WHERE application_id = $1 AND date_type_id = $2`,
+        [scope.applicationId, dt1],
+      );
+      return res.rows[0]
+        ? { iso: res.rows[0].date_value.toISOString(), pmda: res.rows[0].is_migrated_from_pmda }
+        : null;
+    };
+
+    const before = await readRow();
+    assert.deepEqual(before, { iso: origDate, pmda: false });
+
+    const applied = await runFix(generated.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(applied.code, 0, applied.output);
+    assert.equal(await readRow(), null);
+
+    const reversedRun = await runFix(generated.reversePath, config, APPLY_OPTIONS);
+    assert.equal(reversedRun.code, 0, reversedRun.output);
+    assert.deepEqual(await readRow(), before);
+  });
 });
