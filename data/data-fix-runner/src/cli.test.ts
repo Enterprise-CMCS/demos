@@ -195,6 +195,36 @@ describe("demosdfx CLI", () => {
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("WITH affected AS ("));
   });
 
+  test("should write trigger warnings to stderr and exit 0 in generate --dry-run mode", async () => {
+    const tmpDir = makeTempDir();
+    const sqlPath = path.join(tmpDir, "central.sql");
+    fs.writeFileSync(
+      sqlPath,
+      "UPDATE demos_app.demonstration SET name = 'Demo Updated' WHERE id = '00000000-0000-4000-8000-000000000001' AND name = 'Demo';",
+    );
+
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    process.argv = [
+      "", "", "generate",
+      "--sql", sqlPath,
+      "--ticket", "DEMOS-3152",
+      "--slug", "demo_fix",
+      "--date", "20261203",
+      "--author", "Author",
+      "--data-owner", "Owner",
+      "--environments", "dev",
+      "--source", "Jira",
+      "--expected-rows", "1",
+      "--dry-run",
+    ];
+
+    expect(await main()).toEqual(0);
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringMatching(/^warning:.*prevent_changing_immutable_demonstration_fields/),
+    );
+  });
+
   test.for([
     { name: "missing --sql", args: () => [], expectedError: /--sql <path> is required/ },
     {
