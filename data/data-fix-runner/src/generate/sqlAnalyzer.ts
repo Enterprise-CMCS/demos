@@ -15,7 +15,7 @@ import type {
   UpdateStmt,
 } from "@pgsql/types";
 
-import { findBannedStrings } from "../dataFixFile";
+import { REJECTED_STATEMENTS, findBannedStrings, stringValues } from "../dataFixFile";
 import type {
   AnalyzedDeleteStatement,
   AnalyzedInsertStatement,
@@ -24,16 +24,7 @@ import type {
 } from "./types";
 
 const REJECTED_STATEMENT_LABELS: Record<string, string> = {
-  TransactionStmt: "transaction control (BEGIN, COMMIT, ROLLBACK, SAVEPOINT)",
-  VariableSetStmt: "SET/RESET",
-  AlterTableStmt: "ALTER TABLE",
-  DropStmt: "DROP",
-  TruncateStmt: "TRUNCATE",
-  GrantStmt: "GRANT/REVOKE",
-  CopyStmt: "COPY",
-  CreateStmt: "CREATE TABLE",
-  CreateFunctionStmt: "CREATE FUNCTION",
-  LockStmt: "LOCK",
+  ...REJECTED_STATEMENTS,
   DoStmt: "DO",
   SelectStmt: "SELECT",
 };
@@ -58,21 +49,6 @@ const PG_CATALOG_TYPE_ALIASES: Record<string, string> = {
   json: "json",
   jsonb: "jsonb",
 };
-
-function collectAstStrings(node: unknown, out: string[] = []): string[] {
-  if (typeof node === "string") {
-    out.push(node);
-  } else if (Array.isArray(node)) {
-    for (const item of node) {
-      collectAstStrings(item, out);
-    }
-  } else if (node !== null && typeof node === "object") {
-    for (const value of Object.values(node)) {
-      collectAstStrings(value, out);
-    }
-  }
-  return out;
-}
 
 function hasPsqlMetaCommand(sql: string): boolean {
   return sql.split(/\r?\n/).some((line) => /^\s*\\[a-zA-Z!?]/.test(line));
@@ -424,7 +400,6 @@ function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatemen
     onConflictColumns: extractOnConflictColumns(stmt),
     valuesRows: extractInsertValuesRows(stmt, columns),
     hasOnConflictNothing,
-    hasWithClause: Boolean(stmt.withClause),
     hasReturning: Boolean(stmt.returningClause),
   };
 }
@@ -445,7 +420,6 @@ function analyzeDelete(stmt: DeleteStmt, rawSql: string): AnalyzedDeleteStatemen
     table,
     rawSql,
     whereColumns: [...whereColumnSet],
-    hasWithClause: Boolean(stmt.withClause),
     hasReturning: Boolean(stmt.returningClause),
   };
 }
@@ -471,7 +445,7 @@ export async function analyzeCentralSql(sql: string): Promise<AnalyzedStatement[
     throw new Error("central SQL contains no statements");
   }
 
-  const banned = findBannedStrings(collectAstStrings(parsed));
+  const banned = findBannedStrings(stringValues(parsed));
   if (banned.length > 0) {
     throw new Error(`disallowed SQL pattern in central SQL: ${banned.join(", ")}`);
   }

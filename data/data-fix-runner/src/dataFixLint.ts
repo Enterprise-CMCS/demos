@@ -4,7 +4,7 @@ import path from "node:path";
 import { lintFile, lintReversePairs, parseHeader } from "./dataFixFile";
 import type { DataFixHeader } from "./dataFixFile";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
+export const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DEFAULT_FIX_DIR = path.join(REPO_ROOT, "server", "src", "data_fixes");
 export const DEFAULT_MIGRATIONS_DIR = path.join(REPO_ROOT, "server", "src", "model", "migrations");
 
@@ -17,6 +17,13 @@ export function listEntries(dir: string): fs.Dirent[] {
     }
     throw error;
   }
+}
+
+export function listMigrations(migrationsDir: string = DEFAULT_MIGRATIONS_DIR): string[] {
+  return listEntries(migrationsDir)
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort((left, right) => left.localeCompare(right));
 }
 
 export async function dataFixLint(dir: string = DEFAULT_FIX_DIR, migrationsDir: string = DEFAULT_MIGRATIONS_DIR) {
@@ -32,7 +39,7 @@ export async function dataFixLint(dir: string = DEFAULT_FIX_DIR, migrationsDir: 
         entries: listEntries(path.join(dir, entry.name)),
       })),
   ];
-  const migrations = listEntries(migrationsDir).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  const migrations = listMigrations(migrationsDir);
   const problems: string[] = [];
   let sqlFileCount = 0;
 

@@ -10,17 +10,7 @@ export interface GenerateMeta {
   requiresMigration?: string;
 }
 
-export interface ResolvedGenerateMeta {
-  ticket: string;
-  slug: string;
-  datePrefix: string;
-  author: string;
-  dataOwner: string;
-  environments: string;
-  source: string;
-  expectedRows: number;
-  requiresMigration: string;
-}
+export type ResolvedGenerateMeta = Required<GenerateMeta>;
 
 export interface ForeignKeyEdge {
   columns: string[];
@@ -40,11 +30,13 @@ export interface TableSchema {
   historyTable?: HistoryTableInfo;
 }
 
+export type TriggerEvent = "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE";
+
 export interface TriggerInfo {
   triggerName: string;
   tableName: string;
   timing: "BEFORE" | "AFTER" | "INSTEAD OF";
-  events: string[];
+  events: TriggerEvent[];
 }
 
 export interface SchemaCatalog {
@@ -77,7 +69,6 @@ export interface AnalyzedInsertStatement {
   onConflictColumns: string[];
   valuesRows: Record<string, string | null>[] | null;
   hasOnConflictNothing: boolean;
-  hasWithClause: boolean;
   hasReturning: boolean;
 }
 
@@ -87,7 +78,6 @@ export interface AnalyzedDeleteStatement {
   table: string;
   rawSql: string;
   whereColumns: string[];
-  hasWithClause: boolean;
   hasReturning: boolean;
 }
 

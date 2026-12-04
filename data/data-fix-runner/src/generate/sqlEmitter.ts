@@ -105,6 +105,15 @@ function renderHistoryRestoreDelete(
   ].join("\n");
 }
 
+function formatPkMatch(pkColumns: string[], leftAlias: string, rightAlias: string): string {
+  return pkColumns
+    .map((pk) => {
+      const id = formatIdentifier(pk);
+      return `${leftAlias}.${id} = ${rightAlias}.${id}`;
+    })
+    .join(" AND ");
+}
+
 function renderHistoryRestoreUpdate(
   strategy: Extract<ReversalStrategy, { kind: "history-restore-update" }>,
 ): string {
@@ -124,18 +133,8 @@ function renderHistoryRestoreUpdate(
 
   const curPkCols = strategy.pkColumns.map((pk) => `cur.${formatIdentifier(pk)}`).join(", ");
   const prevSelectCols = colsToRestore.map((col) => `p.${formatIdentifier(col)}`).join(", ");
-  const prevPkMatch = strategy.pkColumns
-    .map((pk) => {
-      const id = formatIdentifier(pk);
-      return `p.${id} = changed.${id}`;
-    })
-    .join(" AND ");
-  const targetPkMatch = strategy.pkColumns
-    .map((pk) => {
-      const id = formatIdentifier(pk);
-      return `target.${id} = changed.${id}`;
-    })
-    .join(" AND ");
+  const prevPkMatch = formatPkMatch(strategy.pkColumns, "p", "changed");
+  const targetPkMatch = formatPkMatch(strategy.pkColumns, "target", "changed");
 
   return [
     `UPDATE ${schema}.${table} AS target`,
@@ -168,12 +167,7 @@ function renderHistoryDeleteInserted(
   const table = formatIdentifier(strategy.table);
   const historyTable = formatIdentifier(strategy.historyTable);
   const hPkCols = strategy.pkColumns.map((pk) => `h.${formatIdentifier(pk)}`).join(", ");
-  const targetPkMatch = strategy.pkColumns
-    .map((pk) => {
-      const id = formatIdentifier(pk);
-      return `target.${id} = inserted.${id}`;
-    })
-    .join(" AND ");
+  const targetPkMatch = formatPkMatch(strategy.pkColumns, "target", "inserted");
 
   return [
     `DELETE FROM ${schema}.${table} AS target`,
@@ -334,43 +328,45 @@ function wrapDoBlock(statements: string[], options: DoBlockOptions): string {
 export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
   const { meta, forwardFileName, reverseFileName, forwardSlices, historyGuardTables, reversals } = plan;
 
-  const forwardHeader = formatHeader([
+  const sharedHeaderPrefix: [string, string][] = [
     ["ticket", meta.ticket],
     ["author", meta.author],
     ["data_owner", meta.dataOwner],
     ["environments", meta.environments],
     ["expected_rows", String(meta.expectedRows)],
-    ["source", meta.source],
+  ];
+  const sharedHeaderRunner: [string, string][] = [
     ["runner", "demosdfx"],
     ["requires_migration", meta.requiresMigration],
+  ];
+
+  const forwardHeader = formatHeader([
+    ...sharedHeaderPrefix,
+    ["source", meta.source],
+    ...sharedHeaderRunner,
     ["reverse", reverseFileName],
   ]);
 
   const reverseHeader = formatHeader([
-    ["ticket", meta.ticket],
-    ["author", meta.author],
-    ["data_owner", meta.dataOwner],
-    ["environments", meta.environments],
-    ["expected_rows", String(meta.expectedRows)],
+    ...sharedHeaderPrefix,
     ["source", `Reverse of ${forwardFileName}`],
-    ["runner", "demosdfx"],
-    ["requires_migration", meta.requiresMigration],
+    ...sharedHeaderRunner,
     ["reverse", "none"],
     ["reverses", forwardFileName],
   ]);
 
+  const usesHistoryReversal = historyGuardTables.length > 0;
   const forwardBody =
-    forwardSlices.length === 1 && historyGuardTables.length === 0
+    forwardSlices.length === 1 && !usesHistoryReversal
       ? wrapSingleStatementCte(forwardSlices[0])
       : wrapDoBlock(forwardSlices, {
         expectedRows: meta.expectedRows,
         historyGuardTables,
       });
 
-  const usesHistoryReversal = reversals.some((strategy) => strategy.kind.startsWith("history-"));
   const reverseStatements = renderReversalStatements(reversals);
   const reverseBody =
-    reversals.length === 1 && reversals[0].kind === "literal-update-swap" && reverseStatements.length === 1
+    reversals.length === 1 && reversals[0].kind === "literal-update-swap"
       ? wrapSingleStatementCte(reverseStatements[0])
       : wrapDoBlock(reverseStatements, {
         expectedRows: meta.expectedRows,

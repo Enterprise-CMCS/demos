@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { lintFile, lintReversePairs, parseHeader } from "../dataFixFile";
 import type { DataFixHeader } from "../dataFixFile";
-import { DEFAULT_FIX_DIR, DEFAULT_MIGRATIONS_DIR, listEntries } from "../dataFixLint";
+import { DEFAULT_FIX_DIR, DEFAULT_MIGRATIONS_DIR, listMigrations } from "../dataFixLint";
 import { buildGenerationPlan } from "./planBuilder";
 import {
   DEFAULT_FUNCTIONS_SQL_PATH,
@@ -15,12 +15,7 @@ import { analyzeCentralSql } from "./sqlAnalyzer";
 import { emitSqlPair } from "./sqlEmitter";
 import type { GenerateOptions, GenerateResult } from "./types";
 
-export function listMigrations(migrationsDir: string = DEFAULT_MIGRATIONS_DIR): string[] {
-  return listEntries(migrationsDir)
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort((left, right) => left.localeCompare(right));
-}
+export { listMigrations };
 
 export async function generateDataFix(options: GenerateOptions): Promise<GenerateResult> {
   const outDir = options.outDir ?? DEFAULT_FIX_DIR;
@@ -38,13 +33,13 @@ export async function generateDataFix(options: GenerateOptions): Promise<Generat
   const { forwardSql, reverseSql } = emitSqlPair(plan);
 
   const dirFiles = [plan.forwardFileName, plan.reverseFileName];
+  const [forwardProblems, reverseProblems] = await Promise.all([
+    lintFile(plan.forwardFileName, forwardSql, dirFiles, migrations),
+    lintFile(plan.reverseFileName, reverseSql, dirFiles, migrations),
+  ]);
   const problems: string[] = [
-    ...(await lintFile(plan.forwardFileName, forwardSql, dirFiles, migrations)).map(
-      (problem) => `${plan.forwardFileName}: ${problem}`,
-    ),
-    ...(await lintFile(plan.reverseFileName, reverseSql, dirFiles, migrations)).map(
-      (problem) => `${plan.reverseFileName}: ${problem}`,
-    ),
+    ...forwardProblems.map((problem) => `${plan.forwardFileName}: ${problem}`),
+    ...reverseProblems.map((problem) => `${plan.reverseFileName}: ${problem}`),
   ];
 
   const headers = new Map<string, DataFixHeader>([
@@ -62,19 +57,19 @@ export async function generateDataFix(options: GenerateOptions): Promise<Generat
   const folderPath = path.join(outDir, plan.folderName);
   const forwardPath = path.join(folderPath, plan.forwardFileName);
   const reversePath = path.join(folderPath, plan.reverseFileName);
+  const baseResult: Omit<GenerateResult, "written"> = {
+    folderPath,
+    forwardPath,
+    reversePath,
+    forwardFileName: plan.forwardFileName,
+    reverseFileName: plan.reverseFileName,
+    forwardSql,
+    reverseSql,
+    warnings: plan.warnings,
+  };
 
   if (options.dryRun) {
-    return {
-      folderPath,
-      forwardPath,
-      reversePath,
-      forwardFileName: plan.forwardFileName,
-      reverseFileName: plan.reverseFileName,
-      forwardSql,
-      reverseSql,
-      warnings: plan.warnings,
-      written: false,
-    };
+    return { ...baseResult, written: false };
   }
 
   const existing = [forwardPath, reversePath].filter((filePath) => fs.existsSync(filePath));
@@ -86,17 +81,7 @@ export async function generateDataFix(options: GenerateOptions): Promise<Generat
   fs.writeFileSync(forwardPath, forwardSql, "utf8");
   fs.writeFileSync(reversePath, reverseSql, "utf8");
 
-  return {
-    folderPath,
-    forwardPath,
-    reversePath,
-    forwardFileName: plan.forwardFileName,
-    reverseFileName: plan.reverseFileName,
-    forwardSql,
-    reverseSql,
-    warnings: plan.warnings,
-    written: true,
-  };
+  return { ...baseResult, written: true };
 }
 
 export type { GenerateMeta, GenerateOptions, GenerateResult } from "./types";

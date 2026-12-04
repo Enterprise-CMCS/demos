@@ -6,7 +6,7 @@ import type { QueryResult } from "pg";
 
 import { lintFile, lintReversePairs, parseHeader } from "./dataFixFile";
 import type { DataFixHeader } from "./dataFixFile";
-import { DEFAULT_FIX_DIR, DEFAULT_MIGRATIONS_DIR, dataFixLint, listEntries } from "./dataFixLint";
+import { DEFAULT_FIX_DIR, dataFixLint, listEntries, listMigrations } from "./dataFixLint";
 import { fetchCACert, getSecret, RDS_CA_BUNDLE_URL } from "./rds";
 
 export { dataFixLint };
@@ -109,7 +109,7 @@ async function validateFix(environment: string, filePath: string) {
   }
   const dir = path.dirname(filePath);
   const files = listEntries(dir).filter((entry) => entry.isFile()).map((entry) => entry.name);
-  const migrations = listEntries(DEFAULT_MIGRATIONS_DIR).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  const migrations = listMigrations();
   const problems = await lintFile(fileName, sql, files, migrations);
   if (problems.length > 0) {
     throw new DataFixError(problems.join("; "));
