@@ -16,7 +16,6 @@ DECLARE
 BEGIN
     UPDATE demos_app.demonstration AS demonstration
     SET status_id = 'Under Review',
-        status_updated_at = CURRENT_TIMESTAMP,
         updated_at = CURRENT_TIMESTAMP
     WHERE demonstration.id IN (
         '9e27d0b2-0734-404e-b824-c7a414be3e38'::uuid,

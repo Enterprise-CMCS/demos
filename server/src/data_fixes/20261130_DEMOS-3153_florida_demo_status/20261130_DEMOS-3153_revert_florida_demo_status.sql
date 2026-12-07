@@ -17,7 +17,6 @@ DECLARE
 BEGIN
     UPDATE demos_app.demonstration AS demonstration
     SET status_id = 'On-hold',
-        status_updated_at = CURRENT_TIMESTAMP,
         updated_at = CURRENT_TIMESTAMP
     FROM demos_app.demonstration_history AS history
     JOIN demos_app.data_fix_log AS fix
@@ -32,7 +31,7 @@ BEGIN
       AND history.revision_type = 'U'
       AND history.status_id = 'Under Review'
       AND demonstration.status_id = 'Under Review'
-      AND demonstration.status_updated_at = fix.applied_at
+    AND demonstration.status_updated_at = history.status_updated_at
       AND demonstration.current_phase_id = history.current_phase_id;
     GET DIAGNOSTICS updated_rows = ROW_COUNT;
 
