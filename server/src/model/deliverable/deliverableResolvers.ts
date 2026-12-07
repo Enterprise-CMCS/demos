@@ -265,5 +265,23 @@ export const deliverableResolvers = {
       context: GraphQLContext
     ): Promise<PrismaPrivateComment[]> =>
       context.loaders.privateCommentsByDeliverableId.load(parent.id),
+    canBeDeleted: async (
+      parent: PrismaDeliverable,
+      args: unknown,
+      context: GraphQLContext
+    ): Promise<boolean> => {
+      const deletableStatuses: DeliverableStatus[] = ["Upcoming", "Past Due"];
+      if (!deletableStatuses.includes(parent.statusId as DeliverableStatus)) {
+        return false;
+      }
+
+      const attachments = await Promise.all([
+        context.loaders.cmsDocumentsByDeliverableId.load(parent.id),
+        context.loaders.stateDocumentsByDeliverableId.load(parent.id),
+        context.loaders.publicCommentsByDeliverableId.load(parent.id),
+        context.loaders.privateCommentsByDeliverableId.load(parent.id),
+      ]);
+      return attachments.every((rows) => rows.length === 0);
+    },
   },
 };

@@ -21,15 +21,6 @@ type DeliverableInfoField = {
   value: string;
 };
 
-type DeliverableInfoFieldsProps = {
-  deliverable: DeliverableDetailsManagementDeliverable;
-  onBack?: () => void;
-  title?: string;
-  showAdditionalDetails?: boolean;
-  showAdditionalDetailsToggle?: boolean;
-  onToggleAdditionalDetails?: () => void;
-};
-
 export const DeliverableInfoFields = ({
   deliverable,
   onBack,
@@ -37,7 +28,14 @@ export const DeliverableInfoFields = ({
   showAdditionalDetails = false,
   showAdditionalDetailsToggle = false,
   onToggleAdditionalDetails,
-}: DeliverableInfoFieldsProps) => {
+}: {
+  deliverable: DeliverableDetailsManagementDeliverable;
+  onBack?: () => void;
+  title?: string;
+  showAdditionalDetails?: boolean;
+  showAdditionalDetailsToggle?: boolean;
+  onToggleAdditionalDetails?: () => void;
+}) => {
   const resubmissionsRequested = deliverable.deliverableActions.filter(
     (action) => action.actionType === "Requested Resubmission"
   ).length;
@@ -106,7 +104,7 @@ export const DeliverableInfoFields = ({
               <button
                 type="button"
                 onClick={onToggleAdditionalDetails}
-                className="inline-flex items-center gap-[4px] text-action underline underline-offset-2"
+                className="inline-flex items-center gap-[4px] text-action underline cursor-pointer underline-offset-2"
               >
                 {showAdditionalDetails ? "Less Details" : "More Details"}
                 <span

@@ -10,25 +10,12 @@ import { EditIcon } from "components/icons/Navigation/EditIcon";
 import { selectionTooltip } from "./actionTooltips";
 import type { FormattedDeliverableTableRow } from "./DeliverableTable";
 
-export const DELIVERABLE_CANT_DELETE_HAS_FILES =
+export const DELIVERABLE_CANT_DELETE =
   "Only Upcoming/Past Due \ndeliverables w/o comments \nor files can be deleted.";
 
-const hasFilesOrComments = (deliverable: FormattedDeliverableTableRow): boolean =>
-  Boolean(deliverable.cmsDocuments?.length) ||
-  Boolean(deliverable.stateDocuments?.length) ||
-  Boolean(deliverable.publicComments?.length) ||
-  Boolean(deliverable.privateComments?.length);
-
-const DELETABLE_DELIVERABLE_STATUSES: ReadonlySet<FormattedDeliverableTableRow["status"]> = new Set(
-  ["Upcoming", "Past Due"]
-);
-
-const hasDeletableStatus = (deliverable: FormattedDeliverableTableRow): boolean =>
-  DELETABLE_DELIVERABLE_STATUSES.has(deliverable.status);
-
-const getDeleteTooltip = (selectedCount: number, selectedHasFilesOrComments: boolean): string => {
+const getDeleteTooltip = (selectedCount: number, canBeDeleted: boolean): string => {
   if (selectedCount === 0) return "Select a Deliverable to Delete";
-  if (selectedHasFilesOrComments) return DELIVERABLE_CANT_DELETE_HAS_FILES;
+  if (!canBeDeleted) return DELIVERABLE_CANT_DELETE;
 
   return selectionTooltip({
     action: "Delete",
@@ -48,10 +35,8 @@ export const DeliverableActionButtons: React.FC<{
   const selectedRows = table.getSelectedRowModel().rows;
   const selectedCount = selectedRows.length;
   const selectedDeliverables = selectedRows.map((row) => row.original);
-  const selectedHasFilesOrComments = selectedDeliverables.some(hasFilesOrComments);
-  const selectedAllHaveDeletableStatuses = selectedDeliverables.every(hasDeletableStatus);
-  const deleteEnabled =
-    selectedCount >= 1 && selectedAllHaveDeletableStatuses && !selectedHasFilesOrComments;
+  const canBeDeleted = selectedDeliverables.every((deliverable) => deliverable.canBeDeleted);
+  const deleteEnabled = selectedCount >= 1 && canBeDeleted;
   const oneSelectedDeliverable = selectedCount === 1 ? selectedRows[0].original : null;
   const selectedIsEditable =
     oneSelectedDeliverable === null || isDeliverableEditable(oneSelectedDeliverable.status);
@@ -66,7 +51,7 @@ export const DeliverableActionButtons: React.FC<{
   });
   const editTooltip =
     selectedCount === 1 && !selectedIsEditable ? "Select a Deliverable to Edit" : baseEditTooltip;
-  const deleteTooltip = getDeleteTooltip(selectedCount, selectedHasFilesOrComments);
+  const deleteTooltip = getDeleteTooltip(selectedCount, canBeDeleted);
 
   return (
     <div className="flex gap-1 ml-4">
