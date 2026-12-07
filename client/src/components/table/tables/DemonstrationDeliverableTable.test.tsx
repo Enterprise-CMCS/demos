@@ -30,6 +30,7 @@ const baseDeliverable: Omit<DeliverableTableRow, "id" | "name" | "dueDate" | "st
   demonstrationTypes: [],
   extensionRequests: [],
   deliverableActions: [],
+  canBeDeleted: true,
 };
 
 describe("DemonstrationDeliverableTable", () => {
