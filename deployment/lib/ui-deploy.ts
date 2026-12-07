@@ -100,6 +100,14 @@ export function create(props: UIDeploymentProps) {
   });
   invalidateCloudfront.node.addDependency(gitHashFile);
 
+  NagSuppressions.addResourceSuppressions(invalidateCloudfront.node.scope!, [
+    {
+      id: "AwsSolutions-L1",
+      reason:
+      "The Lambda runtime is managed internally by the CDK AwsCustomResource provider.",
+    },
+  ], true);
+
   NagSuppressions.addResourceSuppressions(deploymentRole, [
     {
       id: "AwsSolutions-IAM5",

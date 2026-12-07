@@ -817,6 +817,7 @@ async function clearDatabase() {
     prisma().applicationPhase.deleteMany(),
     prisma().applicationNote.deleteMany(),
     prisma().applicationTagAssignment.deleteMany(),
+    prisma().applicationAction.deleteMany(),
     prisma().$executeRawUnsafe(
       "TRUNCATE TABLE demos_app.demonstration_type_tag_assignment CASCADE;"
     ),
@@ -1294,7 +1295,11 @@ async function seedDatabase() {
       },
     ],
   };
-  await __setApplicationDates(undefined, { input: dateInput });
+  await __setApplicationDates(
+    undefined,
+    { input: dateInput },
+    { user: { id: bypassUserId, personTypeId: "demos-admin" } } as GraphQLContext
+  );
 
   // Having the SDG Preparation Start Date without the phase being started
   // causes errors handling the Federal Comment status; this fixes that

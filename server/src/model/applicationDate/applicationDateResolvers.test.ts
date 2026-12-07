@@ -7,10 +7,15 @@ import {
 import type { ApplicationDate as PrismaApplicationDate } from "@prisma/client";
 import type { DateType, SetApplicationDateInput, SetApplicationDatesInput } from "../../types";
 import { __DEMOS_VERSION__ } from "../../flags";
+import type { GraphQLContext } from "../../auth";
 
 // Mock imports
 vi.mock("../../prismaClient", () => ({
   prisma: vi.fn(),
+}));
+
+vi.mock("../applicationAction/queries", () => ({
+  insertApplicationAction: vi.fn(),
 }));
 
 const testHandlePrismaError = new Error("Test handlePrismaError!");
@@ -25,6 +30,7 @@ vi.mock("../application", () => ({
 }));
 
 vi.mock(".", () => ({
+  getApplicationDates: vi.fn(),
   validateAndUpdateDates: vi.fn(),
 }));
 
@@ -40,9 +46,10 @@ vi.mock("../../dateUtilities", () => ({
 import { prisma } from "../../prismaClient";
 import { handlePrismaError } from "../../errors/handlePrismaError";
 import { getApplication } from "../application";
-import { validateAndUpdateDates } from ".";
+import { getApplicationDates, validateAndUpdateDates } from ".";
 import { startPhasesByDates } from "../applicationPhase";
 import { formatDateToPlainDate, getEasternNow } from "../../dateUtilities";
+import { insertApplicationAction } from "../applicationAction/queries";
 
 describe("applicationDateResolvers", () => {
   const mockTransaction: any = "Test";
@@ -52,6 +59,8 @@ describe("applicationDateResolvers", () => {
 
   const testPlainDate = "2025-01-01";
   const testApplicationId = "f036a1a4-039f-464a-b73c-f806b0ff17b6";
+  const testUserId = "2dbf034d-a525-4578-a648-c412544a7932";
+  const testContext = { user: { id: testUserId } } as GraphQLContext;
   const testError = new Error("Database connection failed");
 
   const mockEasternNow = {
@@ -71,6 +80,13 @@ describe("applicationDateResolvers", () => {
     mockPrismaClient.$transaction.mockImplementation((callback) => callback(mockTransaction));
     vi.mocked(getEasternNow).mockReturnValue(mockEasternNow as any);
     vi.mocked(startPhasesByDates).mockResolvedValue([]);
+    vi.mocked(getApplicationDates).mockResolvedValue([]);
+    vi.mocked(formatDateToPlainDate).mockImplementation((d) => d.toISOString().slice(0, 10));
+  });
+
+  const existingDate = (dateType: DateType, plainDate: string) => ({
+    dateType,
+    dateValue: { easternTZDate: new Date(`${plainDate}T12:00:00.000Z`) },
   });
 
   describe("ApplicationDate.dateType", () => {
@@ -115,13 +131,14 @@ describe("applicationDateResolvers", () => {
         applicationId: testApplicationId,
         applicationDates: [],
       };
-      await __setApplicationDates(undefined, { input: testInput });
+      await __setApplicationDates(undefined, { input: testInput }, testContext);
       expect(getApplication).toHaveBeenCalledExactlyOnceWith(testApplicationId);
       expect(prisma).not.toHaveBeenCalled();
+      expect(insertApplicationAction).not.toHaveBeenCalled();
     });
 
     it("should validate and update based on the input if it is present", async () => {
-      await __setApplicationDates(undefined, { input: testInput });
+      await __setApplicationDates(undefined, { input: testInput }, testContext);
       expect(validateAndUpdateDates).toHaveBeenCalledExactlyOnceWith(
         testInput,
         mockTransaction,
@@ -130,11 +147,115 @@ describe("applicationDateResolvers", () => {
       expect(getApplication).toHaveBeenCalledExactlyOnceWith(testApplicationId);
     });
 
+    describe("application action logging", () => {
+      const actionFor = (
+        actionType: "Set Application Date" | "Deleted Application Date",
+        dateType: DateType
+      ) => [
+        { applicationId: testApplicationId, actionType, dateType, userId: testUserId },
+        mockTransaction,
+      ];
+
+      it("should fetch existing dates using the transaction", async () => {
+        await __setApplicationDates(undefined, { input: testInput }, testContext);
+        expect(getApplicationDates).toHaveBeenCalledExactlyOnceWith(
+          testApplicationId,
+          mockTransaction
+        );
+      });
+
+      it("should log Set Application Date for new dates and Deleted Application Date for cleared existing dates", async () => {
+        vi.mocked(getApplicationDates).mockResolvedValue([
+          existingDate("Federal Comment Period End Date", testPlainDate),
+        ] as any);
+        const input: SetApplicationDatesInput = {
+          applicationId: testApplicationId,
+          applicationDates: [
+            { dateType: "Concept Start Date", plainDate: testPlainDate },
+            { dateType: "Federal Comment Period End Date", plainDate: null },
+          ],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).toHaveBeenCalledTimes(2);
+        expect(insertApplicationAction).toHaveBeenNthCalledWith(
+          1,
+          ...actionFor("Set Application Date", "Concept Start Date")
+        );
+        expect(insertApplicationAction).toHaveBeenNthCalledWith(
+          2,
+          ...actionFor("Deleted Application Date", "Federal Comment Period End Date")
+        );
+      });
+
+      it("should log Set Application Date when the value changes", async () => {
+        vi.mocked(getApplicationDates).mockResolvedValue([
+          existingDate("Concept Start Date", "2024-12-31"),
+        ] as any);
+        const input: SetApplicationDatesInput = {
+          applicationId: testApplicationId,
+          applicationDates: [{ dateType: "Concept Start Date", plainDate: testPlainDate }],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).toHaveBeenCalledExactlyOnceWith(
+          ...actionFor("Set Application Date", "Concept Start Date")
+        );
+      });
+
+      it("should not log when the incoming value equals the existing value", async () => {
+        vi.mocked(getApplicationDates).mockResolvedValue([
+          existingDate("Concept Start Date", testPlainDate),
+        ] as any);
+        const input: SetApplicationDatesInput = {
+          applicationId: testApplicationId,
+          applicationDates: [{ dateType: "Concept Start Date", plainDate: testPlainDate }],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).not.toHaveBeenCalled();
+        expect(validateAndUpdateDates).toHaveBeenCalledOnce();
+      });
+
+      it("should not log when clearing a date that does not exist", async () => {
+        const input: SetApplicationDatesInput = {
+          applicationId: testApplicationId,
+          applicationDates: [{ dateType: "Concept Start Date", plainDate: null }],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).not.toHaveBeenCalled();
+        expect(validateAndUpdateDates).toHaveBeenCalledOnce();
+      });
+
+      it("should only log the dates that actually changed in a mixed input", async () => {
+        vi.mocked(getApplicationDates).mockResolvedValue([
+          existingDate("Concept Start Date", testPlainDate),
+          existingDate("Concept Completion Date", testPlainDate),
+        ] as any);
+        const input: SetApplicationDatesInput = {
+          applicationId: testApplicationId,
+          applicationDates: [
+            { dateType: "Concept Start Date", plainDate: testPlainDate },
+            { dateType: "Concept Completion Date", plainDate: null },
+            { dateType: "Federal Comment Period End Date", plainDate: null },
+            { dateType: "Application Intake Start Date", plainDate: testPlainDate },
+          ],
+        };
+        await __setApplicationDates(undefined, { input }, testContext);
+        expect(insertApplicationAction).toHaveBeenCalledTimes(2);
+        expect(insertApplicationAction).toHaveBeenNthCalledWith(
+          1,
+          ...actionFor("Deleted Application Date", "Concept Completion Date")
+        );
+        expect(insertApplicationAction).toHaveBeenNthCalledWith(
+          2,
+          ...actionFor("Set Application Date", "Application Intake Start Date")
+        );
+      });
+    });
+
     it("should handle an error appropriately if it occurs", async () => {
       mockPrismaClient.$transaction.mockRejectedValueOnce(testError);
-      await expect(__setApplicationDates(undefined, { input: testInput })).rejects.toThrowError(
-        testHandlePrismaError
-      );
+      await expect(
+        __setApplicationDates(undefined, { input: testInput }, testContext)
+      ).rejects.toThrowError(testHandlePrismaError);
       expect(handlePrismaError).toHaveBeenCalledExactlyOnceWith(testError);
       expect(getApplication).not.toHaveBeenCalled();
     });
@@ -166,9 +287,9 @@ describe("applicationDateResolvers", () => {
         ],
       };
 
-      await expect(__setApplicationDates(undefined, { input: testInput })).rejects.toThrowError(
-        testHandlePrismaError
-      );
+      await expect(
+        __setApplicationDates(undefined, { input: testInput }, testContext)
+      ).rejects.toThrowError(testHandlePrismaError);
       expect(handlePrismaError).toHaveBeenCalledExactlyOnceWith(
         new Error(
           "The input contained the same dateType more than once for " +
@@ -176,17 +297,19 @@ describe("applicationDateResolvers", () => {
         )
       );
       expect(getApplication).not.toHaveBeenCalled();
+      expect(insertApplicationAction).not.toHaveBeenCalled();
     });
 
     it("should call startPhasesByDates with correct arguments", async () => {
-      await __setApplicationDates(undefined, { input: testInput });
+      await __setApplicationDates(undefined, { input: testInput }, testContext);
 
       expect(getEasternNow).toHaveBeenCalledExactlyOnceWith();
       expect(startPhasesByDates).toHaveBeenCalledExactlyOnceWith(
         mockTransaction,
         testApplicationId,
         testInput.applicationDates,
-        mockEasternNow
+        mockEasternNow,
+        testContext.user.id
       );
     });
 
@@ -199,7 +322,7 @@ describe("applicationDateResolvers", () => {
       ];
       vi.mocked(startPhasesByDates).mockResolvedValueOnce(phaseStartDates as any);
 
-      await __setApplicationDates(undefined, { input: testInput });
+      await __setApplicationDates(undefined, { input: testInput }, testContext);
 
       expect(validateAndUpdateDates).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
@@ -233,7 +356,7 @@ describe("applicationDateResolvers", () => {
 
     describe("invokes __setApplicationDates with a single item", () => {
       it("should validate and update based on the input if it is present", async () => {
-        await __setApplicationDate(undefined, { input: testInput });
+        await __setApplicationDate(undefined, { input: testInput }, testContext);
         expect(validateAndUpdateDates).toHaveBeenCalledExactlyOnceWith(
           transformedTestInput,
           mockTransaction,

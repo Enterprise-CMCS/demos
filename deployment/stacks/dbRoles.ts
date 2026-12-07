@@ -163,6 +163,11 @@ export class DBRoleStack extends Stack {
       reason: "This function is managed by CDK",
     });
 
+    NagSuppressions.addResourceSuppressions(crp, [{
+      id: "AwsSolutions-L1",
+      reason: "Not yet ready to upgrade to Node 26",
+    }], true);
+
     NagSuppressions.addResourceSuppressions(crp, [
       {
         id: "AwsSolutions-IAM4",
