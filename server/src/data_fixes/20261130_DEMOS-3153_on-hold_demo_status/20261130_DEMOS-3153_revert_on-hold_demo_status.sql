@@ -7,7 +7,7 @@
 -- runner:             demosctl
 -- requires_migration: 20261104004932_add_data_fix_log
 -- reverse:            none
--- reverses:           20261130_DEMOS-3153_florida_demo_status.sql
+-- reverses:           20261130_DEMOS-3153_on-hold_demo_statuses.sql
 
 CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;
 
@@ -20,7 +20,7 @@ BEGIN
         updated_at = CURRENT_TIMESTAMP
     FROM demos_app.demonstration_history AS history
     JOIN demos_app.data_fix_log AS fix
-      ON fix.file_name = '20261130_DEMOS-3153_revert_on-hold_demo_status.sql'
+    ON fix.file_name = '20261130_DEMOS-3153_on-hold_demo_statuses.sql'
      AND history.modified_at = fix.applied_at
     WHERE demonstration.id IN (
         '9e27d0b2-0734-404e-b824-c7a414be3e38'::uuid,
@@ -31,7 +31,7 @@ BEGIN
       AND history.revision_type = 'U'
       AND history.status_id = 'Under Review'
       AND demonstration.status_id = 'Under Review'
-    AND demonstration.status_updated_at = history.status_updated_at
+            AND demonstration.status_updated_at = history.status_updated_at
       AND demonstration.current_phase_id = history.current_phase_id;
     GET DIAGNOSTICS updated_rows = ROW_COUNT;
 

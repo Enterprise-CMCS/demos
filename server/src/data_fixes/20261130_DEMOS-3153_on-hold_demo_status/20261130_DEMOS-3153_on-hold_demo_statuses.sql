@@ -6,7 +6,7 @@
 -- source:             DEMOS-3153 request to clear migrated On-hold demonstration statuses
 -- runner:             demosctl
 -- requires_migration: 20261104004932_add_data_fix_log
--- reverse:            20261130_DEMOS-3153_revert_florida_demo_status.sql
+-- reverse:            20261130_DEMOS-3153_revert_on-hold_demo_status.sql
 
 CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;
 
