@@ -302,29 +302,29 @@ export const DeliverableDetailsManagementPage: React.FC<{
           />
           <div className="flex items-start gap-2">
             <DeliverableButtons deliverable={data.deliverable} />
-            {canEditDelete ? (
+            {canEditDelete && (
               <EditAndDeleteButtonGroup
                 onDelete={handleDeleteDeliverable}
                 onEdit={handleEditDeliverable}
                 deleteDisabled={isFinalized}
                 editDisabled={isFinalized}
               />
-            ) : null}
+            )}
           </div>
         </div>
-        {canStartReview ? (
+        {canStartReview && (
           <PendingReviewNotice
             submitterName={submitterName}
             onStartReview={handleStartReview}
             isSubmitting={startReviewLoading}
           />
-        ) : null}
-        {canReviewExtension ? (
+        )}
+        {canReviewExtension && (
           <ExtensionRequestedNotice
             requesterName={extensionRequesterName}
             onReviewRequest={handleReviewExtensionRequest}
           />
-        ) : null}
+        )}
         <div className="flex w-full gap-2 flex-1">
           <div className="flex-1">
             <FileAndHistoryTabs deliverable={data.deliverable} />
