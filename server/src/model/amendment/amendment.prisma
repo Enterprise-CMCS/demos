@@ -1,6 +1,7 @@
 model Amendment {
   id                    String    @db.Uuid
   applicationTypeId     String    @map("application_type_id")
+  isDeleted             Boolean   @default(false) @map("is_deleted")
   demonstrationId       String    @map("demonstration_id") @db.Uuid
   demonstrationStatusId String    @map("demonstration_status_id")
   name                  String

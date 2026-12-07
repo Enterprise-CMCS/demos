@@ -6,5 +6,9 @@ export async function selectManyExtensions(
   tx?: PrismaTransactionClient
 ): Promise<PrismaExtension[]> {
   const prismaClient = tx ?? prisma();
-  return await prismaClient.extension.findMany({ where });
+  return await prismaClient.extension.findMany({
+    where: {
+      AND: [where, { isDeleted: false, demonstration: { isDeleted: false } }],
+    },
+  });
 }

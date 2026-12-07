@@ -6,5 +6,9 @@ export async function selectDemonstration(
   tx?: PrismaTransactionClient
 ): Promise<PrismaDemonstration | null> {
   const prismaClient = tx ?? prisma();
-  return prismaClient.demonstration.findAtMostOne({ where });
+  return prismaClient.demonstration.findAtMostOne({
+    where: {
+      AND: [where, { isDeleted: false }],
+    },
+  });
 }

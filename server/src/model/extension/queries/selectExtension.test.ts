@@ -34,7 +34,7 @@ describe("selectExtension", () => {
     id: testExtensionId,
   };
   const expectedCall = {
-    where: { id: testExtensionId },
+    where: { AND: [where, { isDeleted: false, demonstration: { isDeleted: false } }] },
   };
 
   beforeEach(() => {

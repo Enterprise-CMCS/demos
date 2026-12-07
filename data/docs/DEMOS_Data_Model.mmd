@@ -420,6 +420,7 @@ erDiagram
   amendment:::dataTable {
     uuid id PK, FK, UK "FK054: (id, application_type_id) ∈ application.(id, application_type_id) DEFERRED<br>UK: (id, application_type_id)"
     text application_type_id FK, UK "FK054: (id, application_type_id) ∈ application.(id, application_type_id) DEFERRED<br>UK: (id, application_type_id)<br>FK057: application_type_id ∈ amendment_application_type_limit.id"
+    bool is_deleted "Default: FALSE"
     uuid demonstration_id FK "FK055: (demonstration_id, demonstration_status_id) ∈ demonstration.(id, status_id)"
     text demonstration_status_id FK "FK055: (demonstration_id, demonstration_status_id) ∈ demonstration.(id, status_id)<br>FK159: demonstration_status_id ∈ approved_application_status_limit.id"
     text name
@@ -676,6 +677,7 @@ erDiagram
   demonstration:::dataTable {
     uuid id PK, FK, UK "FK008: (id, application_type_id) ∈ application.(id, application_type_id) DEFERRED<br>UK: (id, application_type_id)<br>UK: (id, state_id)<br>UK: (id, status_id)"
     text application_type_id FK, UK "FK008: (id, application_type_id) ∈ application.(id, application_type_id) DEFERRED<br>FK014: application_type_id ∈ demonstration_application_type_limit.id<br>UK: (id, application_type_id)"
+    bool is_deleted "Default: FALSE"
     text name
     text description "NULLABLE"
     timestamptz effective_date "NULLABLE"
@@ -828,6 +830,7 @@ erDiagram
   extension:::dataTable {
     uuid id PK, FK, UK "FK009: (id, application_type_id) ∈ application.(id, application_type_id) DEFERRED<br>UK: (id, application_type_id)"
     text application_type_id FK, UK "FK009: (id, application_type_id) ∈ application.(id, application_type_id) DEFERRED<br>UK: (id, application_type_id)<br>FK016: application_type_id ∈ extension_application_type_limit.id"
+    bool is_deleted "Default: FALSE"
     uuid demonstration_id FK "FK012: (demonstration_id, demonstration_status_id) ∈ demonstration.(id, status_id)"
     text demonstration_status_id FK "FK012: (demonstration_id, demonstration_status_id) ∈ demonstration.(id, status_id)<br>FK160: demonstration_status_id ∈ approved_application_status_limit.id"
     text name

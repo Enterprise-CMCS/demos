@@ -1,6 +1,7 @@
 model Demonstration {
   id                String    @db.Uuid
   applicationTypeId String    @map("application_type_id")
+  isDeleted         Boolean   @default(false) @map("is_deleted")
   name              String
   description       String?
   effectiveDate     DateTime? @map("effective_date") @db.Timestamptz

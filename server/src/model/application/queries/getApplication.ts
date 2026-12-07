@@ -4,9 +4,12 @@ import { ApplicationType } from "../../../types";
 import {
   Demonstration as PrismaDemonstration,
   Amendment as PrismaAmendment,
-  Extension as PrismaExtension,
+  Extension as PrismaExtension
 } from "@prisma/client";
 import { PrismaApplication } from "..";
+import { selectDemonstration } from "../../demonstration/queries/selectDemonstration";
+import { selectAmendment } from "../../amendment/queries/selectAmendment";
+import { selectExtension } from "../../extension/queries/selectExtension";
 
 export async function getApplication(
   applicationId: string,
@@ -25,41 +28,63 @@ export async function getApplication(
 
 export async function getApplication(
   applicationId: string,
+  options: { applicationTypeId: ApplicationType; tx?: PrismaTransactionClient }
+): Promise<PrismaApplication>;
+
+export async function getApplication(
+  applicationId: string,
   options?: { tx?: PrismaTransactionClient }
 ): Promise<PrismaApplication>;
 
 export async function getApplication(
   applicationId: string,
-  options?: { applicationTypeId?: ApplicationType; tx?: PrismaTransactionClient }
+  options?: {
+    applicationTypeId?: ApplicationType;
+    tx?: PrismaTransactionClient;
+  }
 ): Promise<PrismaApplication> {
   const tx = options?.tx;
-  const applicationTypeId = options?.applicationTypeId;
-  const prismaClient = tx ?? prisma();
-  const application = await prismaClient.application.findUnique({
-    where: {
-      id: applicationId,
-      applicationTypeId: applicationTypeId,
-    },
-    include: {
-      demonstration: true,
-      amendment: true,
-      extension: true,
-    },
-  });
+  let applicationTypeId: string | undefined = options?.applicationTypeId;
+  if (!applicationTypeId) {
+    const prismaClient = tx ?? prisma();
+    const application = await prismaClient.application.findUnique({
+      where: { id: applicationId },
+      select: { applicationTypeId: true }
+    });
+    applicationTypeId = application?.applicationTypeId;
+  }
 
-  if (!application) {
+  let result: PrismaApplication | null = null;
+  switch (applicationTypeId) {
+    case "Demonstration":
+      result = await selectDemonstration({ id: applicationId }, tx);
+      break;
+    case "Amendment":
+      result = await selectAmendment({ id: applicationId }, tx);
+      break;
+    case "Extension":
+      result = await selectExtension({ id: applicationId }, tx);
+      break;
+    case undefined:
+      break;
+    default:
+      throw new Error(
+        `Unknown application type ${applicationTypeId} for application ${applicationId}`
+      );
+  }
+
+  if (!result) {
     throw new GraphQLError(
-      applicationTypeId
-        ? `Application of type ${applicationTypeId} with ID ${applicationId} not found`
+      options?.applicationTypeId
+        ? `Application of type ${options.applicationTypeId} with ID ${applicationId} not found`
         : `Application with ID ${applicationId} not found`,
       {
         extensions: {
-          code: "APPLICATION_ID_NOT_FOUND",
-        },
+          code: "APPLICATION_ID_NOT_FOUND"
+        }
       }
     );
   }
 
-  // Note that one of these three will always exist because of DB constraints
-  return (application.demonstration ?? application.amendment ?? application.extension)!;
+  return result;
 }

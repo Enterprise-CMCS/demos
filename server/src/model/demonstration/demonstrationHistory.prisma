@@ -4,6 +4,7 @@ model DemonstrationHistory {
   modifiedAt          DateTime     @default(now()) @map("modified_at") @db.Timestamptz
   id                  String       @db.Uuid
   application_type_id String
+  isDeleted           Boolean      @default(false) @map("is_deleted")
   name                String
   description         String?
   effectiveDate       DateTime?    @map("effective_date") @db.Timestamptz

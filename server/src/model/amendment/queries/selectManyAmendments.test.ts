@@ -35,7 +35,7 @@ describe("selectManyAmendments", () => {
     id: testAmendmentId,
   };
   const expectedCall = {
-    where: { id: testAmendmentId },
+    where: { AND: [where, { isDeleted: false, demonstration: { isDeleted: false } }] },
   };
 
   beforeEach(() => {

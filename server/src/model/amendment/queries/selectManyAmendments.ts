@@ -6,5 +6,9 @@ export async function selectManyAmendments(
   tx?: PrismaTransactionClient
 ): Promise<PrismaAmendment[]> {
   const prismaClient = tx ?? prisma();
-  return await prismaClient.amendment.findMany({ where });
+  return await prismaClient.amendment.findMany({
+    where: {
+      AND: [where, { isDeleted: false, demonstration: { isDeleted: false } }],
+    },
+  });
 }

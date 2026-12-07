@@ -34,7 +34,7 @@ describe("selectAmendment", () => {
     id: testAmendmentId,
   };
   const expectedCall = {
-    where: { id: testAmendmentId },
+    where: { AND: [where, { isDeleted: false, demonstration: { isDeleted: false } }] },
   };
 
   beforeEach(() => {
@@ -68,5 +68,15 @@ describe("selectAmendment", () => {
     const result = await selectAmendment(where);
     expect(regularMocks.amendment.findAtMostOne).toHaveBeenCalledExactlyOnceWith(expectedCall);
     expect(result).toBe(amendment);
+  });
+
+  it("does not allow caller filters to override either deletion condition", async () => {
+    const conflictingFilter = { isDeleted: true, demonstration: { isDeleted: true } };
+    await selectAmendment(conflictingFilter);
+    expect(regularMocks.amendment.findAtMostOne).toHaveBeenCalledWith({
+      where: {
+        AND: [conflictingFilter, { isDeleted: false, demonstration: { isDeleted: false } }],
+      },
+    });
   });
 });

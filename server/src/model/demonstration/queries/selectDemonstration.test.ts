@@ -34,7 +34,7 @@ describe("selectDemonstration", () => {
     id: testDemonstrationId,
   };
   const expectedCall = {
-    where: { id: testDemonstrationId },
+    where: { AND: [where, { isDeleted: false }] },
   };
 
   beforeEach(() => {

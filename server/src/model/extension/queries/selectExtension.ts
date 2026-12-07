@@ -6,5 +6,9 @@ export async function selectExtension(
   tx?: PrismaTransactionClient
 ): Promise<PrismaExtension | null> {
   const prismaClient = tx ?? prisma();
-  return prismaClient.extension.findAtMostOne({ where });
+  return prismaClient.extension.findAtMostOne({
+    where: {
+      AND: [where, { isDeleted: false, demonstration: { isDeleted: false } }],
+    },
+  });
 }

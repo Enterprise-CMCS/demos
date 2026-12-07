@@ -4,6 +4,7 @@ model ExtensionHistory {
   modifiedAt        DateTime     @default(now()) @map("modified_at") @db.Timestamptz
   id                String       @db.Uuid
   applicationTypeId String       @map("application_type_id")
+  isDeleted         Boolean      @default(false) @map("is_deleted")
   demonstrationId   String       @map("demonstration_id") @db.Uuid
   name              String
   description       String?
