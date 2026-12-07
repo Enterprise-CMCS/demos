@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { gql, useMutation, useQuery } from "@apollo/client";
 import {
   Deliverable,
@@ -177,26 +177,19 @@ export type DeliverableDetailsManagementDeliverable = Pick<
 };
 
 export const DeliverableDetailsManagementPage: React.FC<{
-  deliverableId?: string;
-  onBack?: () => void;
-}> = ({ deliverableId, onBack }) => {
+  deliverableId: string;
+}> = ({ deliverableId }) => {
   const { currentUser } = getCurrentUser();
   const { showSuccess, showError } = useToast();
   const { showEditDeliverableDialog, showReviewExtensionDeliverableDialog } = useDialog();
   const navigate = useNavigate();
-  const { deliverableId: routeDeliverableId } = useParams<{ deliverableId?: string }>();
-  const resolvedDeliverableId = deliverableId ?? routeDeliverableId;
-
   const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
 
   const { data, loading, error } = useQuery<{
     deliverable: DeliverableDetailsManagementDeliverable;
   }>(DELIVERABLE_DETAILS_QUERY, {
-    variables: { id: resolvedDeliverableId ?? "" },
-    skip: !resolvedDeliverableId,
+    variables: { id: deliverableId },
   });
-  const userPersonType = currentUser.person.personType;
-
   const [startReviewTrigger, { loading: startReviewLoading }] = useMutation(
     START_DELIVERABLE_REVIEW_MUTATION
   );
@@ -206,13 +199,10 @@ export const DeliverableDetailsManagementPage: React.FC<{
   }, []);
 
   const handleStartReview = useCallback(async () => {
-    if (!resolvedDeliverableId) return;
     try {
       await startReviewTrigger({
-        variables: { id: resolvedDeliverableId },
-        refetchQueries: [
-          { query: DELIVERABLE_DETAILS_QUERY, variables: { id: resolvedDeliverableId } },
-        ],
+        variables: { id: deliverableId },
+        refetchQueries: [{ query: DELIVERABLE_DETAILS_QUERY, variables: { id: deliverableId } }],
         awaitRefetchQueries: true,
       });
       showSuccess(DELIVERABLE_REVIEW_STARTED_MESSAGE);
@@ -220,7 +210,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
       console.error(mutationError);
       showError("Unable to start deliverable review.");
     }
-  }, [resolvedDeliverableId, startReviewTrigger, showSuccess, showError]);
+  }, [deliverableId, startReviewTrigger, showSuccess, showError]);
 
   const handleDeleteDeliverable = useCallback(() => {}, []);
   const handleEditDeliverable = useCallback(() => {
@@ -230,12 +220,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
   }, [data?.deliverable, showEditDeliverableDialog]);
 
   const handleBack = useCallback(() => {
-    if (onBack) {
-      onBack();
-      return;
-    }
-
-    if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(userPersonType)) {
+    if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(currentUser.person.personType)) {
       const demonstrationId = data?.deliverable?.demonstration?.id;
       if (!demonstrationId) {
         throw new Error(
@@ -247,7 +232,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
     }
 
     navigate("/");
-  }, [data?.deliverable?.demonstration?.id, navigate, onBack, userPersonType]);
+  }, [data?.deliverable?.demonstration?.id, navigate, currentUser.person.personType]);
 
   if (loading) {
     return <Loading />;
@@ -255,12 +240,15 @@ export const DeliverableDetailsManagementPage: React.FC<{
   if (error) {
     return <div>Error loading deliverable: {error.message}</div>;
   }
-  if (!resolvedDeliverableId || !data?.deliverable) {
+  if (!data?.deliverable) {
     return <div>Deliverable not found.</div>;
   }
+
   const canStartReview =
-    REVIEW_STARTER_PERSON_TYPES.has(userPersonType) && data.deliverable.status === "Submitted";
+    REVIEW_STARTER_PERSON_TYPES.has(currentUser.person.personType) &&
+    data.deliverable.status === "Submitted";
   const isFinalized = !isDeliverableEditable(data.deliverable.status);
+  const canEditDelete = EDIT_DELETE_PERSON_TYPES.has(currentUser.person.personType);
 
   const submitterName =
     [...data.deliverable.deliverableActions]
@@ -271,16 +259,15 @@ export const DeliverableDetailsManagementPage: React.FC<{
 
   const pendingExtensionRequest =
     data.deliverable.extensionRequests.find((e) => e.status === "Requested") ?? null;
+  const canReviewExtension =
+    EXTENSION_REVIEWER_PERSON_TYPES.has(currentUser.person.personType) &&
+    pendingExtensionRequest !== null;
 
   const requestExtensionActions = data.deliverable.deliverableActions.filter(
     (a) => a.actionType === "Requested Extension"
   );
   const extensionRequesterName =
     requestExtensionActions[requestExtensionActions.length - 1]?.userFullName ?? "State User";
-
-  const canReviewExtension =
-    EXTENSION_REVIEWER_PERSON_TYPES.has(userPersonType) && pendingExtensionRequest !== null;
-  const canEditDelete = EDIT_DELETE_PERSON_TYPES.has(userPersonType);
 
   const handleReviewExtensionRequest = () => {
     if (!pendingExtensionRequest) return;
