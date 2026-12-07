@@ -20,7 +20,7 @@ BEGIN
         updated_at = CURRENT_TIMESTAMP
     FROM demos_app.demonstration_history AS history
     JOIN demos_app.data_fix_log AS fix
-      ON fix.file_name = '20261130_DEMOS-3153_florida_demo_status.sql'
+      ON fix.file_name = '20261130_DEMOS-3153_revert_on-hold_demo_status.sql'
      AND history.modified_at = fix.applied_at
     WHERE demonstration.id IN (
         '9e27d0b2-0734-404e-b824-c7a414be3e38'::uuid,
