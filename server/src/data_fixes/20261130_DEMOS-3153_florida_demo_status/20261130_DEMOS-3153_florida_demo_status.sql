@@ -1,66 +1,52 @@
--- ticket:        DEMOS-3153
--- author:        Dustin Horning
--- data_owner:    Stephanie Hauf
--- environments:  prod
--- expected_rows: 1
--- source:        Florida demonstration phase and status history reviewed for DEMOS-3153
--- runner:        psql
--- reverse:       20261130_DEMOS-3153_revert_florida_demo_status.sql
---
--- Corrects the stale On-hold status after confirming the demonstration has
--- advanced to SDG Preparation and has no current Incomplete phase.
+-- ticket:             DEMOS-3153
+-- author:             Dustin Horning
+-- data_owner:         Stephanie Hauf
+-- environments:       prod
+-- expected_rows:      3
+-- source:             DEMOS-3153 request to clear migrated On-hold demonstration statuses
+-- runner:             demosctl
+-- requires_migration: 20261104004932_add_data_fix_log
+-- reverse:            20261130_DEMOS-3153_revert_florida_demo_status.sql
 
-\set ON_ERROR_STOP on
-
-\if :{?apply}
-\else
-    \set apply false
-\endif
-
-BEGIN;
-
-SET LOCAL lock_timeout = '5s';
-SET LOCAL statement_timeout = '30s';
+CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;
 
 DO $$
+DECLARE
+    updated_rows int;
 BEGIN
-    IF (
-        SELECT count(*)
-        FROM demos_app.demonstration
-        WHERE id = '9e27d0b2-0734-404e-b824-c7a414be3e38'
-          AND status_id = 'On-hold'
-          AND current_phase_id = 'SDG Preparation'
-    ) <> 1 THEN
-        RAISE EXCEPTION 'expected the Florida demonstration to be On-hold at SDG Preparation';
+    UPDATE demos_app.demonstration AS demonstration
+    SET status_id = 'Under Review',
+        status_updated_at = CURRENT_TIMESTAMP,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE demonstration.id IN (
+        '9e27d0b2-0734-404e-b824-c7a414be3e38'::uuid,
+        '33577ce3-8835-4cb3-987d-cb5489a28d42'::uuid,
+        '581c4c42-4712-4628-bf01-b706d28034e7'::uuid
+    )
+      AND demonstration.status_id = 'On-hold'
+      AND (demonstration.id <> '9e27d0b2-0734-404e-b824-c7a414be3e38'::uuid
+           OR demonstration.current_phase_id = 'SDG Preparation')
+      AND NOT EXISTS (
+          SELECT 1 FROM demos_app.application_phase AS phase
+          WHERE phase.application_id = demonstration.id
+            AND phase.phase_id = 'Completeness'
+            AND phase.phase_status_id = 'Incomplete'
+      );
+    GET DIAGNOSTICS updated_rows = ROW_COUNT;
+
+    IF updated_rows <> 3 THEN
+        RAISE EXCEPTION 'expected to update three On-hold demonstrations; updated %', updated_rows;
     END IF;
+
+    INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (updated_rows);
 END
 $$;
 
-UPDATE demos_app.demonstration
-SET
-    status_id = 'Under Review',
-    status_updated_at = CURRENT_TIMESTAMP,
-    updated_at = CURRENT_TIMESTAMP
-WHERE id = '9e27d0b2-0734-404e-b824-c7a414be3e38'
-  AND status_id = 'On-hold'
-  AND current_phase_id = 'SDG Preparation';
-
-DO $$
-BEGIN
-    IF (
-        SELECT count(*)
-        FROM demos_app.demonstration
-        WHERE id = '9e27d0b2-0734-404e-b824-c7a414be3e38'
-          AND status_id = 'Under Review'
-          AND current_phase_id = 'SDG Preparation'
-    ) <> 1 THEN
-        RAISE EXCEPTION 'expected the Florida demonstration status to be Under Review';
-    END IF;
-END
-$$;
-
-\if :apply
-COMMIT;
-\else
-ROLLBACK;
-\endif
+SELECT count(*) AS target_demonstrations,
+       count(*) FILTER (WHERE status_id = 'Under Review') AS under_review_demonstrations
+FROM demos_app.demonstration
+WHERE id IN (
+    '9e27d0b2-0734-404e-b824-c7a414be3e38'::uuid,
+    '33577ce3-8835-4cb3-987d-cb5489a28d42'::uuid,
+    '581c4c42-4712-4628-bf01-b706d28034e7'::uuid
+);
