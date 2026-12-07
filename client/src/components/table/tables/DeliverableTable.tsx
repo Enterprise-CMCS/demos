@@ -78,6 +78,7 @@ export type StateUserDeliverablesQueryResult = {
   } | null;
 };
 
+// Here we are.
 export const DELIVERABLES_PAGE_QUERY = gql`
   query GetDeliverablesPage {
     deliverables {
@@ -184,6 +185,7 @@ export const STATE_USER_DELIVERABLES_PAGE_QUERY = gql`
     }
   }
 `;
+// END Here we are.
 
 const EMPTY_ROWS_MESSAGE = "There are no assigned Deliverables at this time";
 const NO_RESULTS_FOUND = "No deliverables match your search.";
