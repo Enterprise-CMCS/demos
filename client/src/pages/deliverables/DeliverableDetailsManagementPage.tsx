@@ -255,11 +255,12 @@ export const DeliverableDetailsManagementPage: React.FC<{
   const handleDeleteDeliverable = () => {
     showRemoveDeliverableDialog([data.deliverable.id], async () => {
       await Promise.all([
-        client.query({ query: DELIVERABLES_PAGE_QUERY }),
-        client.query({ query: STATE_USER_DELIVERABLES_PAGE_QUERY }),
+        client.query({ query: DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
+        client.query({ query: STATE_USER_DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
         client.query({
           query: DEMONSTRATION_DELIVERABLE_TAB,
           variables: { id: data.deliverable.demonstration?.id },
+          fetchPolicy: "network-only",
         }),
       ]);
       navigate(getDeliverableListPath());
