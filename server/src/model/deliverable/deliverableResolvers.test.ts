@@ -675,9 +675,9 @@ describe("deliverableResolvers", () => {
               },
             },
           ] as DeliverableDemonstrationTypeQueryResult[];
-        vi.mocked(
-          mockLoaders.deliverableDemonstrationTypesByDeliverableId.load
-        ).mockResolvedValue(mockDeliverableDemonstrationTypeQueryResult);
+        vi.mocked(mockLoaders.deliverableDemonstrationTypesByDeliverableId.load).mockResolvedValue(
+          mockDeliverableDemonstrationTypeQueryResult
+        );
 
         const result = await deliverableResolvers.Deliverable.demonstrationTypes(
           testDeliverable as PrismaDeliverable,
@@ -826,6 +826,115 @@ describe("deliverableResolvers", () => {
         ["private comments", { privateComments: [{ id: "comment" }] }],
       ])("returns false if the deliverable has %s", async (_label, loaded) => {
         expect(await resolveWithLoaded("Upcoming", loaded)).toBe(false);
+      });
+    });
+
+    describe("Deliverable.latestSubmissionDate", () => {
+      const resolveWithActions = async (actions: unknown[]) => {
+        vi.mocked(mockLoaders.deliverableActionsByDeliverableId.load).mockResolvedValue(
+          actions as Awaited<ReturnType<Loaders["deliverableActionsByDeliverableId"]["load"]>>
+        );
+        return await deliverableResolvers.Deliverable.latestSubmissionDate(
+          testDeliverable as PrismaDeliverable,
+          undefined,
+          mockContext
+        );
+      };
+
+      it("returns null if there are no actions", async () => {
+        expect(await resolveWithActions([])).toBeNull();
+        expect(mockLoaders.deliverableActionsByDeliverableId.load).toHaveBeenCalledExactlyOnceWith(
+          testDeliverableId
+        );
+      });
+
+      it("returns null if there are no submission actions", async () => {
+        const result = await resolveWithActions([
+          {
+            actionTypeId: "Requested Resubmission",
+            actionTimestamp: new Date("2026-03-05T15:00:00Z"),
+          },
+        ]);
+        expect(result).toBeNull();
+      });
+
+      it("returns the most recent submission date regardless of action order", async () => {
+        const result = await resolveWithActions([
+          {
+            actionTypeId: "Submitted Deliverable",
+            actionTimestamp: new Date("2026-03-10T15:00:00Z"),
+          },
+          {
+            actionTypeId: "Submitted Deliverable",
+            actionTimestamp: new Date("2026-03-20T15:00:00Z"),
+          },
+          {
+            actionTypeId: "Submitted Deliverable",
+            actionTimestamp: new Date("2026-03-15T15:00:00Z"),
+          },
+        ]);
+        expect(result).toBe("2026-03-20");
+      });
+
+      it("ignores actions of other types, even if they are more recent", async () => {
+        const result = await resolveWithActions([
+          {
+            actionTypeId: "Submitted Deliverable",
+            actionTimestamp: new Date("2026-03-10T15:00:00Z"),
+          },
+          {
+            actionTypeId: "Requested Resubmission",
+            actionTimestamp: new Date("2026-03-25T15:00:00Z"),
+          },
+          { actionTypeId: "Started Review", actionTimestamp: new Date("2026-03-30T15:00:00Z") },
+        ]);
+        expect(result).toBe("2026-03-10");
+      });
+
+      it("formats the date in Eastern time", async () => {
+        const result = await resolveWithActions([
+          {
+            actionTypeId: "Submitted Deliverable",
+            actionTimestamp: new Date("2026-03-02T03:00:00Z"),
+          },
+        ]);
+        expect(result).toBe("2026-03-01");
+      });
+    });
+
+    describe("Deliverable.resubmissionCount", () => {
+      const resolveWithActions = async (actions: unknown[]) => {
+        vi.mocked(mockLoaders.deliverableActionsByDeliverableId.load).mockResolvedValue(
+          actions as Awaited<ReturnType<Loaders["deliverableActionsByDeliverableId"]["load"]>>
+        );
+        return await deliverableResolvers.Deliverable.resubmissionCount(
+          testDeliverable as PrismaDeliverable,
+          undefined,
+          mockContext
+        );
+      };
+
+      it("returns 0 if there are no actions", async () => {
+        expect(await resolveWithActions([])).toBe(0);
+        expect(mockLoaders.deliverableActionsByDeliverableId.load).toHaveBeenCalledExactlyOnceWith(
+          testDeliverableId
+        );
+      });
+
+      it("counts only resubmission request actions", async () => {
+        const result = await resolveWithActions([
+          { actionTypeId: "Submitted Deliverable" },
+          { actionTypeId: "Requested Resubmission" },
+          { actionTypeId: "Submitted Deliverable" },
+          { actionTypeId: "Requested Resubmission" },
+          { actionTypeId: "Started Review" },
+        ]);
+        expect(result).toBe(2);
+      });
+
+      it("returns 0 if the deliverable was submitted but never sent back", async () => {
+        const result = await resolveWithActions([{ actionTypeId: "Submitted Deliverable" }]);
+        expect(result).toBe(0);
       });
     });
   });
