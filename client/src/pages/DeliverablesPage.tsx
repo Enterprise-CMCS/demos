@@ -55,18 +55,12 @@ const DeliverablesTabs: React.FC<{
   );
 };
 
-const LoadingOrErrorOrNoData = ({ loading, error }: { loading: boolean; error: unknown }) => {
-  if (loading) return <LoadingDeliverables />;
-  if (error) return <DeliverablesLoadError />;
-  return null;
-};
-
 const StateUserDeliverables: React.FC<{ viewMode: UserType }> = ({ viewMode }) => {
   const { deliverables, loading, error } = useDeliverables();
 
-  if (loading || error) {
-    return <LoadingOrErrorOrNoData loading={loading} error={error} />;
-  }
+  if (loading) return <LoadingDeliverables />;
+  if (error) return <DeliverablesLoadError />;
+  if (!deliverables.length) return null;
 
   return (
     <DeliverableTable
@@ -83,9 +77,9 @@ const CmsDeliverables: React.FC<{ currentUserId: string; viewMode: UserType }> =
 }) => {
   const { deliverables, loading, error } = useDeliverables();
 
-  if (loading || error) {
-    return <LoadingOrErrorOrNoData loading={loading} error={error} />;
-  }
+  if (loading) return <LoadingDeliverables />;
+  if (error) return <DeliverablesLoadError />;
+  if (!deliverables.length) return null;
 
   const myDeliverables = deliverables.filter(
     (deliverable) => deliverable.cmsOwner?.id === currentUserId
