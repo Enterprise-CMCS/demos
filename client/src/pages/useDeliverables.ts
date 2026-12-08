@@ -6,6 +6,8 @@ import type {
   DeliverablesQueryResult,
 } from "components/table/tables/DeliverableTable";
 
+// Deliverables Hooks
+
 type StateUserDeliverablesQueryResult = {
   currentUser?: {
     person: {
@@ -31,38 +33,6 @@ const DELIVERABLE_TABLE_FIELDS_FRAGMENT = gql`
     deliverableType
     status
     dueDate
-    cmsOwner {
-      id
-      person {
-        id
-        fullName
-      }
-    }
-    demonstration {
-      id
-      name
-      state {
-        id
-        name
-      }
-      demonstrationTypes {
-        demonstrationTypeName
-        approvalStatus
-      }
-    }
-    demonstrationTypes {
-      tagName
-      approvalStatus
-    }
-    extensionRequests {
-      id
-      status
-    }
-    deliverableActions {
-      id
-      actionType
-      actionTimestamp
-    }
   }
 `;
 
@@ -71,6 +41,38 @@ export const DELIVERABLES_PAGE_QUERY = gql`
   query GetDeliverablesPage {
     deliverables {
       ...DeliverableTableFields
+      cmsOwner {
+        id
+        person {
+          id
+          fullName
+        }
+      }
+      demonstration {
+        id
+        name
+        state {
+          id
+          name
+        }
+        demonstrationTypes {
+          demonstrationTypeName
+          approvalStatus
+        }
+      }
+      demonstrationTypes {
+        tagName
+        approvalStatus
+      }
+      extensionRequests {
+        id
+        status
+      }
+      deliverableActions {
+        id
+        actionType
+        actionTimestamp
+      }
       canBeDeleted
     }
   }
@@ -87,6 +89,22 @@ export const STATE_USER_DELIVERABLES_PAGE_QUERY = gql`
             id
             deliverables {
               ...DeliverableTableFields
+              cmsOwner {
+                id
+              }
+              demonstration {
+                id
+                name
+              }
+              extensionRequests {
+                id
+                status
+              }
+              deliverableActions {
+                id
+                actionType
+                actionTimestamp
+              }
             }
           }
         }

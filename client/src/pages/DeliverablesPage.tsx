@@ -61,31 +61,55 @@ const LoadingOrErrorOrNoData = ({ loading, error }: { loading: boolean; error: u
   return null;
 };
 
+const StateUserDeliverables: React.FC<{ viewMode: UserType }> = ({ viewMode }) => {
+  const { deliverables, loading, error } = useDeliverables();
+
+  if (loading || error) {
+    return <LoadingOrErrorOrNoData loading={loading} error={error} />;
+  }
+
+  return (
+    <DeliverableTable
+      deliverables={deliverables}
+      emptyRowsMessage={ASSIGNED_DELIVERABLES_EMPTY_ROWS_MESSAGE}
+      viewMode={viewMode}
+    />
+  );
+};
+
+const CmsDeliverables: React.FC<{ currentUserId: string; viewMode: UserType }> = ({
+  currentUserId,
+  viewMode,
+}) => {
+  const { deliverables, loading, error } = useDeliverables();
+
+  if (loading || error) {
+    return <LoadingOrErrorOrNoData loading={loading} error={error} />;
+  }
+
+  const myDeliverables = deliverables.filter(
+    (deliverable) => deliverable.cmsOwner?.id === currentUserId
+  );
+
+  return (
+    <DeliverablesTabs
+      deliverables={deliverables}
+      myDeliverables={myDeliverables}
+      viewMode={viewMode}
+    />
+  );
+};
+
 export const DeliverablesPage: React.FC = () => {
   const { currentUser } = getCurrentUser();
   const viewMode = currentUser.person.personType as UserType;
-  const isStateUser = viewMode === "demos-state-user";
-  const { deliverables, loading, error } = useDeliverables();
-  const myDeliverables = isStateUser
-    ? []
-    : deliverables.filter((deliverable) => deliverable.cmsOwner.id === currentUser.id);
 
   return (
     <Card title="Deliverables">
-      {loading || error ? (
-        <LoadingOrErrorOrNoData loading={loading} error={error} />
-      ) : isStateUser ? (
-        <DeliverableTable
-          deliverables={deliverables}
-          emptyRowsMessage={ASSIGNED_DELIVERABLES_EMPTY_ROWS_MESSAGE}
-          viewMode={viewMode}
-        />
+      {viewMode === "demos-state-user" ? (
+        <StateUserDeliverables viewMode={viewMode} />
       ) : (
-        <DeliverablesTabs
-          deliverables={deliverables}
-          myDeliverables={myDeliverables}
-          viewMode={viewMode}
-        />
+        <CmsDeliverables currentUserId={currentUser.id} viewMode={viewMode} />
       )}
     </Card>
   );
