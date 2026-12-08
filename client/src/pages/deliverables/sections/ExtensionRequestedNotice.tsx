@@ -5,10 +5,13 @@ import { WarningIcon } from "components/icons";
 export const REVIEW_EXTENSION_REQUEST_BUTTON_NAME = "button-review-extension-request";
 export const EXTENSION_REQUESTED_NOTICE_NAME = "extension-requested-notice";
 
-export const ExtensionRequestedNotice: React.FC<{
+export const ExtensionRequestedNotice = ({
+  requesterName,
+  onReviewRequest,
+}: {
   requesterName: string;
   onReviewRequest: () => void;
-}> = ({ requesterName, onReviewRequest }) => {
+}) => {
   return (
     <div
       className="flex items-center gap-2 border border-border-alert border-l-[6px] rounded-sm bg-white px-1 py-1"

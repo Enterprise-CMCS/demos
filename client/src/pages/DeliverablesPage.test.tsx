@@ -48,7 +48,11 @@ const MOCK_DELIVERABLE_TABLE_ROWS = [
 const DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
   {
     request: { query: DELIVERABLES_PAGE_QUERY },
-    result: { data: { deliverables: MOCK_DELIVERABLE_TABLE_ROWS } },
+    result: {
+      data: {
+        deliverables: MOCK_DELIVERABLE_TABLE_ROWS.map((row) => ({ ...row, canBeDeleted: true })),
+      },
+    },
     maxUsageCount: Number.POSITIVE_INFINITY,
   },
 ];
