@@ -71,6 +71,7 @@ export const DELIVERABLE_DETAILS_QUERY = gql`
       allowedDocumentTypes
       dueDate
       status
+      canBeDeleted
       demonstration {
         id
         name
@@ -146,7 +147,7 @@ export const DELIVERABLE_DETAILS_QUERY = gql`
 
 export type DeliverableDetailsManagementDeliverable = Pick<
   Deliverable,
-  "id" | "deliverableType" | "dueDate" | "status" | "name"
+  "id" | "deliverableType" | "dueDate" | "status" | "name" | "canBeDeleted"
 > & {
   allowedDocumentTypes: DocumentType[];
   demonstration: Pick<Demonstration, "id" | "name" | "expirationPlainDate"> & {
@@ -181,7 +182,11 @@ export const DeliverableDetailsManagementPage: React.FC<{
 }> = ({ deliverableId }) => {
   const { currentUser } = getCurrentUser();
   const { showSuccess, showError } = useToast();
-  const { showEditDeliverableDialog, showReviewExtensionDeliverableDialog } = useDialog();
+  const {
+    showEditDeliverableDialog,
+    showRemoveDeliverableDialog,
+    showReviewExtensionDeliverableDialog,
+  } = useDialog();
   const navigate = useNavigate();
   const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
 
@@ -212,14 +217,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
     }
   }, [deliverableId, startReviewTrigger, showSuccess, showError]);
 
-  const handleDeleteDeliverable = useCallback(() => {}, []);
-  const handleEditDeliverable = useCallback(() => {
-    if (data?.deliverable) {
-      showEditDeliverableDialog(data.deliverable);
-    }
-  }, [data?.deliverable, showEditDeliverableDialog]);
-
-  const handleBack = useCallback(() => {
+  const getDeliverableListPath = useCallback(() => {
     if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(currentUser.person.personType)) {
       const demonstrationId = data?.deliverable?.demonstration?.id;
       if (!demonstrationId) {
@@ -227,12 +225,28 @@ export const DeliverableDetailsManagementPage: React.FC<{
           "Cannot navigate to demonstration deliverables without a demonstration id."
         );
       }
-      navigate(`/demonstrations/${demonstrationId}`);
-      return;
+      return `/demonstrations/${demonstrationId}`;
     }
 
-    navigate("/");
-  }, [data?.deliverable?.demonstration?.id, navigate, currentUser.person.personType]);
+    return "/";
+  }, [data?.deliverable?.demonstration?.id, currentUser.person.personType]);
+
+  const handleBack = useCallback(() => {
+    navigate(getDeliverableListPath());
+  }, [getDeliverableListPath, navigate]);
+
+  // Resolve the destination before deleting: the refetch triggered by the mutation may clear data.deliverable.
+  const handleDeleteDeliverable = useCallback(() => {
+    if (!data?.deliverable) return;
+    const listPath = getDeliverableListPath();
+    showRemoveDeliverableDialog([data.deliverable.id], () => navigate(listPath));
+  }, [data?.deliverable, getDeliverableListPath, navigate, showRemoveDeliverableDialog]);
+
+  const handleEditDeliverable = useCallback(() => {
+    if (data?.deliverable) {
+      showEditDeliverableDialog(data.deliverable);
+    }
+  }, [data?.deliverable, showEditDeliverableDialog]);
 
   if (loading) {
     return <Loading />;
@@ -306,7 +320,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
               <EditAndDeleteButtonGroup
                 onDelete={handleDeleteDeliverable}
                 onEdit={handleEditDeliverable}
-                deleteDisabled={isFinalized}
+                deleteDisabled={isFinalized || !data.deliverable.canBeDeleted}
                 editDisabled={isFinalized}
               />
             )}
