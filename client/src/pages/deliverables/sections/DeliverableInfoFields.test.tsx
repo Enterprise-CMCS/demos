@@ -25,7 +25,16 @@ describe("DeliverableInfoFields", () => {
     expect(screen.getByTestId("deliverable-Submission Date")).toHaveTextContent("—");
   });
 
-  it("computes and renders the number of resubmissions requested", () => {
+  it("renders the formatted latest submission date", () => {
+    render(
+      <DeliverableInfoFields
+        deliverable={{ ...MOCK_DELIVERABLE_1, latestSubmissionDate: "2026-04-01" }}
+      />
+    );
+    expect(screen.getByTestId("deliverable-Submission Date")).toHaveTextContent("04/01/2026");
+  });
+
+  it("renders the number of resubmissions requested", () => {
     render(<DeliverableInfoFields deliverable={MOCK_DELIVERABLE_1} showAdditionalDetailsToggle showAdditionalDetails />);
     expect(screen.getByTestId("deliverable-Resubmissions Requested")).toHaveTextContent("1");
   });

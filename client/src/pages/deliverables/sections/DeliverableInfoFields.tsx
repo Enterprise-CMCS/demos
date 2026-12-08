@@ -2,7 +2,6 @@ import React from "react";
 import { compareDesc } from "date-fns";
 import { BaseButton } from "components/button/BaseButton";
 import { ChevronDownIcon, ChevronLeftIcon } from "components/icons";
-import { getLatestSubmissionDate } from "components/table/tables/DeliverableTable";
 import type { DeliverableDetailsManagementDeliverable } from "../DeliverableDetailsManagementPage";
 import { formatDateForDisplay } from "util/formatDate";
 
@@ -36,12 +35,6 @@ export const DeliverableInfoFields = ({
   showAdditionalDetailsToggle?: boolean;
   onToggleAdditionalDetails?: () => void;
 }) => {
-  const resubmissionsRequested = deliverable.deliverableActions.filter(
-    (action) => action.actionType === "Requested Resubmission"
-  ).length;
-
-  const submissionDate = getLatestSubmissionDate(deliverable.deliverableActions);
-
   const latestExtension = [...deliverable.extensionRequests].sort((a, b) =>
     compareDesc(a.createdAt, b.createdAt)
   )[0];
@@ -50,12 +43,17 @@ export const DeliverableInfoFields = ({
   const baseFields: DeliverableInfoField[] = [
     { label: "Deliverable Type", value: deliverable.deliverableType },
     { label: "Due Date", value: formatDateForDisplay(deliverable.dueDate) },
-    { label: "Submission Date", value: submissionDate ?? "—" },
+    {
+      label: "Submission Date",
+      value: deliverable.latestSubmissionDate
+        ? formatDateForDisplay(deliverable.latestSubmissionDate)
+        : "—",
+    },
     { label: "Status", value: deliverable.status },
   ];
   const additionalFields: DeliverableInfoField[] = [
     { label: "Extension", value: extensionValue },
-    { label: "Resubmissions Requested", value: resubmissionsRequested.toString() },
+    { label: "Resubmissions Requested", value: deliverable.resubmissionCount.toString() },
     { label: "CMS Owner", value: deliverable.cmsOwner.person.fullName },
   ];
   const displayFields =
