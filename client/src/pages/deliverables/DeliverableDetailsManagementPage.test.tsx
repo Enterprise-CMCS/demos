@@ -2,7 +2,7 @@ import React from "react";
 import { Route, Routes } from "react-router-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   DeliverableDetailsManagementPage,
   DELIVERABLE_DETAILS_QUERY,
@@ -84,7 +84,7 @@ const renderAtRoute = (
         <Routes>
           <Route
             path="/deliverables/:deliverableId"
-            element={<DeliverableDetailsManagementPage />}
+            element={<DeliverableDetailsManagementPage deliverableId={deliverableId} />}
           />
           <Route path="/demonstrations/:id" element={<div>Demonstration deliverables list</div>} />
           <Route path="/" element={<div>State home deliverables list</div>} />
@@ -114,7 +114,7 @@ const renderWithDeliverable = (
         <Routes>
           <Route
             path="/deliverables/:deliverableId"
-            element={<DeliverableDetailsManagementPage />}
+            element={<DeliverableDetailsManagementPage deliverableId={deliverable.id} />}
           />
           <Route path="/demonstrations/:id" element={<div>Demonstration deliverables list</div>} />
           <Route path="/" element={<div>State home deliverables list</div>} />
@@ -176,31 +176,6 @@ describe("DeliverableDetailsManagementPage", () => {
     await user.click(await screen.findByTestId(BACK_TO_DELIVERABLES_BUTTON_NAME));
 
     expect(screen.getByText("State home deliverables list")).toBeInTheDocument();
-  });
-
-  it("uses the supplied onBack handler when provided", async () => {
-    const user = userEvent.setup();
-    const onBack = vi.fn();
-    render(
-      <TestProvider
-        currentUser={buildCurrentUser("demos-admin")}
-        mocks={[
-          {
-            request: { query: DELIVERABLE_DETAILS_QUERY, variables: { id: MOCK_DELIVERABLE_1.id } },
-            result: { data: { deliverable: MOCK_DELIVERABLE_1 } },
-          },
-        ]}
-        routerEntries={[`/deliverables/${MOCK_DELIVERABLE_1.id}`]}
-      >
-        <DialogProvider>
-          <DeliverableDetailsManagementPage deliverableId={MOCK_DELIVERABLE_1.id} onBack={onBack} />
-        </DialogProvider>
-      </TestProvider>
-    );
-
-    await user.click(await screen.findByTestId(BACK_TO_DELIVERABLES_BUTTON_NAME));
-
-    expect(onBack).toHaveBeenCalledOnce();
   });
 
   it("toggles more details", async () => {
@@ -418,7 +393,7 @@ describe("DeliverableDetailsManagementPage", () => {
           <Routes>
             <Route
               path="/deliverables/:deliverableId"
-              element={<DeliverableDetailsManagementPage />}
+              element={<DeliverableDetailsManagementPage deliverableId="1" />}
             />
           </Routes>
         </DialogProvider>
@@ -440,7 +415,7 @@ describe("DeliverableDetailsManagementPage", () => {
           <Routes>
             <Route
               path="/deliverables/:deliverableId"
-              element={<DeliverableDetailsManagementPage />}
+              element={<DeliverableDetailsManagementPage deliverableId="1" />}
             />
           </Routes>
         </DialogProvider>
