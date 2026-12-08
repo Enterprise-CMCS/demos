@@ -75,7 +75,6 @@ describe("RemoveDeliverableDialog", () => {
 
     expect(mockUseMutation).toHaveBeenCalledWith(DELETE_DELIVERABLE_MUTATION, {
       refetchQueries: "active",
-      awaitRefetchQueries: true,
     });
 
     fireEvent.click(screen.getByTestId(CONFIRM_REMOVE_BUTTON_TEST_ID));

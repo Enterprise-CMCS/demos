@@ -33,7 +33,6 @@ export const RemoveDeliverableDialog: React.FC<{
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteDeliverable] = useMutation(DELETE_DELIVERABLE_MUTATION, {
     refetchQueries: "active",
-    awaitRefetchQueries: true,
   });
 
   const onConfirm = async () => {
