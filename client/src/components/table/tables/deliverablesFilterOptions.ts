@@ -12,7 +12,7 @@ type DeliverableFilterOptionSource = {
     name: string;
   };
   cmsOwner: {
-    person: {
+    person?: {
       fullName: string;
     };
   };
@@ -23,6 +23,8 @@ export const getDeliverableFilterOptions = (deliverables: DeliverableFilterOptio
     deliverables.map((deliverable) => deliverable.demonstration.name)
   ),
   cmsOwnerOptions: toUniqueSortedOptions(
-    deliverables.map((deliverable) => deliverable.cmsOwner.person.fullName)
+    deliverables.flatMap((deliverable) =>
+      deliverable.cmsOwner.person ? [deliverable.cmsOwner.person.fullName] : []
+    )
   ),
 });

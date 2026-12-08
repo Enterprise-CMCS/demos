@@ -44,6 +44,14 @@ const MOCK_DELIVERABLE_TABLE_ROWS = [
     },
   },
 ];
+const STATE_USER_DELIVERABLE_TABLE_ROWS = MOCK_DELIVERABLE_TABLE_ROWS.map((deliverable) => ({
+  ...deliverable,
+  cmsOwner: { id: deliverable.cmsOwner.id },
+  demonstration: {
+    id: deliverable.demonstration.id,
+    name: deliverable.demonstration.name,
+  },
+}));
 
 const DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
   {
@@ -77,14 +85,14 @@ const STATE_USER_DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
                 role: "State Point of Contact",
                 demonstration: {
                   id: "assigned-demonstration",
-                  deliverables: MOCK_DELIVERABLE_TABLE_ROWS,
+                  deliverables: STATE_USER_DELIVERABLE_TABLE_ROWS,
                 },
               },
               {
                 role: "State Point of Contact",
                 demonstration: {
                   id: "second-assigned-demonstration",
-                  deliverables: [MOCK_DELIVERABLE_TABLE_ROWS[0]],
+                  deliverables: [STATE_USER_DELIVERABLE_TABLE_ROWS[0]],
                 },
               },
               {
@@ -109,8 +117,6 @@ const STATE_USER_DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
     maxUsageCount: Number.POSITIVE_INFINITY,
   },
 ];
-
-const EMPTY_STATE_USER_DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
   {
     request: { query: STATE_USER_DELIVERABLES_PAGE_QUERY },
     result: {
