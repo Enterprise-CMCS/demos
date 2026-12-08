@@ -5,11 +5,15 @@ import { InfoIcon } from "components/icons";
 export const START_REVIEW_BUTTON_NAME = "button-start-review";
 export const DELIVERABLE_REVIEW_NOTICE_NAME = "deliverable-review-notice";
 
-export const PendingReviewNotice: React.FC<{
+export const PendingReviewNotice = ({
+  submitterName,
+  onStartReview,
+  isSubmitting = false,
+}: {
   submitterName: string;
   onStartReview: () => void;
   isSubmitting?: boolean;
-}> = ({ submitterName, onStartReview, isSubmitting = false }) => {
+}) => {
   return (
     <div
       className="flex items-center gap-2 border border-brand border-l-[6px] rounded-sm bg-white px-1 py-1"

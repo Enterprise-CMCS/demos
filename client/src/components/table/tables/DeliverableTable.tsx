@@ -49,10 +49,7 @@ export type DeliverableTableRow = Omit<
   deliverableActions: (Pick<Deliverable["deliverableActions"][number], "id" | "actionType"> & {
     actionTimestamp: Date;
   })[];
-  cmsDocuments?: Pick<Deliverable["cmsDocuments"][number], "id">[];
-  stateDocuments?: Pick<Deliverable["stateDocuments"][number], "id">[];
-  publicComments?: Pick<Deliverable["publicComments"][number], "id">[];
-  privateComments?: Pick<Deliverable["privateComments"][number], "id">[];
+  canBeDeleted: boolean;
 };
 
 export type FormattedDeliverableTableRow = DeliverableTableRow & {
@@ -119,19 +116,7 @@ export const DELIVERABLES_PAGE_QUERY = gql`
         actionType
         actionTimestamp
       }
-      # These are for determining if a deliverable can be deleted
-      cmsDocuments {
-        id
-      }
-      stateDocuments {
-        id
-      }
-      publicComments {
-        id
-      }
-      privateComments {
-        id
-      }
+      canBeDeleted
     }
   }
 `;

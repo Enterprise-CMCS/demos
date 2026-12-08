@@ -100,7 +100,7 @@ export const deliverableMocks: MockedResponse[] = [
     result: {
       data: {
         demonstration: {
-          deliverables: [MOCK_DELIVERABLE_1],
+          deliverables: [{ ...MOCK_DELIVERABLE_1, canBeDeleted: true }],
         },
       },
     },
@@ -111,7 +111,7 @@ export const deliverableMocks: MockedResponse[] = [
     },
     result: {
       data: {
-        deliverables: [MOCK_DELIVERABLE_1],
+        deliverables: [{ ...MOCK_DELIVERABLE_1, canBeDeleted: true }],
       },
     },
     maxUsageCount: Number.POSITIVE_INFINITY,
