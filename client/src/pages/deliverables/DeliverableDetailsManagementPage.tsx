@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { gql, useMutation, useQuery } from "@apollo/client";
+import { gql, useApolloClient, useMutation, useQuery } from "@apollo/client";
 import {
   Deliverable,
   DeliverableAction,
@@ -16,6 +16,11 @@ import { getCurrentUser } from "components/user/UserContext";
 import { DELIVERABLE_REVIEW_STARTED_MESSAGE } from "util/messages";
 import { isDeliverableEditable } from "components/dialog/deliverable";
 import { useDialog } from "components/dialog/DialogContext";
+import {
+  DELIVERABLES_PAGE_QUERY,
+  STATE_USER_DELIVERABLES_PAGE_QUERY,
+} from "components/table/tables/DeliverableTable";
+import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
 import { CommentBox } from "./sections/comment_box";
 import { DeliverableInfoFields } from "./sections/DeliverableInfoFields";
 import { ExtensionRequestedNotice } from "./sections/ExtensionRequestedNotice";
@@ -188,6 +193,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
     showReviewExtensionDeliverableDialog,
   } = useDialog();
   const navigate = useNavigate();
+  const client = useApolloClient();
   const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
 
   const { data, loading, error } = useQuery<{
@@ -247,8 +253,17 @@ export const DeliverableDetailsManagementPage: React.FC<{
   };
 
   const handleDeleteDeliverable = () => {
-    const listPath = getDeliverableListPath();
-    showRemoveDeliverableDialog([data.deliverable.id], () => navigate(listPath));
+    showRemoveDeliverableDialog([data.deliverable.id], async () => {
+      await Promise.all([
+        client.query({ query: DELIVERABLES_PAGE_QUERY }),
+        client.query({ query: STATE_USER_DELIVERABLES_PAGE_QUERY }),
+        client.query({
+          query: DEMONSTRATION_DELIVERABLE_TAB,
+          variables: { id: data.deliverable.demonstration?.id },
+        }),
+      ]);
+      navigate(getDeliverableListPath());
+    });
   };
 
   const handleEditDeliverable = () => {
