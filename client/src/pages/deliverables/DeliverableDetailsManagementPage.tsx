@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { gql, useMutation, useQuery } from "@apollo/client";
 import {
@@ -195,15 +195,26 @@ export const DeliverableDetailsManagementPage: React.FC<{
   }>(DELIVERABLE_DETAILS_QUERY, {
     variables: { id: deliverableId },
   });
+
   const [startReviewTrigger, { loading: startReviewLoading }] = useMutation(
     START_DELIVERABLE_REVIEW_MUTATION
   );
 
-  const handleToggleAdditionalDetails = useCallback(() => {
-    setShowAdditionalDetails((currentValue) => !currentValue);
-  }, []);
+  if (loading) {
+    return <Loading />;
+  }
+  if (error) {
+    return <div>Error loading deliverable: {error.message}</div>;
+  }
+  if (!data?.deliverable) {
+    return <div>Deliverable not found.</div>;
+  }
 
-  const handleStartReview = useCallback(async () => {
+  const handleToggleAdditionalDetails = () => {
+    setShowAdditionalDetails((currentValue) => !currentValue);
+  };
+
+  const handleStartReview = async () => {
     try {
       await startReviewTrigger({
         variables: { id: deliverableId },
@@ -215,9 +226,9 @@ export const DeliverableDetailsManagementPage: React.FC<{
       console.error(mutationError);
       showError("Unable to start deliverable review.");
     }
-  }, [deliverableId, startReviewTrigger, showSuccess, showError]);
+  };
 
-  const getDeliverableListPath = useCallback(() => {
+  const getDeliverableListPath = () => {
     if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(currentUser.person.personType)) {
       const demonstrationId = data?.deliverable?.demonstration?.id;
       if (!demonstrationId) {
@@ -229,34 +240,20 @@ export const DeliverableDetailsManagementPage: React.FC<{
     }
 
     return "/";
-  }, [data?.deliverable?.demonstration?.id, currentUser.person.personType]);
+  };
 
-  const handleBack = useCallback(() => {
+  const handleBack = () => {
     navigate(getDeliverableListPath());
-  }, [getDeliverableListPath, navigate]);
+  };
 
-  // Resolve the destination before deleting: the refetch triggered by the mutation may clear data.deliverable.
-  const handleDeleteDeliverable = useCallback(() => {
-    if (!data?.deliverable) return;
+  const handleDeleteDeliverable = () => {
     const listPath = getDeliverableListPath();
     showRemoveDeliverableDialog([data.deliverable.id], () => navigate(listPath));
-  }, [data?.deliverable, getDeliverableListPath, navigate, showRemoveDeliverableDialog]);
+  };
 
-  const handleEditDeliverable = useCallback(() => {
-    if (data?.deliverable) {
-      showEditDeliverableDialog(data.deliverable);
-    }
-  }, [data?.deliverable, showEditDeliverableDialog]);
-
-  if (loading) {
-    return <Loading />;
-  }
-  if (error) {
-    return <div>Error loading deliverable: {error.message}</div>;
-  }
-  if (!data?.deliverable) {
-    return <div>Deliverable not found.</div>;
-  }
+  const handleEditDeliverable = () => {
+    showEditDeliverableDialog(data.deliverable);
+  };
 
   const canStartReview =
     REVIEW_STARTER_PERSON_TYPES.has(currentUser.person.personType) &&
