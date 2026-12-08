@@ -2,10 +2,7 @@ import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockedResponse } from "@apollo/client/testing";
-import {
-  DELIVERABLES_PAGE_QUERY,
-  STATE_USER_DELIVERABLES_PAGE_QUERY,
-} from "components/table/tables/DeliverableTable";
+import { DELIVERABLES_PAGE_QUERY, STATE_USER_DELIVERABLES_PAGE_QUERY } from "./useDeliverables";
 import { DeliverablesPage } from "./DeliverablesPage";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
 import { mockUsers } from "mock-data/userMocks";
@@ -20,6 +17,7 @@ const CURRENT_USER_ID = "current-user-id";
 const MOCK_DELIVERABLE_TABLE_ROWS = [
   {
     ...MOCK_DELIVERABLE_1,
+    __typename: "Deliverable",
     cmsOwner: {
       ...MOCK_DELIVERABLE_1.cmsOwner,
       id: CURRENT_USER_ID,
@@ -27,6 +25,7 @@ const MOCK_DELIVERABLE_TABLE_ROWS = [
   },
   {
     ...MOCK_DELIVERABLE_1,
+    __typename: "Deliverable",
     id: "2",
     name: "Budget Neutrality Worksheet",
     cmsOwner: {
@@ -36,6 +35,7 @@ const MOCK_DELIVERABLE_TABLE_ROWS = [
   },
   {
     ...MOCK_DELIVERABLE_1,
+    __typename: "Deliverable",
     id: "3",
     name: "Quarterly Report For NYC Demonstration",
     cmsOwner: {
@@ -94,6 +94,7 @@ const STATE_USER_DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
                   deliverables: [
                     {
                       ...MOCK_DELIVERABLE_1,
+                      __typename: "Deliverable",
                       id: "not-state-assigned",
                       name: "Unassigned Demonstration Deliverable",
                     },

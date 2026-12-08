@@ -1,6 +1,5 @@
 import React from "react";
-import { gql } from "@apollo/client";
-import type { Deliverable, Person, Role, State, Tag, UserType } from "demos-server";
+import type { Deliverable, Person, State, Tag, UserType } from "demos-server";
 
 import { DeliverableColumns } from "../columns/DeliverableColumns";
 import { Table, type TableProps } from "../Table";
@@ -49,7 +48,7 @@ export type DeliverableTableRow = Omit<
   deliverableActions: (Pick<Deliverable["deliverableActions"][number], "id" | "actionType"> & {
     actionTimestamp: Date;
   })[];
-  canBeDeleted: boolean;
+  canBeDeleted?: boolean;
 };
 
 export type FormattedDeliverableTableRow = DeliverableTableRow & {
@@ -60,117 +59,6 @@ export type FormattedDeliverableTableRow = DeliverableTableRow & {
 export type DeliverablesQueryResult = {
   deliverables: DeliverableTableRow[];
 };
-
-export type StateUserDeliverablesQueryResult = {
-  currentUser?: {
-    person: {
-      roles: {
-        role: Role;
-        demonstration: {
-          id: string;
-          deliverables: DeliverableTableRow[];
-        };
-      }[];
-    };
-  } | null;
-};
-
-// Here we are.
-export const DELIVERABLES_PAGE_QUERY = gql`
-  query GetDeliverablesPage {
-    deliverables {
-      id
-      deliverableType
-      name
-      demonstration {
-        id
-        name
-        state {
-          id
-          name
-        }
-        demonstrationTypes {
-          demonstrationTypeName
-          approvalStatus
-        }
-      }
-      status
-      cmsOwner {
-        id
-        person {
-          id
-          fullName
-        }
-      }
-      dueDate
-      demonstrationTypes {
-        tagName
-        approvalStatus
-      }
-      extensionRequests {
-        id
-        status
-      }
-      deliverableActions {
-        id
-        actionType
-        actionTimestamp
-      }
-      canBeDeleted
-    }
-  }
-`;
-
-export const STATE_USER_DELIVERABLES_PAGE_QUERY = gql`
-  query GetStateUserDeliverablesPage {
-    currentUser {
-      person {
-        roles {
-          role
-          demonstration {
-            id
-            deliverables {
-              id
-              deliverableType
-              name
-              demonstration {
-                id
-                name
-                state {
-                  id
-                  name
-                }
-                demonstrationTypes {
-                  demonstrationTypeName
-                  approvalStatus
-                }
-              }
-              status
-              cmsOwner {
-                id
-                person {
-                  id
-                  fullName
-                }
-              }
-              dueDate
-              extensionRequests {
-                id
-                status
-              }
-              deliverableActions {
-                id
-                actionType
-                actionTimestamp
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-`;
-// END Here we are.
 
 const EMPTY_ROWS_MESSAGE = "There are no assigned Deliverables at this time";
 const NO_RESULTS_FOUND = "No deliverables match your search.";
