@@ -117,6 +117,8 @@ const STATE_USER_DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
     maxUsageCount: Number.POSITIVE_INFINITY,
   },
 ];
+
+const EMPTY_STATE_USER_DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
   {
     request: { query: STATE_USER_DELIVERABLES_PAGE_QUERY },
     result: {
