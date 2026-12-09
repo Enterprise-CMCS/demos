@@ -73,9 +73,7 @@ describe("RemoveDeliverableDialog", () => {
   it("deletes selected deliverables, refetches deliverables, and shows a success message", async () => {
     const { onClose, onDeleted } = setup(["deliverable-1", "deliverable-2"]);
 
-    expect(mockUseMutation).toHaveBeenCalledWith(DELETE_DELIVERABLE_MUTATION, {
-      refetchQueries: "active",
-    });
+    expect(mockUseMutation).toHaveBeenCalledWith(DELETE_DELIVERABLE_MUTATION);
 
     fireEvent.click(screen.getByTestId(CONFIRM_REMOVE_BUTTON_TEST_ID));
 
