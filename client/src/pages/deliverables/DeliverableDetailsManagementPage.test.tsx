@@ -276,6 +276,14 @@ describe("DeliverableDetailsManagementPage", () => {
     expect(screen.getByTestId("delete-deliverable-button")).toBeDisabled();
   });
 
+  it("disables only the header Delete button when the server reports the deliverable cannot be deleted", async () => {
+    const deliverable = { ...MOCK_DELIVERABLE_1, status: "Upcoming" as const, canBeDeleted: false };
+    renderWithDeliverable(deliverable);
+
+    expect(await screen.findByTestId("edit-deliverable-button")).not.toBeDisabled();
+    expect(screen.getByTestId("delete-deliverable-button")).toBeDisabled();
+  });
+
   it("keeps the header Edit and Delete buttons enabled for an editable deliverable", async () => {
     const deliverable = { ...MOCK_DELIVERABLE_1, status: "Upcoming" as const };
     renderWithDeliverable(deliverable);
@@ -292,6 +300,16 @@ describe("DeliverableDetailsManagementPage", () => {
     await user.click(await screen.findByTestId("edit-deliverable-button"));
 
     expect(screen.getByText(EDIT_DELIVERABLE_DIALOG_TITLE)).toBeInTheDocument();
+  });
+
+  it("opens the remove deliverable dialog from the header Delete button", async () => {
+    const user = userEvent.setup();
+    const deliverable = { ...MOCK_DELIVERABLE_1, status: "Upcoming" as const, canBeDeleted: true };
+    renderWithDeliverable(deliverable, "demos-cms-user");
+
+    await user.click(await screen.findByTestId("delete-deliverable-button"));
+
+    expect(await screen.findByText("Remove Deliverable")).toBeInTheDocument();
   });
 
   it("shows only the Request Extension button for state users", async () => {
