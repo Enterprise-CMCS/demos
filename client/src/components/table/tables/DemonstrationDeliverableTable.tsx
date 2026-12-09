@@ -11,7 +11,7 @@ import {
   getLatestSubmissionDate,
 } from "./DeliverableTable";
 import { sortDeliverablesByDefault } from "util/sortDeliverables";
-import { getDeliverableFilterOptions } from "./DeliverablesFilterOptions";
+import { getDeliverableFilterOptions } from "./deliverablesFilterOptions";
 import { DeliverableActionButtons } from "./DeliverableActionButtons";
 import { DeliverableColumns } from "../columns/DeliverableColumns";
 
