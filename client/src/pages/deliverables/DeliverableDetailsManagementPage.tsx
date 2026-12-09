@@ -1,6 +1,6 @@
-import React, { useCallback, useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { gql, useMutation, useQuery } from "@apollo/client";
+import { gql, useApolloClient, useMutation, useQuery } from "@apollo/client";
 import {
   Deliverable,
   DeliverableAction,
@@ -16,6 +16,11 @@ import { getCurrentUser } from "components/user/UserContext";
 import { DELIVERABLE_REVIEW_STARTED_MESSAGE } from "util/messages";
 import { isDeliverableEditable } from "components/dialog/deliverable";
 import { useDialog } from "components/dialog/DialogContext";
+import {
+  DELIVERABLES_PAGE_QUERY,
+  STATE_USER_DELIVERABLES_PAGE_QUERY,
+} from "components/table/tables/DeliverableTable";
+import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
 import { CommentBox } from "./sections/comment_box";
 import { DeliverableInfoFields } from "./sections/DeliverableInfoFields";
 import { ExtensionRequestedNotice } from "./sections/ExtensionRequestedNotice";
@@ -71,6 +76,7 @@ export const DELIVERABLE_DETAILS_QUERY = gql`
       allowedDocumentTypes
       dueDate
       status
+      canBeDeleted
       demonstration {
         id
         name
@@ -146,7 +152,7 @@ export const DELIVERABLE_DETAILS_QUERY = gql`
 
 export type DeliverableDetailsManagementDeliverable = Pick<
   Deliverable,
-  "id" | "deliverableType" | "dueDate" | "status" | "name"
+  "id" | "deliverableType" | "dueDate" | "status" | "name" | "canBeDeleted"
 > & {
   allowedDocumentTypes: DocumentType[];
   demonstration: Pick<Demonstration, "id" | "name" | "expirationPlainDate"> & {
@@ -181,8 +187,13 @@ export const DeliverableDetailsManagementPage: React.FC<{
 }> = ({ deliverableId }) => {
   const { currentUser } = getCurrentUser();
   const { showSuccess, showError } = useToast();
-  const { showEditDeliverableDialog, showReviewExtensionDeliverableDialog } = useDialog();
+  const {
+    showEditDeliverableDialog,
+    showRemoveDeliverableDialog,
+    showReviewExtensionDeliverableDialog,
+  } = useDialog();
   const navigate = useNavigate();
+  const client = useApolloClient();
   const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
 
   const { data, loading, error } = useQuery<{
@@ -190,15 +201,26 @@ export const DeliverableDetailsManagementPage: React.FC<{
   }>(DELIVERABLE_DETAILS_QUERY, {
     variables: { id: deliverableId },
   });
+
   const [startReviewTrigger, { loading: startReviewLoading }] = useMutation(
     START_DELIVERABLE_REVIEW_MUTATION
   );
 
-  const handleToggleAdditionalDetails = useCallback(() => {
-    setShowAdditionalDetails((currentValue) => !currentValue);
-  }, []);
+  if (loading) {
+    return <Loading />;
+  }
+  if (error) {
+    return <div>Error loading deliverable: {error.message}</div>;
+  }
+  if (!data?.deliverable) {
+    return <div>Deliverable not found.</div>;
+  }
 
-  const handleStartReview = useCallback(async () => {
+  const handleToggleAdditionalDetails = () => {
+    setShowAdditionalDetails((currentValue) => !currentValue);
+  };
+
+  const handleStartReview = async () => {
     try {
       await startReviewTrigger({
         variables: { id: deliverableId },
@@ -210,16 +232,9 @@ export const DeliverableDetailsManagementPage: React.FC<{
       console.error(mutationError);
       showError("Unable to start deliverable review.");
     }
-  }, [deliverableId, startReviewTrigger, showSuccess, showError]);
+  };
 
-  const handleDeleteDeliverable = useCallback(() => {}, []);
-  const handleEditDeliverable = useCallback(() => {
-    if (data?.deliverable) {
-      showEditDeliverableDialog(data.deliverable);
-    }
-  }, [data?.deliverable, showEditDeliverableDialog]);
-
-  const handleBack = useCallback(() => {
+  const getDeliverableListPath = () => {
     if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(currentUser.person.personType)) {
       const demonstrationId = data?.deliverable?.demonstration?.id;
       if (!demonstrationId) {
@@ -227,22 +242,34 @@ export const DeliverableDetailsManagementPage: React.FC<{
           "Cannot navigate to demonstration deliverables without a demonstration id."
         );
       }
-      navigate(`/demonstrations/${demonstrationId}`);
-      return;
+      return `/demonstrations/${demonstrationId}`;
     }
 
-    navigate("/");
-  }, [data?.deliverable?.demonstration?.id, navigate, currentUser.person.personType]);
+    return "/";
+  };
 
-  if (loading) {
-    return <Loading />;
-  }
-  if (error) {
-    return <div>Error loading deliverable: {error.message}</div>;
-  }
-  if (!data?.deliverable) {
-    return <div>Deliverable not found.</div>;
-  }
+  const handleBack = () => {
+    navigate(getDeliverableListPath());
+  };
+
+  const handleDeleteDeliverable = () => {
+    showRemoveDeliverableDialog([data.deliverable.id], async () => {
+      await Promise.all([
+        client.query({ query: DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
+        client.query({ query: STATE_USER_DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
+        client.query({
+          query: DEMONSTRATION_DELIVERABLE_TAB,
+          variables: { id: data.deliverable.demonstration?.id },
+          fetchPolicy: "network-only",
+        }),
+      ]);
+      navigate(getDeliverableListPath());
+    });
+  };
+
+  const handleEditDeliverable = () => {
+    showEditDeliverableDialog(data.deliverable);
+  };
 
   const canStartReview =
     REVIEW_STARTER_PERSON_TYPES.has(currentUser.person.personType) &&
@@ -306,7 +333,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
               <EditAndDeleteButtonGroup
                 onDelete={handleDeleteDeliverable}
                 onEdit={handleEditDeliverable}
-                deleteDisabled={isFinalized}
+                deleteDisabled={isFinalized || !data.deliverable.canBeDeleted}
                 editDisabled={isFinalized}
               />
             )}
