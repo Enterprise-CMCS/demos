@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   DeliverableDetailsManagementPage,
   DELIVERABLE_DETAILS_QUERY,
-  START_DELIVERABLE_REVIEW_MUTATION,
   type DeliverableDetailsManagementDeliverable,
 } from "./DeliverableDetailsManagementPage";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
@@ -236,35 +235,6 @@ describe("DeliverableDetailsManagementPage", () => {
 
     await waitFor(() => expect(screen.getByTestId(COMMENT_BOX_NAME)).toBeInTheDocument());
     expect(screen.queryByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).not.toBeInTheDocument();
-  });
-
-  it("triggers the start review mutation and hides the banner once status flips to Under CMS Review", async () => {
-    const user = userEvent.setup();
-    const deliverable = buildSubmittedDeliverableMock();
-    const reviewedDeliverable = { ...deliverable, status: "Under CMS Review" as const };
-
-    renderWithDeliverable(deliverable, "demos-cms-user", [
-      {
-        request: {
-          query: START_DELIVERABLE_REVIEW_MUTATION,
-          variables: { id: deliverable.id },
-        },
-        result: {
-          data: { startDeliverableReview: { id: deliverable.id, status: "Under CMS Review" } },
-        },
-      },
-      {
-        request: { query: DELIVERABLE_DETAILS_QUERY, variables: { id: deliverable.id } },
-        result: { data: { deliverable: reviewedDeliverable } },
-        maxUsageCount: Number.POSITIVE_INFINITY,
-      },
-    ]);
-
-    await user.click(await screen.findByTestId(START_REVIEW_BUTTON_NAME));
-
-    await waitFor(() =>
-      expect(screen.queryByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).not.toBeInTheDocument()
-    );
   });
 
   it("disables the header Edit and Delete buttons when the deliverable is finalized", async () => {

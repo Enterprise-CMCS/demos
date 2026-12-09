@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { gql, useApolloClient, useMutation, useQuery } from "@apollo/client";
+import { gql, useApolloClient, useQuery } from "@apollo/client";
 import {
   Deliverable,
   DeliverableAction,
@@ -11,9 +11,7 @@ import {
   Tag,
 } from "demos-server";
 import { Loading } from "components/loading/Loading";
-import { useToast } from "components/toast";
 import { getCurrentUser } from "components/user/UserContext";
-import { DELIVERABLE_REVIEW_STARTED_MESSAGE } from "util/messages";
 import { isDeliverableEditable } from "components/dialog/deliverable";
 import { useDialog } from "components/dialog/DialogContext";
 import {
@@ -29,15 +27,6 @@ import { PendingReviewNotice } from "./sections/PendingReviewNotice";
 import { DeliverableButtons } from "./sections/DeliverableButtons";
 import type { DeliverableFileRow } from "./sections/DeliverableFileTypes";
 import { EditAndDeleteButtonGroup } from "./sections/EditAndDeleteButtonGroup";
-
-export const START_DELIVERABLE_REVIEW_MUTATION = gql`
-  mutation StartDeliverableReview($id: ID!) {
-    startDeliverableReview(id: $id) {
-      id
-      status
-    }
-  }
-`;
 
 const REVIEW_STARTER_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
   "demos-admin",
@@ -186,7 +175,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
   deliverableId: string;
 }> = ({ deliverableId }) => {
   const { currentUser } = getCurrentUser();
-  const { showSuccess, showError } = useToast();
   const {
     showEditDeliverableDialog,
     showRemoveDeliverableDialog,
@@ -201,10 +189,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
     variables: { id: deliverableId },
   });
 
-  const [startReviewTrigger, { loading: startReviewLoading }] = useMutation(
-    START_DELIVERABLE_REVIEW_MUTATION
-  );
-
   if (loading) {
     return <Loading />;
   }
@@ -214,20 +198,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
   if (!data?.deliverable) {
     return <div>Deliverable not found.</div>;
   }
-
-  const handleStartReview = async () => {
-    try {
-      await startReviewTrigger({
-        variables: { id: deliverableId },
-        refetchQueries: [{ query: DELIVERABLE_DETAILS_QUERY, variables: { id: deliverableId } }],
-        awaitRefetchQueries: true,
-      });
-      showSuccess(DELIVERABLE_REVIEW_STARTED_MESSAGE);
-    } catch (mutationError) {
-      console.error(mutationError);
-      showError("Unable to start deliverable review.");
-    }
-  };
 
   const getDeliverableListPath = () => {
     if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(currentUser.person.personType)) {
@@ -332,11 +302,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
           </div>
         </div>
         {canStartReview && (
-          <PendingReviewNotice
-            submitterName={submitterName}
-            onStartReview={handleStartReview}
-            isSubmitting={startReviewLoading}
-          />
+          <PendingReviewNotice deliverableId={data.deliverable.id} submitterName={submitterName} />
         )}
         {canReviewExtension && (
           <ExtensionRequestedNotice
