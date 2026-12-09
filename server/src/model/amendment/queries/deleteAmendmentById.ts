@@ -6,7 +6,6 @@ export async function deleteAmendmentById(
   tx?: PrismaTransactionClient
 ): Promise<PrismaAmendment> {
   const deleteInTransaction = async (transaction: PrismaTransactionClient) => {
-    // The application row must go first; a DB trigger blocks deleting the amendment while it exists
     await transaction.application.delete({ where: { id } });
     return await transaction.amendment.delete({ where: { id } });
   };
