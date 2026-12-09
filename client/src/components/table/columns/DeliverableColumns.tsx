@@ -11,6 +11,7 @@ import type { UserType } from "demos-server";
 import type { Option } from "components/input/select/Select";
 
 import { SecondaryButton } from "../../button/SecondaryButton";
+import { highlightCell } from "components/table/search";
 import type { FormattedDeliverableTableRow } from "../tables/DeliverableTable";
 
 type DeliverableColumnsProps = {
@@ -66,18 +67,16 @@ export function DeliverableColumns({
   const deliverableTypeColumn = createColumn((row) => row.deliverableType, "Deliverable Type", {
     id: "deliverableType",
     filterFn: "arrIncludesSome",
-    meta: {
-      headerClassName: "w-min-[250px]",
-      cellClassName: "w-min-[250px] whitespace-normal break-words leading-snug",
-    },
     filterConfig: {
       filterType: "select",
       options: DELIVERABLE_TYPES.map((type) => ({ label: type, value: type })),
     },
   });
 
-  const deliverableNameColumn = createColumn((row) => row.name, "Deliverable Name", {
+  const deliverableNameColumn = columnHelper.accessor("name", {
     id: "name",
+    header: "Deliverable Name",
+    cell: highlightCell,
     filterFn: "includesString",
     meta: {
       headerClassName: "w-min-[100px] w-max-[200px]",
@@ -103,8 +102,10 @@ export function DeliverableColumns({
       cellClassName: "w-max-[100px] whitespace-normal break-words",
     }
   );
-  const statusColumn = createColumn((row) => row.combinedStatus, "Status", {
+  const statusColumn = columnHelper.accessor("combinedStatus", {
     id: "combinedStatus",
+    header: "Status",
+    cell: highlightCell,
     filterFn: (row, _columnId, filterValue: string[]) => {
       if (filterValue.length === 0) {
         return true;
@@ -115,15 +116,15 @@ export function DeliverableColumns({
       headerClassName: "w-min-[100px] w-max-[200px]",
       headerContentClassName: "whitespace-normal break-words leading-snug",
       cellClassName: "w-min-[100px] w-max-[200px] whitespace-normal break-words leading-snug",
-    },
-    filterConfig: {
-      filterType: "select",
-      options: isDemonstrationDetail
-        ? DELIVERABLE_STATUSES.filter((status) => status !== "Deleted").map((status) => ({
-          label: status,
-          value: status,
-        }))
-        : COMBINED_STATUS_OPTIONS,
+      filterConfig: {
+        filterType: "select",
+        options: isDemonstrationDetail
+          ? DELIVERABLE_STATUSES.filter((status) => status !== "Deleted").map((status) => ({
+              label: status,
+              value: status,
+            }))
+          : COMBINED_STATUS_OPTIONS,
+      },
     },
   });
   const viewColumn = columnHelper.display({
@@ -178,11 +179,6 @@ export function DeliverableColumns({
         createColumn((row) => row.cmsOwner.person.fullName, "CMS Owner", {
           id: "cmsOwner_person_fullName",
           filterFn: "arrIncludesSome",
-          meta: {
-            headerClassName: "w-min-[200px] w-max-[220px]",
-            headerContentClassName: "whitespace-normal break-words leading-snug",
-            cellClassName: "w-min-[200px] w-max-[220px] whitespace-normal break-words",
-          },
           filterConfig: {
             filterType: "select",
             options: cmsOwnerOptions,
@@ -198,11 +194,6 @@ export function DeliverableColumns({
       createColumn((row) => row.cmsOwner.person.fullName, "CMS Owner", {
         id: "cmsOwner_person_fullName",
         filterFn: "arrIncludesSome",
-        meta: {
-          headerClassName: "w-min-[200px] w-max-[220px]",
-          headerContentClassName: "whitespace-normal break-words leading-snug",
-          cellClassName: "w-min-[200px] w-max-[220px] whitespace-normal break-words",
-        },
         filterConfig: {
           filterType: "select",
           options: cmsOwnerOptions,
@@ -230,11 +221,6 @@ export function DeliverableColumns({
       createColumn((row) => row.demonstration.state.name, "State/\u200BTerritory", {
         id: "stateId",
         filterFn: "arrIncludesSome",
-        meta: {
-          filterLabel: "State/Territory",
-          headerClassName: "w-[120px] min-w-[120px]",
-          cellClassName: "break-words w-[100px]",
-        },
         filterConfig: {
           filterType: "select",
           options: STATES_AND_TERRITORIES.map((state) => ({
@@ -249,11 +235,6 @@ export function DeliverableColumns({
       createColumn((row) => row.cmsOwner.person.fullName, "CMS Owner", {
         id: "cmsOwner_person_fullName",
         filterFn: "arrIncludesSome",
-        meta: {
-          headerClassName: "w-[120px]",
-          headerContentClassName: "whitespace-nowrap",
-          cellClassName: "w-[120px]",
-        },
         filterConfig: {
           filterType: "select",
           options: cmsOwnerOptions,
@@ -268,36 +249,40 @@ export function DeliverableColumns({
 
   return [
     createSelectColumn(),
-    createColumn((row) => row.demonstration.state.name, "State/\u200BTerritory", {
+    columnHelper.accessor("demonstration.state.name", {
       id: "stateId",
+      header: "State/\u200BTerritory",
+      cell: highlightCell,
       filterFn: "arrIncludesSome",
       meta: {
         filterLabel: "State/Territory",
         headerClassName: "w-[120px] min-w-[120px]",
         cellClassName: "break-words w-[100px]",
-      },
-      filterConfig: {
-        filterType: "select",
-        options: STATES_AND_TERRITORIES.map((state) => ({
-          label: state.name,
-          value: state.name,
-        })),
+        filterConfig: {
+          filterType: "select",
+          options: STATES_AND_TERRITORIES.map((state) => ({
+            label: state.name,
+            value: state.name,
+          })),
+        },
       },
     }),
     demonstrationNameColumn,
     deliverableTypeColumn,
     deliverableNameColumn,
-    createColumn((row) => row.cmsOwner.person.fullName, "CMS Owner", {
+    columnHelper.accessor("cmsOwner.person.fullName", {
       id: "cmsOwner_person_fullName",
+      header: "CMS Owner",
+      cell: highlightCell,
       filterFn: "arrIncludesSome",
       meta: {
         headerClassName: "w-[120px]",
         headerContentClassName: "whitespace-nowrap",
         cellClassName: "w-[120px]",
-      },
-      filterConfig: {
-        filterType: "select",
-        options: cmsOwnerOptions,
+        filterConfig: {
+          filterType: "select",
+          options: cmsOwnerOptions,
+        },
       },
     }),
     dueDateColumn,

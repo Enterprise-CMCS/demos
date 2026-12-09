@@ -1,7 +1,9 @@
-import { createColumnHelper, CellContext, ColumnDef } from "@tanstack/react-table";
+import { createColumnHelper, CellContext } from "@tanstack/react-table";
 import { highlightCell } from "components/table";
 import { createSelectColumnDef } from "./selectColumn";
 import type { ColumnMetaFilterConfig } from "components/table/ColumnFilter";
+
+type ColumnFilterFn = "arrIncludesSome" | "includesString";
 
 export interface ColumnOptions<RowData> {
   id?: string;
@@ -9,9 +11,8 @@ export interface ColumnOptions<RowData> {
   enableColumnFilter?: boolean;
   cell?: (info: CellContext<RowData, unknown>) => React.ReactNode;
   highlightSearchResults?: boolean;
-  filterFn?: ColumnDef<RowData>["filterFn"];
+  filterFn?: ColumnFilterFn;
   filterConfig?: ColumnMetaFilterConfig["filterConfig"];
-  meta?: ColumnDef<RowData>["meta"];
 }
 
 // Generates a ID for a table column header by converting to lowercase and removing spaces
@@ -29,7 +30,6 @@ function getOptions<RowData>(optionOverrides?: ColumnOptions<RowData>) {
     cell: optionOverrides?.cell,
     filterFn: optionOverrides?.filterFn,
     filterConfig: optionOverrides?.filterConfig,
-    meta: optionOverrides?.meta,
   };
 }
 
@@ -54,10 +54,7 @@ export function getColumnBuilder<RowData>() {
       enableSorting: options.enableSorting,
       enableColumnFilter: options.enableColumnFilter,
       filterFn: options.filterFn,
-      meta: {
-        ...options.meta,
-        ...(options.filterConfig ? { filterConfig: options.filterConfig } : {}),
-      },
+      meta: options.filterConfig ? { filterConfig: options.filterConfig } : undefined,
     };
 
     return columnHelper.accessor(accessor, columnConfig);
