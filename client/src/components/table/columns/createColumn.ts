@@ -1,14 +1,17 @@
-import { createColumnHelper, CellContext } from "@tanstack/react-table";
+import { createColumnHelper, CellContext, ColumnDef } from "@tanstack/react-table";
 import { highlightCell } from "components/table";
 import { createSelectColumnDef } from "./selectColumn";
 import type { ColumnMetaFilterConfig } from "components/table/ColumnFilter";
 
 export interface ColumnOptions<RowData> {
+  id?: string;
   enableSorting?: boolean;
   enableColumnFilter?: boolean;
   cell?: (info: CellContext<RowData, unknown>) => React.ReactNode;
   highlightSearchResults?: boolean;
+  filterFn?: ColumnDef<RowData>["filterFn"];
   filterConfig?: ColumnMetaFilterConfig["filterConfig"];
+  meta?: ColumnDef<RowData>["meta"];
 }
 
 // Generates a ID for a table column header by converting to lowercase and removing spaces
@@ -19,11 +22,14 @@ function generateHeaderId(header: string) {
 // Merges provided options with defaults
 function getOptions<RowData>(optionOverrides?: ColumnOptions<RowData>) {
   return {
+    id: optionOverrides?.id,
     enableSorting: optionOverrides?.enableSorting ?? true,
     enableColumnFilter: optionOverrides?.enableColumnFilter ?? true,
     highlightSearchResults: optionOverrides?.highlightSearchResults !== false,
     cell: optionOverrides?.cell,
+    filterFn: optionOverrides?.filterFn,
     filterConfig: optionOverrides?.filterConfig,
+    meta: optionOverrides?.meta,
   };
 }
 
@@ -42,12 +48,16 @@ export function getColumnBuilder<RowData>() {
       : optionOverrides?.cell || ((info) => info.getValue());
 
     const columnConfig = {
-      id: generateHeaderId(header),
+      id: options.id ?? generateHeaderId(header),
       header,
       cell: cellRenderer,
       enableSorting: options.enableSorting,
       enableColumnFilter: options.enableColumnFilter,
-      meta: options.filterConfig ? { filterConfig: options.filterConfig } : undefined,
+      filterFn: options.filterFn,
+      meta: {
+        ...options.meta,
+        ...(options.filterConfig ? { filterConfig: options.filterConfig } : {}),
+      },
     };
 
     return columnHelper.accessor(accessor, columnConfig);

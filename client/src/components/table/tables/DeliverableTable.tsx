@@ -40,7 +40,7 @@ export type DeliverableTableRow = Omit<
     }[];
   };
   cmsOwner: Pick<Deliverable["cmsOwner"], "id"> & {
-    person?: Pick<Person, "fullName" | "id">;
+    person: Pick<Person, "fullName" | "id">;
   };
   demonstrationTypes: Tag[];
   submissionDate?: string;
