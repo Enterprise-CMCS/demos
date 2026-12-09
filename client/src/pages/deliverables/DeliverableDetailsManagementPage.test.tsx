@@ -21,21 +21,14 @@ import {
 } from "./fileAndHistoryTabs/FileAndHistoryTabs";
 import { REQUEST_EXTENSION_BUTTON_NAME } from "./sections/DeliverableButtons";
 import { STATE_FILES_ADD_BUTTON_NAME } from "./sections/StateFilesTab";
-import {
-  EXTENSION_REQUESTED_NOTICE_NAME,
-  REVIEW_EXTENSION_REQUEST_BUTTON_NAME,
-} from "./sections/ExtensionRequestedNotice";
 import { DialogProvider } from "components/dialog/DialogContext";
 import { EDIT_DELIVERABLE_DIALOG_TITLE } from "components/dialog/deliverable/EditDeliverableDialog";
-import {
-  DELIVERABLE_REVIEW_NOTICE_NAME,
-  START_REVIEW_BUTTON_NAME,
-} from "./sections/PendingReviewNotice";
 import { CurrentUser } from "components/user/UserContext";
 import { developmentMockUser } from "mock-data/userMocks";
 import { personMocks } from "mock-data/personMocks";
+import { DELIVERABLE_REVIEW_NOTICE_NAME } from "./sections/PendingReviewNotice";
 
-const buildSubmittedDeliverableMock = (overrides?: { submitterName?: string }) => ({
+const buildSubmittedDeliverableMock = () => ({
   ...MOCK_DELIVERABLE_1,
   status: "Submitted" as const,
   deliverableActions: [
@@ -44,23 +37,8 @@ const buildSubmittedDeliverableMock = (overrides?: { submitterName?: string }) =
       id: "action-submit",
       actionType: "Submitted Deliverable" as const,
       actionTimestamp: new Date("2026-04-01T10:00:00Z"),
-      userFullName: overrides?.submitterName ?? "Jane State",
+      userFullName: "Jane State",
       details: "",
-    },
-  ],
-});
-
-const buildPendingExtensionDeliverableMock = (): DeliverableDetailsManagementDeliverable => ({
-  ...MOCK_DELIVERABLE_1,
-  extensionRequests: [
-    {
-      id: "extension-1",
-      status: "Requested",
-      reasonCode: "Technical Difficulties",
-      reasonDetails: "Systems were down.",
-      initialDueDateAtRequest: new Date("2024-08-15"),
-      originalDateRequested: new Date("2024-09-15"),
-      createdAt: new Date("2026-04-01T10:00:00Z"),
     },
   ],
 });
@@ -190,30 +168,6 @@ describe("DeliverableDetailsManagementPage", () => {
     expect(screen.getByTestId("deliverable-CMS Owner")).toHaveTextContent("Mock User");
   });
 
-  it("does not render the pending review notice when status is not Submitted", async () => {
-    renderAtRoute("1");
-
-    await waitFor(() => expect(screen.getByTestId(COMMENT_BOX_NAME)).toBeInTheDocument());
-    expect(screen.queryByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).not.toBeInTheDocument();
-  });
-
-  it("renders the pending review notice with the submitter's name for CMS users when status is Submitted", async () => {
-    const deliverable = buildSubmittedDeliverableMock({ submitterName: "Alex Patel" });
-    renderWithDeliverable(deliverable, "demos-cms-user");
-
-    expect(await screen.findByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).toBeInTheDocument();
-    expect(
-      screen.getByText("Alex Patel has submitted deliverable(s) for review")
-    ).toBeInTheDocument();
-  });
-
-  it("renders the pending review notice for admin users", async () => {
-    const deliverable = buildSubmittedDeliverableMock();
-    renderWithDeliverable(deliverable, "demos-admin");
-
-    expect(await screen.findByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).toBeInTheDocument();
-  });
-
   it.each(["demos-cms-user", "demos-cms-reviewer-user"] as const)(
     "renders CMS deliverable controls for %s",
     async (personType) => {
@@ -228,14 +182,6 @@ describe("DeliverableDetailsManagementPage", () => {
       expect(screen.queryByTestId(REQUEST_EXTENSION_BUTTON_NAME)).not.toBeInTheDocument();
     }
   );
-
-  it("does not render the pending review notice for state users", async () => {
-    const deliverable = buildSubmittedDeliverableMock();
-    renderWithDeliverable(deliverable, "demos-state-user");
-
-    await waitFor(() => expect(screen.getByTestId(COMMENT_BOX_NAME)).toBeInTheDocument());
-    expect(screen.queryByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).not.toBeInTheDocument();
-  });
 
   it("disables the header Edit and Delete buttons when the deliverable is finalized", async () => {
     const deliverable = { ...MOCK_DELIVERABLE_1, status: "Approved" as const };
@@ -326,22 +272,6 @@ describe("DeliverableDetailsManagementPage", () => {
       expect(screen.queryByTestId(FILE_AND_HISTORY_ACTIONS_NAME)).not.toBeInTheDocument();
       expect(screen.queryByTestId(STATE_FILES_ADD_BUTTON_NAME)).not.toBeInTheDocument();
       expect(screen.queryByTestId(ADD_COMMENT_BUTTON_NAME)).not.toBeInTheDocument();
-    });
-
-    it("hides the Start Review notice when the deliverable is Submitted", async () => {
-      renderWithDeliverable(buildSubmittedDeliverableMock(), RESTRICTED_CMS_USER);
-
-      await screen.findByTestId(COMMENT_BOX_NAME);
-      expect(screen.queryByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).not.toBeInTheDocument();
-      expect(screen.queryByTestId(START_REVIEW_BUTTON_NAME)).not.toBeInTheDocument();
-    });
-
-    it("hides the Review Request notice when an extension is pending", async () => {
-      renderWithDeliverable(buildPendingExtensionDeliverableMock(), RESTRICTED_CMS_USER);
-
-      await screen.findByTestId(COMMENT_BOX_NAME);
-      expect(screen.queryByTestId(EXTENSION_REQUESTED_NOTICE_NAME)).not.toBeInTheDocument();
-      expect(screen.queryByTestId(REVIEW_EXTENSION_REQUEST_BUTTON_NAME)).not.toBeInTheDocument();
     });
 
     it("still exposes a View button for state and CMS files", async () => {

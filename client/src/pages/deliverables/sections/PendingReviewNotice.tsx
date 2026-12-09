@@ -1,13 +1,21 @@
 import React from "react";
 import { gql, useMutation } from "@apollo/client";
+import type { Deliverable, DeliverableAction, PersonType } from "demos-server";
 import { Button } from "components/button";
 import { InfoIcon } from "components/icons";
 import { useToast } from "components/toast";
+import { getCurrentUser } from "components/user/UserContext";
 import { DELIVERABLE_REVIEW_STARTED_MESSAGE } from "util/messages";
 import { GET_DELIVERABLE_DETAILS_QUERY_NAME } from "../DeliverableDetailsManagementPage";
 
 export const START_REVIEW_BUTTON_NAME = "button-start-review";
 export const DELIVERABLE_REVIEW_NOTICE_NAME = "deliverable-review-notice";
+
+const REVIEW_STARTER_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
+  "demos-admin",
+  "demos-cms-user",
+  "demos-cms-reviewer-user",
+]);
 
 export const START_DELIVERABLE_REVIEW_MUTATION = gql`
   mutation StartDeliverableReview($id: ID!) {
@@ -20,15 +28,29 @@ export const START_DELIVERABLE_REVIEW_MUTATION = gql`
 
 export const PendingReviewNotice = ({
   deliverableId,
-  submitterName,
+  status,
+  deliverableActions,
 }: {
   deliverableId: string;
-  submitterName: string;
+  status: Deliverable["status"];
+  deliverableActions: Pick<DeliverableAction, "actionType" | "actionTimestamp" | "userFullName">[];
 }) => {
+  const { currentUser } = getCurrentUser();
   const { showSuccess, showError } = useToast();
   const [startReviewTrigger, { loading: isSubmitting }] = useMutation(
     START_DELIVERABLE_REVIEW_MUTATION
   );
+  const canStartReview =
+    REVIEW_STARTER_PERSON_TYPES.has(currentUser.person.personType) && status === "Submitted";
+
+  if (!canStartReview) return null;
+
+  const submitterName =
+    [...deliverableActions]
+      .filter((action) => action.actionType === "Submitted Deliverable")
+      .sort(
+        (a, b) => new Date(b.actionTimestamp).getTime() - new Date(a.actionTimestamp).getTime()
+      )[0]?.userFullName ?? "State User";
 
   const handleStartReview = async () => {
     try {

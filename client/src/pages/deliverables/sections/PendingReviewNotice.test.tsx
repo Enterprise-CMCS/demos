@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MockedResponse } from "@apollo/client/testing";
 import { describe, it, expect, vi } from "vitest";
+import type { CurrentUser } from "components/user/UserContext";
 
 import {
   DELIVERABLE_REVIEW_NOTICE_NAME,
@@ -11,13 +12,41 @@ import {
   START_REVIEW_BUTTON_NAME,
 } from "./PendingReviewNotice";
 import { TestProvider } from "test-utils/TestProvider";
+import { developmentMockUser } from "mock-data/userMocks";
 
 const DELIVERABLE_ID = "deliverable-1";
+const DELIVERABLE_ACTIONS = [
+  {
+    actionType: "Submitted Deliverable" as const,
+    actionTimestamp: new Date("2025-04-01T10:00:00Z"),
+    userFullName: "Earlier Submitter",
+  },
+  {
+    actionType: "Submitted Deliverable" as const,
+    actionTimestamp: new Date("2026-04-01T10:00:00Z"),
+    userFullName: "Jane Doe",
+  },
+];
 
-const renderNotice = (mocks: MockedResponse[]) =>
+const renderNotice = (
+  mocks: MockedResponse[],
+  personType: CurrentUser["person"]["personType"] = "demos-cms-user",
+  status: "Submitted" | "Upcoming" = "Submitted",
+  deliverableActions = DELIVERABLE_ACTIONS
+) =>
   render(
-    <TestProvider mocks={mocks}>
-      <PendingReviewNotice deliverableId={DELIVERABLE_ID} submitterName="Jane Doe" />
+    <TestProvider
+      mocks={mocks}
+      currentUser={{
+        ...developmentMockUser,
+        person: { ...developmentMockUser.person, personType },
+      }}
+    >
+      <PendingReviewNotice
+        deliverableId={DELIVERABLE_ID}
+        status={status}
+        deliverableActions={deliverableActions}
+      />
     </TestProvider>
   );
 
@@ -61,5 +90,29 @@ describe("PendingReviewNotice", () => {
     await user.click(screen.getByTestId(START_REVIEW_BUTTON_NAME));
 
     await waitFor(() => expect(screen.getByTestId(START_REVIEW_BUTTON_NAME)).toBeEnabled());
+  });
+
+  it.each(["demos-admin", "demos-cms-reviewer-user"] as const)(
+    "renders for %s users",
+    (personType) => {
+      renderNotice([], personType);
+
+      expect(screen.getByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).toBeInTheDocument();
+    }
+  );
+
+  it.each(["demos-state-user", "demos-restricted-cms-user"] as const)(
+    "does not render for %s users",
+    (personType) => {
+      renderNotice([], personType);
+
+      expect(screen.queryByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).not.toBeInTheDocument();
+    }
+  );
+
+  it("does not render when the deliverable is not submitted", () => {
+    renderNotice([], "demos-cms-user", "Upcoming");
+
+    expect(screen.queryByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).not.toBeInTheDocument();
   });
 });

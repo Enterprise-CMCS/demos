@@ -28,18 +28,6 @@ import { DeliverableButtons } from "./sections/DeliverableButtons";
 import type { DeliverableFileRow } from "./sections/DeliverableFileTypes";
 import { EditAndDeleteButtonGroup } from "./sections/EditAndDeleteButtonGroup";
 
-const REVIEW_STARTER_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
-  "demos-admin",
-  "demos-cms-user",
-  "demos-cms-reviewer-user",
-]);
-
-const EXTENSION_REVIEWER_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
-  "demos-admin",
-  "demos-cms-user",
-  "demos-cms-reviewer-user",
-]);
-
 // State users only get the Request Extension action; edit/delete is hidden for them.
 const EDIT_DELETE_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
   "demos-admin",
@@ -175,11 +163,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
   deliverableId: string;
 }> = ({ deliverableId }) => {
   const { currentUser } = getCurrentUser();
-  const {
-    showEditDeliverableDialog,
-    showRemoveDeliverableDialog,
-    showReviewExtensionDeliverableDialog,
-  } = useDialog();
+  const { showEditDeliverableDialog, showRemoveDeliverableDialog } = useDialog();
   const navigate = useNavigate();
   const client = useApolloClient();
 
@@ -199,6 +183,9 @@ export const DeliverableDetailsManagementPage: React.FC<{
     return <div>Deliverable not found.</div>;
   }
 
+  const isFinalized = !isDeliverableEditable(data.deliverable.status);
+  const canEditDelete = EDIT_DELETE_PERSON_TYPES.has(currentUser.person.personType);
+
   const getDeliverableListPath = () => {
     if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(currentUser.person.personType)) {
       const demonstrationId = data?.deliverable?.demonstration?.id;
@@ -211,10 +198,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
     }
 
     return "/";
-  };
-
-  const handleBack = () => {
-    navigate(getDeliverableListPath());
   };
 
   const handleDeleteDeliverable = () => {
@@ -232,51 +215,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
     });
   };
 
-  const handleEditDeliverable = () => {
-    showEditDeliverableDialog(data.deliverable);
-  };
-
-  const canStartReview =
-    REVIEW_STARTER_PERSON_TYPES.has(currentUser.person.personType) &&
-    data.deliverable.status === "Submitted";
-  const isFinalized = !isDeliverableEditable(data.deliverable.status);
-  const canEditDelete = EDIT_DELETE_PERSON_TYPES.has(currentUser.person.personType);
-
-  const submitterName =
-    [...data.deliverable.deliverableActions]
-      .filter((action) => action.actionType === "Submitted Deliverable")
-      .sort(
-        (a, b) => new Date(b.actionTimestamp).getTime() - new Date(a.actionTimestamp).getTime()
-      )[0]?.userFullName ?? "State User";
-
-  const pendingExtensionRequest =
-    data.deliverable.extensionRequests.find((e) => e.status === "Requested") ?? null;
-  const canReviewExtension =
-    EXTENSION_REVIEWER_PERSON_TYPES.has(currentUser.person.personType) &&
-    pendingExtensionRequest !== null;
-
-  const requestExtensionActions = data.deliverable.deliverableActions.filter(
-    (a) => a.actionType === "Requested Extension"
-  );
-  const extensionRequesterName =
-    requestExtensionActions[requestExtensionActions.length - 1]?.userFullName ?? "State User";
-
-  const handleReviewExtensionRequest = () => {
-    if (!pendingExtensionRequest) return;
-    const { id, reasonCode, reasonDetails, initialDueDateAtRequest, originalDateRequested } =
-      pendingExtensionRequest;
-    showReviewExtensionDeliverableDialog({
-      id: data.deliverable.id,
-      extensionRequest: {
-        id,
-        reasonCode,
-        reasonDetails,
-        initialDueDateAtRequest,
-        originalDateRequested,
-      },
-    });
-  };
-
   return (
     <div className="shadow-md bg-white p-[16px] h-full flex flex-col">
       <h1 className="text-[20px] font-bold mb-[24px] text-brand uppercase border-b pb-[8px]">
@@ -286,7 +224,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
         <div className="flex justify-between items-start">
           <DeliverableInfoFields
             deliverable={data.deliverable}
-            onBack={handleBack}
+            onBack={() => navigate(getDeliverableListPath())}
             title={data.deliverable.name}
           />
           <div className="flex items-start gap-2">
@@ -294,22 +232,23 @@ export const DeliverableDetailsManagementPage: React.FC<{
             {canEditDelete && (
               <EditAndDeleteButtonGroup
                 onDelete={handleDeleteDeliverable}
-                onEdit={handleEditDeliverable}
+                onEdit={() => showEditDeliverableDialog(data.deliverable)}
                 deleteDisabled={isFinalized || !data.deliverable.canBeDeleted}
                 editDisabled={isFinalized}
               />
             )}
           </div>
         </div>
-        {canStartReview && (
-          <PendingReviewNotice deliverableId={data.deliverable.id} submitterName={submitterName} />
-        )}
-        {canReviewExtension && (
-          <ExtensionRequestedNotice
-            requesterName={extensionRequesterName}
-            onReviewRequest={handleReviewExtensionRequest}
-          />
-        )}
+        <PendingReviewNotice
+          deliverableId={data.deliverable.id}
+          status={data.deliverable.status}
+          deliverableActions={data.deliverable.deliverableActions}
+        />
+        <ExtensionRequestedNotice
+          deliverableId={data.deliverable.id}
+          extensionRequests={data.deliverable.extensionRequests}
+          deliverableActions={data.deliverable.deliverableActions}
+        />
         <div className="flex w-full gap-2 flex-1">
           <div className="flex-1">
             <FileAndHistoryTabs deliverable={data.deliverable} />
