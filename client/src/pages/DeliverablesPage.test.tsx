@@ -317,7 +317,9 @@ describe("DeliverablesPage tab persistence", () => {
   it("shows state-user empty message when there are no deliverables", async () => {
     await renderStateDeliverablesPage(EMPTY_STATE_USER_DELIVERABLES_TABLE_MOCKS);
 
-    expect(screen.getByText("There are no assigned Deliverables at this time")).toBeInTheDocument();
+    expect(
+      await screen.findByText("There are no assigned Deliverables at this time")
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("button-deliverables")).not.toBeInTheDocument();
     expect(screen.queryByTestId("button-my-deliverables")).not.toBeInTheDocument();
   });

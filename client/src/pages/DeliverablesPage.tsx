@@ -60,7 +60,6 @@ const StateUserDeliverables: React.FC<{ viewMode: UserType }> = ({ viewMode }) =
 
   if (loading) return <LoadingDeliverables />;
   if (error) return <DeliverablesLoadError />;
-  if (!deliverables.length) return null;
 
   return (
     <DeliverableTable
@@ -79,7 +78,6 @@ const CmsDeliverables: React.FC<{ currentUserId: string; viewMode: UserType }> =
 
   if (loading) return <LoadingDeliverables />;
   if (error) return <DeliverablesLoadError />;
-  if (!deliverables.length) return null;
 
   const myDeliverables = deliverables.filter(
     (deliverable) => deliverable.cmsOwner?.id === currentUserId
