@@ -16,7 +16,7 @@ import { getCurrentUser } from "components/user/UserContext";
 import { DELIVERABLE_REVIEW_STARTED_MESSAGE } from "util/messages";
 import { isDeliverableEditable } from "components/dialog/deliverable";
 import { useDialog } from "components/dialog/DialogContext";
-import { STATE_USER_DELIVERABLES_PAGE_QUERY } from "pages/useDeliverables";
+import { STATE_USER_DELIVERABLES_PAGE_QUERY } from "pages/deliverables/useDeliverables";
 import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
 import { CommentBox } from "./sections/comment_box";
 import { DeliverableInfoFields } from "./sections/DeliverableInfoFields";

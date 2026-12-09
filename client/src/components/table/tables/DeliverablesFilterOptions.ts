@@ -12,7 +12,7 @@ type DeliverableFilterOptionSource = {
     name: string;
   };
   cmsOwner: {
-    person?: {
+    person: {
       fullName: string;
     };
   };
