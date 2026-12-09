@@ -39,6 +39,7 @@ import { personMocks } from "mock-data/personMocks";
 const buildSubmittedDeliverableMock = (overrides?: { submitterName?: string }) => ({
   ...MOCK_DELIVERABLE_1,
   status: "Submitted" as const,
+  latestSubmissionDate: "2026-04-01",
   deliverableActions: [
     ...MOCK_DELIVERABLE_1.deliverableActions,
     {

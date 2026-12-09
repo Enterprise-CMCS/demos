@@ -130,6 +130,8 @@ export const DELIVERABLE_DETAILS_QUERY = gql`
           actionTimestamp
         }
       }
+      latestSubmissionDate
+      resubmissionCount
       deliverableActions {
         id
         actionType
@@ -152,7 +154,14 @@ export const DELIVERABLE_DETAILS_QUERY = gql`
 
 export type DeliverableDetailsManagementDeliverable = Pick<
   Deliverable,
-  "id" | "deliverableType" | "dueDate" | "status" | "name" | "canBeDeleted"
+  | "id"
+  | "deliverableType"
+  | "dueDate"
+  | "status"
+  | "name"
+  | "canBeDeleted"
+  | "latestSubmissionDate"
+  | "resubmissionCount"
 > & {
   allowedDocumentTypes: DocumentType[];
   demonstration: Pick<Demonstration, "id" | "name" | "expirationPlainDate"> & {
