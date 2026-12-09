@@ -10,6 +10,7 @@ import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliver
 export const MOCK_DELIVERABLE_1: DeliverableDetailsManagementDeliverable = {
   id: "1",
   name: "Mock Deliverable 1",
+  canBeDeleted: true,
   deliverableType: "Monitoring Report",
   allowedDocumentTypes: ["Monitoring Report", "General File"],
   demonstration: {
