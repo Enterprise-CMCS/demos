@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { useNavigate } from "react-router-dom";
 import { gql, useApolloClient, useMutation, useQuery } from "@apollo/client";
 import {
@@ -194,7 +194,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
   } = useDialog();
   const navigate = useNavigate();
   const client = useApolloClient();
-  const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
 
   const { data, loading, error } = useQuery<{
     deliverable: DeliverableDetailsManagementDeliverable;
@@ -215,10 +214,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
   if (!data?.deliverable) {
     return <div>Deliverable not found.</div>;
   }
-
-  const handleToggleAdditionalDetails = () => {
-    setShowAdditionalDetails((currentValue) => !currentValue);
-  };
 
   const handleStartReview = async () => {
     try {
@@ -323,9 +318,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
             deliverable={data.deliverable}
             onBack={handleBack}
             title={data.deliverable.name}
-            showAdditionalDetails={showAdditionalDetails}
-            showAdditionalDetailsToggle
-            onToggleAdditionalDetails={handleToggleAdditionalDetails}
           />
           <div className="flex items-start gap-2">
             <DeliverableButtons deliverable={data.deliverable} />

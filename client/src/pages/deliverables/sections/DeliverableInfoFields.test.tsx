@@ -1,6 +1,7 @@
 import React from "react";
 
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
 import { DeliverableInfoFields } from "./DeliverableInfoFields";
 
@@ -25,23 +26,30 @@ describe("DeliverableInfoFields", () => {
     expect(screen.getByTestId("deliverable-Submission Date")).toHaveTextContent("—");
   });
 
-  it("computes and renders the number of resubmissions requested", () => {
-    render(<DeliverableInfoFields deliverable={MOCK_DELIVERABLE_1} showAdditionalDetailsToggle showAdditionalDetails />);
+  it("hides additional details until the toggle is clicked", async () => {
+    render(<DeliverableInfoFields deliverable={MOCK_DELIVERABLE_1} />);
+    expect(screen.queryByTestId("deliverable-Extension")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /More Details/ }));
+    expect(screen.getByTestId("deliverable-Extension")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Less Details/ }));
+    expect(screen.queryByTestId("deliverable-Extension")).not.toBeInTheDocument();
+  });
+
+  it("computes and renders the number of resubmissions requested", async () => {
+    render(<DeliverableInfoFields deliverable={MOCK_DELIVERABLE_1} />);
+    await userEvent.click(screen.getByRole("button", { name: /More Details/ }));
     expect(screen.getByTestId("deliverable-Resubmissions Requested")).toHaveTextContent("1");
   });
 
-  it("renders Extension as N/A when there are no extensions", () => {
-    render(
-      <DeliverableInfoFields
-        deliverable={MOCK_DELIVERABLE_1}
-        showAdditionalDetailsToggle
-        showAdditionalDetails
-      />
-    );
+  it("renders Extension as N/A when there are no extensions", async () => {
+    render(<DeliverableInfoFields deliverable={MOCK_DELIVERABLE_1} />);
+    await userEvent.click(screen.getByRole("button", { name: /More Details/ }));
     expect(screen.getByTestId("deliverable-Extension")).toHaveTextContent("N/A");
   });
 
-  it("renders Extension status from the most recent extension", () => {
+  it("renders Extension status from the most recent extension", async () => {
     const deliverable = {
       ...MOCK_DELIVERABLE_1,
       extensionRequests: [
@@ -65,13 +73,8 @@ describe("DeliverableInfoFields", () => {
         },
       ],
     };
-    render(
-      <DeliverableInfoFields
-        deliverable={deliverable}
-        showAdditionalDetailsToggle
-        showAdditionalDetails
-      />
-    );
+    render(<DeliverableInfoFields deliverable={deliverable} />);
+    await userEvent.click(screen.getByRole("button", { name: /More Details/ }));
     expect(screen.getByTestId("deliverable-Extension")).toHaveTextContent("Requested");
   });
 });
