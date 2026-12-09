@@ -7,7 +7,7 @@ import { ColumnFilter } from "../ColumnFilter";
 import { PaginationControls } from "../PaginationControls";
 import { KeywordSearch } from "components/table/search";
 import { sortDeliverablesByDefault } from "util/sortDeliverables";
-import { getDeliverableFilterOptions } from "./deliverablesFilterOptions";
+import { getDeliverableFilterOptions } from "./DeliverablesFilterOptions";
 import { DeliverableActionButtons } from "./DeliverableActionButtons";
 import { formatDateForDisplay } from "util/formatDate";
 import { compareDesc } from "date-fns";
