@@ -11,7 +11,6 @@ import type { UserType } from "demos-server";
 import type { Option } from "components/input/select/Select";
 
 import { SecondaryButton } from "../../button/SecondaryButton";
-import { highlightCell } from "components/table/search";
 import type { FormattedDeliverableTableRow } from "../tables/DeliverableTable";
 
 type DeliverableColumnsProps = {
@@ -73,58 +72,35 @@ export function DeliverableColumns({
     },
   });
 
-  const deliverableNameColumn = columnHelper.accessor("name", {
+  const deliverableNameColumn = createColumn((row) => row.name, "Deliverable Name", {
     id: "name",
-    header: "Deliverable Name",
-    cell: highlightCell,
     filterFn: "includesString",
-    meta: {
-      headerClassName: "w-min-[100px] w-max-[200px]",
-      headerContentClassName: "whitespace-normal break-words leading-snug",
-      cellClassName: "w-min-[100px] w-max-[200px] whitespace-normal break-words leading-snug",
-    },
   });
 
-  const dueDateColumn = createDateColumnDef(columnHelper, "dueDate", "Due Date", "", {
-    headerClassName: "w-max-[100px]",
-    headerContentClassName: "whitespace-normal break-words",
-    cellClassName: "w-max-[100px] whitespace-normal break-words",
-  });
+  const dueDateColumn = createDateColumnDef(columnHelper, "dueDate", "Due Date");
 
   const submissionDateColumn = createDateColumnDef(
     columnHelper,
     "submissionDate",
     "Submission Date",
-    "-",
-    {
-      headerClassName: "w-max-[100px]",
-      headerContentClassName: "whitespace-normal break-words",
-      cellClassName: "w-max-[100px] whitespace-normal break-words",
-    }
+    "-"
   );
-  const statusColumn = columnHelper.accessor("combinedStatus", {
+  const statusColumn = createColumn((row) => row.combinedStatus, "Status", {
     id: "combinedStatus",
-    header: "Status",
-    cell: highlightCell,
     filterFn: (row, _columnId, filterValue: string[]) => {
       if (filterValue.length === 0) {
         return true;
       }
       return filterValue.includes(row.original.combinedStatusFilter);
     },
-    meta: {
-      headerClassName: "w-min-[100px] w-max-[200px]",
-      headerContentClassName: "whitespace-normal break-words leading-snug",
-      cellClassName: "w-min-[100px] w-max-[200px] whitespace-normal break-words leading-snug",
-      filterConfig: {
-        filterType: "select",
-        options: isDemonstrationDetail
-          ? DELIVERABLE_STATUSES.filter((status) => status !== "Deleted").map((status) => ({
+    filterConfig: {
+      filterType: "select",
+      options: isDemonstrationDetail
+        ? DELIVERABLE_STATUSES.filter((status) => status !== "Deleted").map((status) => ({
             label: status,
             value: status,
           }))
-          : COMBINED_STATUS_OPTIONS,
-      },
+        : COMBINED_STATUS_OPTIONS,
     },
   });
   const viewColumn = columnHelper.display({
@@ -151,11 +127,6 @@ export function DeliverableColumns({
       );
     },
     enableSorting: false,
-    meta: {
-      headerClassName: "w-[50px] min-w-[50px]",
-      headerContentClassName: "whitespace-nowrap",
-      cellClassName: "w-[50px] min-w-[50px] text-right",
-    },
   });
 
   if (isDemonstrationDetail) {
@@ -249,40 +220,26 @@ export function DeliverableColumns({
 
   return [
     createSelectColumn(),
-    columnHelper.accessor("demonstration.state.name", {
+    createColumn((row) => row.demonstration.state.name, "State/\u200BTerritory", {
       id: "stateId",
-      header: "State/\u200BTerritory",
-      cell: highlightCell,
       filterFn: "arrIncludesSome",
-      meta: {
-        filterLabel: "State/Territory",
-        headerClassName: "w-[120px] min-w-[120px]",
-        cellClassName: "break-words w-[100px]",
-        filterConfig: {
-          filterType: "select",
-          options: STATES_AND_TERRITORIES.map((state) => ({
-            label: state.name,
-            value: state.name,
-          })),
-        },
+      filterConfig: {
+        filterType: "select",
+        options: STATES_AND_TERRITORIES.map((state) => ({
+          label: state.name,
+          value: state.name,
+        })),
       },
     }),
     demonstrationNameColumn,
     deliverableTypeColumn,
     deliverableNameColumn,
-    columnHelper.accessor("cmsOwner.person.fullName", {
+    createColumn((row) => row.cmsOwner.person.fullName, "CMS Owner", {
       id: "cmsOwner_person_fullName",
-      header: "CMS Owner",
-      cell: highlightCell,
       filterFn: "arrIncludesSome",
-      meta: {
-        headerClassName: "w-[120px]",
-        headerContentClassName: "whitespace-nowrap",
-        cellClassName: "w-[120px]",
-        filterConfig: {
-          filterType: "select",
-          options: cmsOwnerOptions,
-        },
+      filterConfig: {
+        filterType: "select",
+        options: cmsOwnerOptions,
       },
     }),
     dueDateColumn,

@@ -1,9 +1,10 @@
 import { createColumnHelper, CellContext } from "@tanstack/react-table";
+import type { FilterFn } from "@tanstack/react-table";
 import { highlightCell } from "components/table";
 import { createSelectColumnDef } from "./selectColumn";
 import type { ColumnMetaFilterConfig } from "components/table/ColumnFilter";
 
-type ColumnFilterFn = "arrIncludesSome" | "includesString";
+type ColumnFilterFn<RowData> = "arrIncludesSome" | "includesString" | FilterFn<RowData>;
 
 export interface ColumnOptions<RowData> {
   id?: string;
@@ -11,7 +12,7 @@ export interface ColumnOptions<RowData> {
   enableColumnFilter?: boolean;
   cell?: (info: CellContext<RowData, unknown>) => React.ReactNode;
   highlightSearchResults?: boolean;
-  filterFn?: ColumnFilterFn;
+  filterFn?: ColumnFilterFn<RowData>;
   filterConfig?: ColumnMetaFilterConfig["filterConfig"];
 }
 
