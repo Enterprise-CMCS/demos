@@ -16,10 +16,7 @@ import { getCurrentUser } from "components/user/UserContext";
 import { DELIVERABLE_REVIEW_STARTED_MESSAGE } from "util/messages";
 import { isDeliverableEditable } from "components/dialog/deliverable";
 import { useDialog } from "components/dialog/DialogContext";
-import {
-  DELIVERABLES_PAGE_QUERY,
-  STATE_USER_DELIVERABLES_PAGE_QUERY,
-} from "components/table/tables/DeliverableTable";
+import { STATE_USER_DELIVERABLES_PAGE_QUERY } from "pages/useDeliverables";
 import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
 import { CommentBox } from "./sections/comment_box";
 import { DeliverableInfoFields } from "./sections/DeliverableInfoFields";
@@ -255,7 +252,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
   const handleDeleteDeliverable = () => {
     showRemoveDeliverableDialog([data.deliverable.id], async () => {
       await Promise.all([
-        client.query({ query: DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
         client.query({ query: STATE_USER_DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
         client.query({
           query: DEMONSTRATION_DELIVERABLE_TAB,
