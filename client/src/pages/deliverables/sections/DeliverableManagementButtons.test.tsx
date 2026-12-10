@@ -1,10 +1,11 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DeliverableStatus } from "demos-server";
 
 import {
+  DELIVERABLE_CAN_BE_DELETED_QUERY,
   DeliverableManagementButtons,
   REQUEST_EXTENSION_BUTTON_NAME,
 } from "./DeliverableManagementButtons";
@@ -16,6 +17,8 @@ import { CurrentUser } from "components/user/UserContext";
 import { developmentMockUser } from "mock-data/userMocks";
 
 const mockShowRequestExtensionDeliverableDialog = vi.fn();
+const mockShowEditDeliverableDialog = vi.fn();
+const mockShowRemoveDeliverableDialog = vi.fn();
 vi.mock("components/dialog/DialogContext", async () => {
   const actual = await vi.importActual<typeof import("components/dialog/DialogContext")>(
     "components/dialog/DialogContext"
@@ -25,6 +28,8 @@ vi.mock("components/dialog/DialogContext", async () => {
     useDialog: () => ({
       ...actual.useDialog,
       showRequestExtensionDeliverableDialog: mockShowRequestExtensionDeliverableDialog,
+      showEditDeliverableDialog: mockShowEditDeliverableDialog,
+      showRemoveDeliverableDialog: mockShowRemoveDeliverableDialog,
       closeDialog: vi.fn(),
     }),
   };
@@ -47,10 +52,22 @@ const buildCurrentUser = (personType: CurrentUser["person"]["personType"]): Curr
 
 const renderButtons = (
   deliverable: DeliverableDetailsManagementDeliverable,
-  personType: CurrentUser["person"]["personType"] = "demos-state-user"
+  personType: CurrentUser["person"]["personType"] = "demos-state-user",
+  canBeDeleted = true
 ) =>
   render(
-    <TestProvider currentUser={buildCurrentUser(personType)}>
+    <TestProvider
+      currentUser={buildCurrentUser(personType)}
+      mocks={[
+        {
+          request: {
+            query: DELIVERABLE_CAN_BE_DELETED_QUERY,
+            variables: { id: deliverable.id },
+          },
+          result: { data: { deliverable: { id: deliverable.id, canBeDeleted } } },
+        },
+      ]}
+    >
       <DialogProvider>
         <DeliverableManagementButtons
           deliverable={deliverable}
@@ -63,6 +80,89 @@ const renderButtons = (
 describe("DeliverableManagementButtons", () => {
   beforeEach(() => {
     mockShowRequestExtensionDeliverableDialog.mockClear();
+    mockShowEditDeliverableDialog.mockClear();
+    mockShowRemoveDeliverableDialog.mockClear();
+  });
+
+  it.each(["demos-cms-user", "demos-cms-reviewer-user"] as const)(
+    "renders Edit and Delete controls for %s",
+    async (personType) => {
+      renderButtons(buildDeliverable({ status: "Submitted" }), personType);
+
+      expect(await screen.findByTestId("edit-deliverable-button")).toBeInTheDocument();
+      expect(screen.getByTestId("delete-deliverable-button")).toBeInTheDocument();
+      expect(screen.queryByTestId(REQUEST_EXTENSION_BUTTON_NAME)).not.toBeInTheDocument();
+    }
+  );
+
+  it("renders the Request Extension button alongside Edit and Delete for admin users", async () => {
+    renderButtons(buildDeliverable(), "demos-admin");
+
+    expect(await screen.findByTestId(REQUEST_EXTENSION_BUTTON_NAME)).toBeInTheDocument();
+    expect(screen.getByTestId("edit-deliverable-button")).toBeInTheDocument();
+    expect(screen.getByTestId("delete-deliverable-button")).toBeInTheDocument();
+  });
+
+  it("shows only the Request Extension button for state users", async () => {
+    renderButtons(buildDeliverable(), "demos-state-user");
+
+    expect(await screen.findByTestId(REQUEST_EXTENSION_BUTTON_NAME)).toBeInTheDocument();
+    expect(screen.queryByTestId("edit-deliverable-button")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("delete-deliverable-button")).not.toBeInTheDocument();
+  });
+
+  it("hides management controls for restricted CMS users", () => {
+    renderButtons(buildDeliverable(), "demos-restricted-cms-user");
+
+    expect(screen.queryByTestId(REQUEST_EXTENSION_BUTTON_NAME)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("edit-deliverable-button")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("delete-deliverable-button")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("Toggle deliverable options")).not.toBeInTheDocument();
+  });
+
+  it("disables the Edit and Delete buttons when the deliverable is finalized", async () => {
+    renderButtons(buildDeliverable({ status: "Approved" }), "demos-cms-user");
+
+    expect(await screen.findByTestId("edit-deliverable-button")).toBeDisabled();
+    expect(screen.getByTestId("delete-deliverable-button")).toBeDisabled();
+  });
+
+  it("disables only Delete when the server reports the deliverable cannot be deleted", async () => {
+    renderButtons(buildDeliverable({ status: "Upcoming" }), "demos-cms-user", false);
+
+    expect(await screen.findByTestId("edit-deliverable-button")).toBeEnabled();
+    await waitFor(() => expect(screen.getByTestId("delete-deliverable-button")).toBeDisabled());
+  });
+
+  it("keeps Edit and Delete enabled for an editable, deletable deliverable", async () => {
+    renderButtons(buildDeliverable({ status: "Upcoming" }), "demos-cms-user");
+
+    expect(await screen.findByTestId("edit-deliverable-button")).toBeEnabled();
+    await waitFor(() => expect(screen.getByTestId("delete-deliverable-button")).toBeEnabled());
+  });
+
+  it("opens the edit dialog from the Edit button", async () => {
+    const user = userEvent.setup();
+    const deliverable = buildDeliverable({ status: "Upcoming" });
+    renderButtons(deliverable, "demos-admin");
+
+    await user.click(await screen.findByTestId("edit-deliverable-button"));
+
+    expect(mockShowEditDeliverableDialog).toHaveBeenCalledWith(deliverable);
+  });
+
+  it("opens the remove dialog from the Delete button", async () => {
+    const user = userEvent.setup();
+    const deliverable = buildDeliverable({ status: "Upcoming" });
+    renderButtons(deliverable, "demos-cms-user");
+
+    await waitFor(() => expect(screen.getByTestId("delete-deliverable-button")).toBeEnabled());
+    await user.click(screen.getByTestId("delete-deliverable-button"));
+
+    expect(mockShowRemoveDeliverableDialog).toHaveBeenCalledWith(
+      [deliverable.id],
+      expect.any(Function)
+    );
   });
 
   it("renders the Request Extension button for state users", () => {
