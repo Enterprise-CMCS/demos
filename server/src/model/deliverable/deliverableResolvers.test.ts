@@ -14,6 +14,7 @@ import {
   PublicComment as PrismaPublicComment,
 } from "@prisma/client";
 import { ContextUser, GraphQLContext } from "../../auth";
+import { createDataSources } from "../../context";
 import { Loaders } from "../../loaders";
 import { GraphQLResolveInfo } from "graphql";
 import {
@@ -153,6 +154,7 @@ describe("deliverableResolvers", () => {
   const mockContext: GraphQLContext = {
     user: mockUser,
     loaders: mockLoaders,
+    dataSources: createDataSources(mockUser),
   };
 
   beforeEach(() => {

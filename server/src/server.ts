@@ -7,18 +7,16 @@ import { typeDefs, resolvers } from "./model/graphql.js";
 import { loggingPlugin } from "./plugins/logging.plugin";
 import {
   type AuthorizationClaims,
-  type GraphQLContext,
-  buildContextUserFromClaims,
   validateClaims,
   validatePersonTypeInClaim,
 } from "./auth";
+import { buildContext, type GraphQLContext } from "./context";
 import { log, reqIdChild, als, store } from "./log.js";
 import type { APIGatewayProxyEvent } from "aws-lambda";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { fieldAuthPlugin } from "./plugins/fieldAuthPlugin.js";
 import { compressResponseMiddleware } from "./plugins/compression.middleware.js";
 import { formatGraphQLErrorCode } from "./errors/errorCodes.js";
-import { createLoaders } from "./loaders";
 import { __DEMOS_VERSION__, getFeatureFlags } from "./flags";
 
 log.info({ type: "graphql.startup.loaded" });
@@ -90,7 +88,7 @@ export const graphqlHandler = startServerAndCreateLambdaHandler(
 
           const claims = extractClaimsFromEvent(event);
           validatePersonTypeInClaim(claims);
-          const gqlCtx = { user: await buildContextUserFromClaims(claims) };
+          const gqlCtx = await buildContext(claims);
 
           const additionalContext = {
             callerUserId: gqlCtx.user.id,
@@ -104,7 +102,6 @@ export const graphqlHandler = startServerAndCreateLambdaHandler(
 
           return {
             ...gqlCtx,
-            loaders: createLoaders(gqlCtx.user),
             lambdaEvent: event,
             lambdaContext: context,
             log: reqLog,

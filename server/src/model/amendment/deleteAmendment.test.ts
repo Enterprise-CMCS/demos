@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ContextUser } from "../../auth";
 import { deleteAmendment } from "./deleteAmendment";
 
+const removeAmendment = vi.hoisted(() => vi.fn());
+
 vi.mock("../../prismaClient", () => ({
   prisma: vi.fn(),
 }));
 
 vi.mock("./amendmentData", () => ({
-  removeAmendment: vi.fn(),
+  getAmendmentDataSource: vi.fn(() => ({ removeAmendment })),
 }));
 
 const testHandlePrismaError = new Error("Test handlePrismaError!");
@@ -20,7 +22,7 @@ vi.mock("../../errors/handlePrismaError", () => ({
 
 import { prisma } from "../../prismaClient";
 import { handlePrismaError } from "../../errors/handlePrismaError";
-import { removeAmendment } from "./amendmentData";
+import { getAmendmentDataSource } from "./amendmentData";
 
 describe("deleteAmendment", () => {
   const mockTransaction = {};
@@ -44,11 +46,8 @@ describe("deleteAmendment", () => {
     const result = await deleteAmendment(testAmendmentId, mockUser);
 
     expect(mockPrismaClient.$transaction).toHaveBeenCalledOnce();
-    expect(removeAmendment).toHaveBeenCalledExactlyOnceWith(
-      testAmendmentId,
-      mockUser,
-      mockTransaction
-    );
+    expect(getAmendmentDataSource).toHaveBeenCalledExactlyOnceWith(mockUser);
+    expect(removeAmendment).toHaveBeenCalledExactlyOnceWith(testAmendmentId, mockTransaction);
     expect(result).toBe(removedAmendment);
     expect(handlePrismaError).not.toHaveBeenCalled();
   });

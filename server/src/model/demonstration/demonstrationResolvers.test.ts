@@ -50,6 +50,7 @@ import {
 } from "../../dateUtilities";
 import { getDemonstration, getManyDemonstrations } from "./demonstrationData";
 import { ContextUser, GraphQLContext } from "../../auth";
+import { createDataSources } from "../../context";
 import { Loaders } from "../../loaders";
 import { ApplicationTagAssignmentQueryResult } from "../applicationTagAssignment/queries";
 import { DemonstrationTypeTagAssignmentQueryResult } from "../demonstrationTypeTagAssignment/queries";
@@ -169,6 +170,7 @@ describe("demonstrationResolvers", () => {
   const mockContext: GraphQLContext = {
     user: mockUser,
     loaders: mockLoaders,
+    dataSources: createDataSources(mockUser),
   };
 
   type TestValues = {

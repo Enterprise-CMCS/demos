@@ -1,4 +1,5 @@
-export type { AuthorizationClaims, GraphQLContext } from "./auth.util";
+export type { AuthorizationClaims } from "./auth.util";
+export type { GraphQLContext } from "../context";
 export type { ContextUser } from "./user";
 export type { PermissionFilters } from "./buildAuthorizationFilter";
 

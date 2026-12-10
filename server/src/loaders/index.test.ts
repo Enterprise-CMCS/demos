@@ -13,6 +13,7 @@ import { selectManyUsers } from "../model/user/queries/selectManyUsers";
 import { selectManyPeople } from "../model/person/queries/selectManyPeople";
 import { selectDocumentTypesForDeliverableTypes } from "../model/deliverableTypeDocumentType/selectDocumentTypesForDeliverableTypes";
 import { getManyDocuments } from "../model/document/documentData";
+import { getAmendmentDataSource } from "../model/amendment/amendmentData";
 
 vi.mock("../model/demonstration/queries/selectManyDemonstrations", () => ({
   selectManyDemonstrations: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("../model/document/documentData", () => ({
 }));
 
 const mockUser = {} as unknown as ContextUser;
+const amendment = getAmendmentDataSource(mockUser);
 
 describe("createLoaders", () => {
   beforeEach(() => {
@@ -50,7 +52,7 @@ describe("createLoaders", () => {
       { id: "a" },
     ] as unknown as PrismaDemonstration[]);
 
-    const loaders = createLoaders(mockUser);
+    const loaders = createLoaders(mockUser, amendment);
     const [a, b, missing] = await Promise.all([
       loaders.demonstrationById.load("a"),
       loaders.demonstrationById.load("b"),
@@ -72,7 +74,7 @@ describe("createLoaders", () => {
       { id: "d3", demonstrationId: "y" },
     ] as unknown as PrismaDeliverable[]);
 
-    const loaders = createLoaders(mockUser);
+    const loaders = createLoaders(mockUser, amendment);
     const [x, y, z] = await Promise.all([
       loaders.deliverablesByDemonstrationId.load("x"),
       loaders.deliverablesByDemonstrationId.load("y"),
@@ -95,7 +97,7 @@ describe("createLoaders", () => {
       { id: "d1", cmsOwnerUserId: "u1" },
     ] as unknown as PrismaDeliverable[]);
 
-    const loaders = createLoaders(mockUser);
+    const loaders = createLoaders(mockUser, amendment);
     const result = await loaders.deliverablesByCmsOwnerId.load("u1");
 
     expect(selectManyDeliverables).toHaveBeenCalledExactlyOnceWith({
@@ -109,7 +111,7 @@ describe("createLoaders", () => {
     vi.mocked(selectManyStates).mockResolvedValue([]);
     vi.mocked(selectManyPeople).mockResolvedValue([]);
 
-    const loaders = createLoaders(mockUser);
+    const loaders = createLoaders(mockUser, amendment);
     await Promise.all([
       loaders.userById.load("u1"),
       loaders.stateById.load("NC"),
@@ -127,7 +129,7 @@ describe("createLoaders", () => {
       { id: "doc2", applicationId: "app2" },
     ] as unknown as PrismaDocument[]);
 
-    const loaders = createLoaders(mockUser);
+    const loaders = createLoaders(mockUser, amendment);
     const [app1, app2] = await Promise.all([
       loaders.documentsByApplicationId.load("app1"),
       loaders.documentsByApplicationId.load("app2"),
@@ -141,13 +143,32 @@ describe("createLoaders", () => {
     expect(app2).toEqual([{ id: "doc2", applicationId: "app2" }]);
   });
 
+  it("batches amendment collections through the request data source", async () => {
+    const getManyAmendments = vi.spyOn(amendment, "getManyAmendments").mockResolvedValue([
+      { id: "a1", demonstrationId: "d1" },
+      { id: "a2", demonstrationId: "d2" },
+    ] as Awaited<ReturnType<typeof amendment.getManyAmendments>>);
+    const loaders = createLoaders(mockUser, amendment);
+
+    const [first, second] = await Promise.all([
+      loaders.amendmentsByDemonstrationId.load("d1"),
+      loaders.amendmentsByDemonstrationId.load("d2"),
+    ]);
+
+    expect(getManyAmendments).toHaveBeenCalledExactlyOnceWith({
+      demonstrationId: { in: ["d1", "d2"] },
+    });
+    expect(first).toEqual([{ id: "a1", demonstrationId: "d1" }]);
+    expect(second).toEqual([{ id: "a2", demonstrationId: "d2" }]);
+  });
+
   it("groups allowed document types by deliverable type id", async () => {
     vi.mocked(selectDocumentTypesForDeliverableTypes).mockResolvedValue([
       { deliverableTypeId: "type1", documentTypeId: "General File" },
       { deliverableTypeId: "type1", documentTypeId: "Signed Approval Package" },
     ]);
 
-    const loaders = createLoaders(mockUser);
+    const loaders = createLoaders(mockUser, amendment);
     const [type1, type2] = await Promise.all([
       loaders.documentTypesByDeliverableTypeId.load("type1"),
       loaders.documentTypesByDeliverableTypeId.load("type2"),

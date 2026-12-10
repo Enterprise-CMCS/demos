@@ -36,7 +36,7 @@ import { selectManyPrivateComments } from "../model/privateComment/queries/selec
 import { selectManyDeliverableActions } from "../model/deliverableAction/queries/selectManyDeliverableActions";
 import { selectDocumentTypesForDeliverableTypes } from "../model/deliverableTypeDocumentType/selectDocumentTypesForDeliverableTypes";
 import { getManyDocuments } from "../model/document/documentData";
-import { getManyAmendments } from "../model/amendment/amendmentData";
+import type { AmendmentDataSource } from "../model/amendment/amendmentData";
 import { getManyExtensions } from "../model/extension/extensionData";
 
 // Query-result row shapes (type-only imports; erased at build time).
@@ -145,7 +145,7 @@ export interface Loaders {
  * depends only on the user); the `selectMany*`-backed loaders are not
  * authorization-filtered, exactly as their resolvers were not.
  */
-export function createLoaders(user: ContextUser): Loaders {
+export function createLoaders(user: ContextUser, amendment: AmendmentDataSource): Loaders {
   return {
     demonstrationById: byIdLoader((ids) => selectManyDemonstrations({ id: { in: ids } })),
     userById: byIdLoader((ids) => selectManyUsers({ id: { in: ids } })),
@@ -240,7 +240,8 @@ export function createLoaders(user: ContextUser): Loaders {
       (document) => document.applicationId
     ),
     amendmentsByDemonstrationId: byForeignKeyLoader(
-      (demonstrationIds) => getManyAmendments({ demonstrationId: { in: demonstrationIds } }, user),
+      (demonstrationIds) =>
+        amendment.getManyAmendments({ demonstrationId: { in: demonstrationIds } }),
       (amendment) => amendment.demonstrationId
     ),
     extensionsByDemonstrationId: byForeignKeyLoader(

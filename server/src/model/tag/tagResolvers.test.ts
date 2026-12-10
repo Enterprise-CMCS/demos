@@ -20,10 +20,6 @@ vi.mock(".", () => ({
   getFormattedTagsByTagType: vi.fn(),
 }));
 
-vi.mock("../amendment", () => ({
-  getManyAmendments: vi.fn(),
-}));
-
 vi.mock("../deliverable", () => ({
   getManyDeliverables: vi.fn(),
 }));
@@ -48,10 +44,10 @@ import {
   getDemonstrationTypeSummaryCounts,
   getFormattedTagsByTagType,
 } from ".";
-import { getManyAmendments } from "../amendment";
 import { getManyDeliverables } from "../deliverable";
 import { getManyDemonstrations } from "../demonstration";
 import { getManyExtensions } from "../extension";
+import { getAmendmentDataSource } from "../amendment/amendmentData";
 import { selectManyReferenceConfigurations } from "../referenceConfiguration/queries";
 
 describe("tagResolvers", () => {
@@ -149,6 +145,8 @@ describe("tagResolvers", () => {
       permissions: [],
     },
   };
+  const amendmentDataSource = getAmendmentDataSource(testContext.user!);
+  testContext.dataSources = { amendment: amendmentDataSource };
 
   describe("TagDetail.taggedDemonstrations", () => {
     it("should defer to getManyDemonstrations with correct params", async () => {
@@ -170,18 +168,18 @@ describe("tagResolvers", () => {
 
   describe("TagDetail.taggedAmendments", () => {
     it("should defer to getManyAmendments with correct params", async () => {
+      vi.spyOn(amendmentDataSource, "getManyAmendments").mockResolvedValue([]);
       await tagResolvers.TagDetail.taggedAmendments(
         testParentTag,
         "Nothing",
         testContext as GraphQLContext
       );
-      expect(getManyAmendments).toHaveBeenCalledExactlyOnceWith(
+      expect(amendmentDataSource.getManyAmendments).toHaveBeenCalledExactlyOnceWith(
         {
           application: {
             applicationTagAssignments: { some: { tagNameId: testParentTag.tagName } },
           },
-        },
-        testContext.user
+        }
       );
     });
   });

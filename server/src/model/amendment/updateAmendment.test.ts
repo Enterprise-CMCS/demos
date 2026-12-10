@@ -8,7 +8,7 @@ import { updateAmendment } from "./updateAmendment";
 
 // Mock imports
 import { prisma } from "../../prismaClient";
-import { editAmendment } from "./amendmentData";
+import { getAmendmentDataSource } from "./amendmentData";
 import { checkOptionalNotNullFields } from "../../errors/checkOptionalNotNullFields";
 import { handlePrismaError } from "../../errors/handlePrismaError";
 import {
@@ -20,8 +20,10 @@ vi.mock("../../prismaClient", () => ({
   prisma: vi.fn(),
 }));
 
+const editAmendment = vi.hoisted(() => vi.fn());
+
 vi.mock("./amendmentData", () => ({
-  editAmendment: vi.fn(),
+  getAmendmentDataSource: vi.fn(() => ({ editAmendment })),
 }));
 
 vi.mock("../../errors/checkOptionalNotNullFields", () => ({
@@ -77,10 +79,10 @@ describe("updateAmendment", () => {
     const result = await updateAmendment(testAmendmentId, testInput, mockUser);
 
     expect(mockPrismaClient.$transaction).toHaveBeenCalledOnce();
+    expect(getAmendmentDataSource).toHaveBeenCalledExactlyOnceWith(mockUser);
     expect(editAmendment).toHaveBeenCalledExactlyOnceWith(
       testAmendmentId,
       { description: testAmendmentDescription },
-      mockUser,
       mockTransaction
     );
     expect(checkOptionalNotNullFields).toHaveBeenCalledExactlyOnceWith(
@@ -114,7 +116,6 @@ describe("updateAmendment", () => {
     expect(editAmendment).toHaveBeenCalledExactlyOnceWith(
       testAmendmentId,
       { name: testAmendmentDescription, effectiveDate: null },
-      mockUser,
       mockTransaction
     );
     expect(parseLocalDateToEasternTZDate).not.toHaveBeenCalled();

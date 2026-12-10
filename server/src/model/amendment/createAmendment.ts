@@ -2,7 +2,7 @@ import { Amendment as PrismaAmendment } from "@prisma/client";
 import { ContextUser } from "../../auth";
 import { handlePrismaError } from "../../errors/handlePrismaError";
 import { prisma } from "../../prismaClient";
-import { addAmendment } from "./amendmentData";
+import { getAmendmentDataSource } from "./amendmentData";
 import { InsertAmendmentInput } from "./queries";
 
 export async function createAmendment(
@@ -10,7 +10,7 @@ export async function createAmendment(
   user: ContextUser
 ): Promise<PrismaAmendment> {
   try {
-    return await prisma().$transaction((tx) => addAmendment(data, user, tx));
+    return await prisma().$transaction((tx) => getAmendmentDataSource(user).addAmendment(data, tx));
   } catch (error) {
     handlePrismaError(error);
   }

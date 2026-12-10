@@ -5,7 +5,7 @@ import { handlePrismaError } from "../../errors/handlePrismaError";
 import { prisma } from "../../prismaClient";
 import { UpdateAmendmentInput } from "../../types";
 import { parseAndValidateEffectiveAndExpirationDates } from "../applicationDate";
-import { editAmendment } from "./amendmentData";
+import { getAmendmentDataSource } from "./amendmentData";
 
 export async function updateAmendment(
   id: string,
@@ -16,7 +16,7 @@ export async function updateAmendment(
   checkOptionalNotNullFields(["name"], input);
   try {
     return await prisma().$transaction((tx) =>
-      editAmendment(
+      getAmendmentDataSource(user).editAmendment(
         id,
         {
           name: input.name,
@@ -24,7 +24,6 @@ export async function updateAmendment(
           effectiveDate: effectiveDate,
           signatureLevelId: input.signatureLevel,
         },
-        user,
         tx
       )
     );

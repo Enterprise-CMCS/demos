@@ -1,13 +1,7 @@
 import { Amendment as PrismaAmendment, Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationFilter, ContextUser } from "../../auth";
-import {
-  addAmendment,
-  removeAmendment,
-  editAmendment,
-  getAmendment,
-  getManyAmendments,
-} from "./amendmentData";
+import { getAmendmentDataSource } from "./amendmentData";
 import {
   deleteAmendmentById,
   insertAmendment,
@@ -53,6 +47,8 @@ describe("amendmentData", () => {
     personTypeId: "demos-state-user",
     permissions: ["View Amendments on Assigned Demonstrations"],
   };
+  const { getAmendment, getManyAmendments, addAmendment, editAmendment, removeAmendment } =
+    getAmendmentDataSource(user);
 
   const where: Prisma.AmendmentWhereInput = {
     id: "amendment-1",
@@ -77,12 +73,29 @@ describe("amendmentData", () => {
     vi.clearAllMocks();
   });
 
+  it("binds each data source to its own user and forwards the transaction", async () => {
+    const otherUser: ContextUser = { ...user, id: "user-2" };
+    const first = getAmendmentDataSource(user);
+    const second = getAmendmentDataSource(otherUser);
+    const tx = {} as Parameters<typeof first.getManyAmendments>[1];
+    vi.mocked(buildAuthorizationFilter).mockReturnValue(authFilter);
+    vi.mocked(selectManyAmendments).mockResolvedValue([]);
+
+    await first.getManyAmendments(where, tx);
+    await second.getManyAmendments(where);
+
+    expect(buildAuthorizationFilter).toHaveBeenNthCalledWith(1, user, expect.any(Function));
+    expect(buildAuthorizationFilter).toHaveBeenNthCalledWith(2, otherUser, expect.any(Function));
+    expect(selectManyAmendments).toHaveBeenNthCalledWith(1, { AND: [where, authFilter] }, tx);
+    expect(selectManyAmendments).toHaveBeenNthCalledWith(2, { AND: [where, authFilter] }, undefined);
+  });
+
   describe("getAmendment", () => {
     it("throws not found error when authorization filter returns null", async () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(null);
       vi.mocked(selectAmendment).mockResolvedValueOnce(null);
 
-      await expect(getAmendment(where, user)).rejects.toThrow(ACCESS_ERROR);
+      await expect(getAmendment(where)).rejects.toThrow(ACCESS_ERROR);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(selectAmendment).toHaveBeenCalledExactlyOnceWith(where, undefined);
@@ -92,7 +105,7 @@ describe("amendmentData", () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectAmendment).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
 
-      await expect(getAmendment(where, user)).rejects.toThrow(ACCESS_ERROR);
+      await expect(getAmendment(where)).rejects.toThrow(ACCESS_ERROR);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledExactlyOnceWith(user, expect.any(Function));
 
@@ -114,12 +127,12 @@ describe("amendmentData", () => {
       };
 
       vi.mocked(selectAmendment).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
-      await expect(getAmendment(where, user)).rejects.toMatchObject(expectedError);
+      await expect(getAmendment(where)).rejects.toMatchObject(expectedError);
 
       vi.mocked(selectAmendment)
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id: "amendment-1" } as PrismaAmendment);
-      await expect(getAmendment(where, user)).rejects.toMatchObject(expectedError);
+      await expect(getAmendment(where)).rejects.toMatchObject(expectedError);
     });
 
     it("logs a warning and throws not found error when amendment is found but user does not have permission to view it", async () => {
@@ -127,7 +140,7 @@ describe("amendmentData", () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectAmendment).mockResolvedValueOnce(null).mockResolvedValueOnce(amendment);
 
-      await expect(getAmendment(where, user)).rejects.toThrow(ACCESS_ERROR);
+      await expect(getAmendment(where)).rejects.toThrow(ACCESS_ERROR);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(buildAuthorizationFilter).toHaveBeenCalledWith(user, expect.any(Function));
@@ -149,7 +162,7 @@ describe("amendmentData", () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectAmendment).mockResolvedValueOnce(amendment);
 
-      const result = await getAmendment(where, user);
+      const result = await getAmendment(where);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(buildAuthorizationFilter).toHaveBeenCalledWith(user, expect.any(Function));
@@ -168,7 +181,7 @@ describe("amendmentData", () => {
       const amendment = { id: "amendment-1" } as PrismaAmendment;
       vi.mocked(selectAmendment).mockResolvedValueOnce(amendment);
 
-      await getAmendment(where, user, mockTransactionClient);
+      await getAmendment(where, mockTransactionClient);
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(selectAmendment).toHaveBeenCalledExactlyOnceWith(
         {
@@ -183,7 +196,7 @@ describe("amendmentData", () => {
     it("returns an empty array when authorization filter returns null", async () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(null);
 
-      const result = await getManyAmendments(where, user);
+      const result = await getManyAmendments(where);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(selectManyAmendments).not.toHaveBeenCalled();
@@ -195,7 +208,7 @@ describe("amendmentData", () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectManyAmendments).mockResolvedValueOnce(amendments);
 
-      const result = await getManyAmendments(where, user);
+      const result = await getManyAmendments(where);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(buildAuthorizationFilter).toHaveBeenCalledWith(user, expect.any(Function));
@@ -212,7 +225,7 @@ describe("amendmentData", () => {
       const mockTransactionClient = {} as any;
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
 
-      await getManyAmendments(where, user, mockTransactionClient);
+      await getManyAmendments(where, mockTransactionClient);
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(selectManyAmendments).toHaveBeenCalledExactlyOnceWith(
         {
@@ -233,7 +246,7 @@ describe("amendmentData", () => {
       const inserted = { id: "amendment-1" } as PrismaAmendment;
       vi.mocked(insertAmendment).mockResolvedValueOnce(inserted);
 
-      const result = await addAmendment(data, user);
+      const result = await addAmendment(data);
 
       expect(validateCreateAmendmentInput).toHaveBeenCalledExactlyOnceWith(data, user, undefined);
       expect(insertAmendment).toHaveBeenCalledExactlyOnceWith(data, undefined);
@@ -246,7 +259,7 @@ describe("amendmentData", () => {
     it("passes the transaction client to the validation and the insert", async () => {
       const mockTransactionClient = {} as any;
 
-      await addAmendment(data, user, mockTransactionClient);
+      await addAmendment(data, mockTransactionClient);
 
       expect(validateCreateAmendmentInput).toHaveBeenCalledExactlyOnceWith(
         data,
@@ -260,7 +273,7 @@ describe("amendmentData", () => {
       const validationError = new Error("Not accessible or not approved");
       vi.mocked(validateCreateAmendmentInput).mockRejectedValueOnce(validationError);
 
-      await expect(addAmendment(data, user)).rejects.toThrow(validationError);
+      await expect(addAmendment(data)).rejects.toThrow(validationError);
 
       expect(insertAmendment).not.toHaveBeenCalled();
     });
@@ -269,13 +282,13 @@ describe("amendmentData", () => {
   describe.each([
     {
       name: "editAmendment",
-      run: (tx?: any) => editAmendment("amendment-1", { name: "New name" }, user, tx),
+      run: (tx?: any) => editAmendment("amendment-1", { name: "New name" }, tx),
       write: updateAmendmentById,
       expectedWriteArgs: (tx?: any) => ["amendment-1", { name: "New name" }, tx],
     },
     {
       name: "removeAmendment",
-      run: (tx?: any) => removeAmendment("amendment-1", user, tx),
+      run: (tx?: any) => removeAmendment("amendment-1", tx),
       write: deleteAmendmentById,
       expectedWriteArgs: (tx?: any) => ["amendment-1", tx],
     },

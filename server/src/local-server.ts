@@ -5,12 +5,11 @@ import { startStandaloneServer } from "@apollo/server/standalone";
 import { typeDefs, resolvers } from "./model/graphql.js";
 import {
   type AuthorizationClaims,
-  type GraphQLContext,
-  buildContextUserFromClaims,
   decodeToken,
   validateClaims,
   validatePersonTypeInClaim,
 } from "./auth";
+import { buildContext, type GraphQLContext } from "./context";
 import { gatedLandingPagePlugin } from "./plugins/gatedLandingPage.plugin.js";
 import { als, log, reqIdChild, store } from "./log.js";
 import { loggingPlugin } from "./plugins/logging.plugin";
@@ -20,7 +19,6 @@ import { parseCookie } from "cookie";
 import { fieldAuthPlugin } from "./plugins/fieldAuthPlugin.js";
 import { compressStandaloneResponse } from "./plugins/compression.middleware.js";
 import { formatGraphQLErrorCode } from "./errors/errorCodes.js";
-import { createLoaders } from "./loaders";
 import { __DEMOS_VERSION__, getFeatureFlags } from "./flags";
 
 log.debug("Starting server...");
@@ -69,7 +67,7 @@ const { url } = await startStandaloneServer<GraphQLContext>(server, {
       const decodedToken = await decodeToken(token);
       const claims = extractClaimsFromDecodedToken(decodedToken);
       validatePersonTypeInClaim(claims);
-      const ctx = { user: await buildContextUserFromClaims(claims) };
+      const ctx = await buildContext(claims);
 
       const requestId = (req.headers["x-request-id"] as string | undefined) || randomUUID();
       const additionalContext = {
@@ -82,7 +80,6 @@ const { url } = await startStandaloneServer<GraphQLContext>(server, {
 
       return {
         ...ctx,
-        loaders: createLoaders(ctx.user),
         log: reqLog,
       };
     });

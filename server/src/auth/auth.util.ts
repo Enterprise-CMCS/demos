@@ -1,14 +1,8 @@
 import { CustomInternalErrorCode, throwCustomGQLError } from "../errors/errorCodes";
 import { __DEMOS_VERSION__ } from "../flags";
-import type { Loaders } from "../loaders";
 import { log } from "../log";
 import type { ContextUser } from "./user";
 import { findOrCreateContextUserFromClaims } from "./user";
-
-export interface GraphQLContext {
-  user: ContextUser;
-  loaders: Loaders;
-}
 
 export type AuthorizationClaims = {
   sub: string;

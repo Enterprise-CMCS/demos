@@ -21,7 +21,7 @@ import { getManyDocuments } from "../document";
 import { selectManyApplicationTagAssignments } from "../applicationTagAssignment/queries";
 import { selectManyApplicationTagSuggestions } from "../applicationTagSuggestion/queries";
 import { selectManyApplicationPhases } from "../applicationPhase/queries";
-import { createAmendment, deleteAmendment, getAmendment, updateAmendment } from ".";
+import { createAmendment, deleteAmendment, updateAmendment } from ".";
 import { formatDateToPlainDate } from "../../dateUtilities";
 
 export const amendmentResolvers = {
@@ -30,7 +30,7 @@ export const amendmentResolvers = {
       parent: unknown,
       args: { id: string },
       context: GraphQLContext
-    ): Promise<PrismaAmendment> => getAmendment({ id: args.id }, context.user),
+    ): Promise<PrismaAmendment> => context.dataSources.amendment.getAmendment({ id: args.id }),
   },
 
   Mutation: {

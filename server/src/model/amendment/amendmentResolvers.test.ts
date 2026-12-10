@@ -22,7 +22,8 @@ import { selectManyApplicationTagAssignments } from "../applicationTagAssignment
 import { ApplicationTagAssignmentQueryResult } from "../applicationTagAssignment/queries";
 import { selectManyApplicationTagSuggestions } from "../applicationTagSuggestion/queries";
 import { selectManyApplicationPhases } from "../applicationPhase/queries";
-import { createAmendment, deleteAmendment, getAmendment, updateAmendment } from ".";
+import { createAmendment, deleteAmendment, updateAmendment } from ".";
+import { getAmendmentDataSource } from "./amendmentData";
 
 vi.mock("../document", () => ({
   getManyDocuments: vi.fn(),
@@ -45,7 +46,6 @@ vi.mock("../applicationTagSuggestion/queries", () => ({
 }));
 
 vi.mock(".", () => ({
-  getAmendment: vi.fn(),
   createAmendment: vi.fn(),
   updateAmendment: vi.fn(),
   deleteAmendment: vi.fn(),
@@ -57,13 +57,16 @@ vi.mock("../../dateUtilities", () => ({
 
 describe("amendmentResolvers", () => {
   const mockUser: Partial<ContextUser> = {};
+  const amendmentDataSource = getAmendmentDataSource(mockUser as ContextUser);
   const mockContext: Partial<GraphQLContext> = {
     user: mockUser as ContextUser,
+    dataSources: { amendment: amendmentDataSource },
   };
   const testAmendmentId = "8167c039-9c08-4203-b7d2-9e35ec156993";
 
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(amendmentDataSource, "getAmendment").mockResolvedValue({} as PrismaAmendment);
   });
 
   describe("Query.amendment", () => {
@@ -73,7 +76,7 @@ describe("amendmentResolvers", () => {
         { id: "abc123" },
         mockContext as GraphQLContext
       );
-      expect(getAmendment).toHaveBeenCalledExactlyOnceWith({ id: "abc123" }, mockUser);
+      expect(amendmentDataSource.getAmendment).toHaveBeenCalledExactlyOnceWith({ id: "abc123" });
     });
   });
 

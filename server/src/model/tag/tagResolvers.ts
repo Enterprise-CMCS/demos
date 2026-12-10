@@ -15,7 +15,6 @@ import {
 import type { GraphQLContext } from "../../auth";
 import { __DEMOS_VERSION__ } from "../../flags";
 import type { Tag, TagName, TagStatus } from "../../types";
-import { getManyAmendments } from "../amendment";
 import { getManyDeliverables } from "../deliverable";
 import { getManyDemonstrations } from "../demonstration";
 import { getManyExtensions } from "../extension";
@@ -62,10 +61,9 @@ export const tagResolvers = {
       args: unknown,
       context: GraphQLContext
     ): Promise<PrismaAmendment[]> => {
-      return getManyAmendments(
-        { application: { applicationTagAssignments: { some: { tagNameId: parent.tagName } } } },
-        context.user
-      );
+      return context.dataSources.amendment.getManyAmendments({
+        application: { applicationTagAssignments: { some: { tagNameId: parent.tagName } } },
+      });
     },
     taggedRenewals: (
       parent: Tag,
