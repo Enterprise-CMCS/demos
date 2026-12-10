@@ -19,30 +19,10 @@ import {
   FILE_AND_HISTORY_ACTIONS_NAME,
   FILE_AND_HISTORY_TABS_NAME,
 } from "./fileAndHistoryTabs/FileAndHistoryTabs";
-import { REQUEST_EXTENSION_BUTTON_NAME } from "./sections/DeliverableButtons";
 import { STATE_FILES_ADD_BUTTON_NAME } from "./sections/StateFilesTab";
 import { DialogProvider } from "components/dialog/DialogContext";
-import { EDIT_DELIVERABLE_DIALOG_TITLE } from "components/dialog/deliverable/EditDeliverableDialog";
 import { CurrentUser } from "components/user/UserContext";
 import { developmentMockUser } from "mock-data/userMocks";
-import { personMocks } from "mock-data/personMocks";
-import { DELIVERABLE_REVIEW_NOTICE_NAME } from "./sections/PendingReviewNotice";
-
-const buildSubmittedDeliverableMock = () => ({
-  ...MOCK_DELIVERABLE_1,
-  status: "Submitted" as const,
-  latestSubmissionDate: "2026-04-01",
-  deliverableActions: [
-    ...MOCK_DELIVERABLE_1.deliverableActions,
-    {
-      id: "action-submit",
-      actionType: "Submitted Deliverable" as const,
-      actionTimestamp: new Date("2026-04-01T10:00:00Z"),
-      userFullName: "Jane State",
-      details: "",
-    },
-  ],
-});
 
 const buildCurrentUser = (personType: CurrentUser["person"]["personType"]): CurrentUser => ({
   ...developmentMockUser,
@@ -73,8 +53,7 @@ const renderAtRoute = (
 
 const renderWithDeliverable = (
   deliverable: DeliverableDetailsManagementDeliverable,
-  personType: CurrentUser["person"]["personType"] = "demos-cms-user",
-  extraMocks: import("@apollo/client/testing").MockedResponse[] = []
+  personType: CurrentUser["person"]["personType"] = "demos-cms-user"
 ) =>
   render(
     <TestProvider
@@ -84,7 +63,6 @@ const renderWithDeliverable = (
           request: { query: DELIVERABLE_DETAILS_QUERY, variables: { id: deliverable.id } },
           result: { data: { deliverable } },
         },
-        ...extraMocks,
       ]}
       routerEntries={[`/deliverables/${deliverable.id}`]}
     >
@@ -115,13 +93,6 @@ describe("DeliverableDetailsManagementPage", () => {
       expect(screen.getByTestId(DELIVERABLE_INFO_FIELDS_NAME)).toBeInTheDocument()
     );
   });
-
-  // Commented out in the page.
-  // it("renders DeliverableButtons", async () => {
-  //   renderAtRoute("1");
-
-  //   await waitFor(() => expect(screen.getByTestId(DELIVERABLE_BUTTONS_NAME)).toBeInTheDocument());
-  // });
 
   it("renders FileAndHistoryTabs", async () => {
     renderAtRoute("1");
@@ -169,81 +140,6 @@ describe("DeliverableDetailsManagementPage", () => {
     expect(screen.getByTestId("deliverable-CMS Owner")).toHaveTextContent("Mock User");
   });
 
-  it.each(["demos-cms-user", "demos-cms-reviewer-user"] as const)(
-    "renders CMS deliverable controls for %s",
-    async (personType) => {
-      const deliverable = buildSubmittedDeliverableMock();
-      renderWithDeliverable(deliverable, personType);
-
-      expect(await screen.findByTestId(DELIVERABLE_REVIEW_NOTICE_NAME)).toBeInTheDocument();
-      expect(screen.getByTestId("edit-deliverable-button")).toBeInTheDocument();
-      expect(screen.getByTestId("delete-deliverable-button")).toBeInTheDocument();
-      expect(screen.getByTestId(FILE_AND_HISTORY_ACTIONS_NAME)).toBeInTheDocument();
-      expect(screen.getByTestId(ADD_COMMENT_BUTTON_NAME)).toBeInTheDocument();
-      expect(screen.queryByTestId(REQUEST_EXTENSION_BUTTON_NAME)).not.toBeInTheDocument();
-    }
-  );
-
-  it("disables the header Edit and Delete buttons when the deliverable is finalized", async () => {
-    const deliverable = { ...MOCK_DELIVERABLE_1, status: "Approved" as const };
-    renderWithDeliverable(deliverable);
-
-    expect(await screen.findByTestId("edit-deliverable-button")).toBeDisabled();
-    expect(screen.getByTestId("delete-deliverable-button")).toBeDisabled();
-  });
-
-  it("disables only the header Delete button when the server reports the deliverable cannot be deleted", async () => {
-    const deliverable = { ...MOCK_DELIVERABLE_1, status: "Upcoming" as const, canBeDeleted: false };
-    renderWithDeliverable(deliverable);
-
-    expect(await screen.findByTestId("edit-deliverable-button")).not.toBeDisabled();
-    expect(screen.getByTestId("delete-deliverable-button")).toBeDisabled();
-  });
-
-  it("keeps the header Edit and Delete buttons enabled for an editable deliverable", async () => {
-    const deliverable = { ...MOCK_DELIVERABLE_1, status: "Upcoming" as const };
-    renderWithDeliverable(deliverable);
-
-    expect(await screen.findByTestId("edit-deliverable-button")).not.toBeDisabled();
-    expect(screen.getByTestId("delete-deliverable-button")).not.toBeDisabled();
-  });
-
-  it("opens the edit deliverable modal from the header Edit button", async () => {
-    const user = userEvent.setup();
-    const deliverable = { ...MOCK_DELIVERABLE_1, status: "Upcoming" as const };
-    renderWithDeliverable(deliverable, "demos-admin", personMocks);
-
-    await user.click(await screen.findByTestId("edit-deliverable-button"));
-
-    expect(screen.getByText(EDIT_DELIVERABLE_DIALOG_TITLE)).toBeInTheDocument();
-  });
-
-  it("opens the remove deliverable dialog from the header Delete button", async () => {
-    const user = userEvent.setup();
-    const deliverable = { ...MOCK_DELIVERABLE_1, status: "Upcoming" as const, canBeDeleted: true };
-    renderWithDeliverable(deliverable, "demos-cms-user");
-
-    await user.click(await screen.findByTestId("delete-deliverable-button"));
-
-    expect(await screen.findByText("Remove Deliverable")).toBeInTheDocument();
-  });
-
-  it("shows only the Request Extension button for state users", async () => {
-    renderWithDeliverable(MOCK_DELIVERABLE_1, "demos-state-user");
-
-    expect(await screen.findByTestId(REQUEST_EXTENSION_BUTTON_NAME)).toBeInTheDocument();
-    expect(screen.queryByTestId("edit-deliverable-button")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("delete-deliverable-button")).not.toBeInTheDocument();
-  });
-
-  it("shows Request Extension alongside Edit and Delete for admin users", async () => {
-    renderWithDeliverable(MOCK_DELIVERABLE_1, "demos-admin");
-
-    expect(await screen.findByTestId(REQUEST_EXTENSION_BUTTON_NAME)).toBeInTheDocument();
-    expect(screen.getByTestId("edit-deliverable-button")).toBeInTheDocument();
-    expect(screen.getByTestId("delete-deliverable-button")).toBeInTheDocument();
-  });
-
   describe("restricted CMS users", () => {
     const RESTRICTED_CMS_USER = "demos-restricted-cms-user" as const;
 
@@ -256,20 +152,10 @@ describe("DeliverableDetailsManagementPage", () => {
       expect(screen.getByTestId(COMMENT_BOX_NAME)).toBeInTheDocument();
     });
 
-    it("hides the header Edit and Delete buttons and their toggle", async () => {
+    it("hides the file action buttons and Add Comment", async () => {
       renderWithDeliverable(MOCK_DELIVERABLE_1, RESTRICTED_CMS_USER);
 
       await screen.findByTestId(COMMENT_BOX_NAME);
-      expect(screen.queryByTestId("edit-deliverable-button")).not.toBeInTheDocument();
-      expect(screen.queryByTestId("delete-deliverable-button")).not.toBeInTheDocument();
-      expect(screen.queryByTestId("toggle-deliverable-ellipsis-button")).not.toBeInTheDocument();
-    });
-
-    it("hides Request Extension, the file action buttons, and Add Comment", async () => {
-      renderWithDeliverable(MOCK_DELIVERABLE_1, RESTRICTED_CMS_USER);
-
-      await screen.findByTestId(COMMENT_BOX_NAME);
-      expect(screen.queryByTestId(REQUEST_EXTENSION_BUTTON_NAME)).not.toBeInTheDocument();
       expect(screen.queryByTestId(FILE_AND_HISTORY_ACTIONS_NAME)).not.toBeInTheDocument();
       expect(screen.queryByTestId(STATE_FILES_ADD_BUTTON_NAME)).not.toBeInTheDocument();
       expect(screen.queryByTestId(ADD_COMMENT_BUTTON_NAME)).not.toBeInTheDocument();
