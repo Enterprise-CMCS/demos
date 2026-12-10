@@ -43,27 +43,23 @@ export const DeliverableManagementButtons = ({
   deliverable: DeliverableDetailsManagementDeliverable;
   onDeleted: () => void;
 }) => {
-  const { showRequestExtensionDeliverableDialog, showEditDeliverableDialog, showRemoveDeliverableDialog } =
-    useDialog();
+  return (
+    <div className="flex items-start gap-2" data-testid={DELIVERABLE_BUTTONS_NAME}>
+      <RequestExtensionButton deliverable={deliverable} />
+      <EditAndDeleteButtons deliverable={deliverable} onDeleted={onDeleted} />
+    </div>
+  );
+};
+
+const RequestExtensionButton = ({
+  deliverable,
+}: {
+  deliverable: DeliverableDetailsManagementDeliverable;
+}) => {
   const { currentUser } = getCurrentUser();
-  const [showButtons, setShowButtons] = useState(true);
-  const [eligibilityError, setEligibilityError] = useState("");
-  const client = useApolloClient();
-  const [loadCanBeDeleted, { data, error, loading }] = useLazyQuery<{
-    deliverable: Pick<Deliverable, "id" | "canBeDeleted"> | null;
-  }>(DELIVERABLE_CAN_BE_DELETED_QUERY, { fetchPolicy: "no-cache" });
-  const canSeeRequestExtension = REQUEST_EXTENSION_PERSON_TYPES.has(currentUser.person.personType);
-  const canEditDelete = EDIT_DELETE_PERSON_TYPES.has(currentUser.person.personType);
-  const isFinalized = !isDeliverableEditable(deliverable.status);
+  const { showRequestExtensionDeliverableDialog } = useDialog();
 
-  useEffect(() => {
-    if (!canEditDelete || isFinalized) return;
-
-    setEligibilityError("");
-    void loadCanBeDeleted({ variables: { id: deliverable.id } }).catch((queryError: unknown) => {
-      setEligibilityError(queryError instanceof Error ? queryError.message : "Unknown error");
-    });
-  }, [canEditDelete, isFinalized, deliverable.id, loadCanBeDeleted]);
+  if (!REQUEST_EXTENSION_PERSON_TYPES.has(currentUser.person.personType)) return null;
 
   const handleRequestExtension = () => {
     showRequestExtensionDeliverableDialog({
@@ -71,6 +67,95 @@ export const DeliverableManagementButtons = ({
       dueDate: deliverable.dueDate,
     });
   };
+
+  return (
+    <SecondaryButton
+      name={REQUEST_EXTENSION_BUTTON_NAME}
+      onClick={handleRequestExtension}
+      disabled={!canRequestExtension(deliverable.status, deliverable.extensionRequests)}
+    >
+      Request Extension
+    </SecondaryButton>
+  );
+};
+
+const EditAndDeleteButtons = ({
+  deliverable,
+  onDeleted,
+}: {
+  deliverable: DeliverableDetailsManagementDeliverable;
+  onDeleted: () => void;
+}) => {
+  const { currentUser } = getCurrentUser();
+  const [showButtons, setShowButtons] = useState(true);
+
+  if (!EDIT_DELETE_PERSON_TYPES.has(currentUser.person.personType)) return null;
+
+  return (
+    <div className="flex items-center gap-1 mt-0.5">
+      <DeleteDeliverableButton
+        deliverable={deliverable}
+        onDeleted={onDeleted}
+        isVisible={showButtons}
+      />
+      <EditDeliverableButton deliverable={deliverable} isVisible={showButtons} />
+      <ToggleEditDeleteOptionsButton showButtons={showButtons} setShowButtons={setShowButtons} />
+    </div>
+  );
+};
+
+const ToggleEditDeleteOptionsButton = ({
+  showButtons,
+  setShowButtons,
+}: {
+  showButtons: boolean;
+  setShowButtons: (value: boolean) => void;
+}) => {
+  return (
+    <CircleButton
+      name="Toggle deliverable options"
+      data-testid="toggle-deliverable-ellipsis-button"
+      size="small"
+      onClick={() => setShowButtons(!showButtons)}
+    >
+      <span
+        className={`transform transition-transform duration-200 ease-in-out ${
+          showButtons ? "rotate-90" : "rotate-0"
+        }`}
+      >
+        <EllipsisIcon />
+      </span>
+    </CircleButton>
+  );
+};
+
+const DeleteDeliverableButton = ({
+  deliverable,
+  onDeleted,
+  isVisible,
+}: {
+  deliverable: DeliverableDetailsManagementDeliverable;
+  onDeleted: () => void;
+  isVisible: boolean;
+}) => {
+  const { showRemoveDeliverableDialog } = useDialog();
+  const [serverCanBeDeleted, setServerCanBeDeleted] = useState("");
+  const client = useApolloClient();
+
+  const [loadCanBeDeleted, { data, error, loading }] = useLazyQuery<{
+    deliverable: Pick<Deliverable, "id" | "canBeDeleted"> | null;
+  }>(DELIVERABLE_CAN_BE_DELETED_QUERY, { fetchPolicy: "no-cache" });
+
+  const isFinalized = !isDeliverableEditable(deliverable.status);
+
+  useEffect(() => {
+    if (isFinalized) return;
+
+    setServerCanBeDeleted("");
+    void loadCanBeDeleted({ variables: { id: deliverable.id } }).catch((queryError: unknown) => {
+      setServerCanBeDeleted(queryError instanceof Error ? queryError.message : "Unknown error");
+    });
+  }, [isFinalized, deliverable.id, loadCanBeDeleted]);
 
   const handleDeleteDeliverable = () => {
     showRemoveDeliverableDialog([deliverable.id], async () => {
@@ -88,70 +173,57 @@ export const DeliverableManagementButtons = ({
   };
 
   return (
-    <div className="flex items-start gap-2" data-testid={DELIVERABLE_BUTTONS_NAME}>
-      {canSeeRequestExtension ? (
-        <SecondaryButton
-          name={REQUEST_EXTENSION_BUTTON_NAME}
-          onClick={handleRequestExtension}
-          disabled={!canRequestExtension(deliverable.status, deliverable.extensionRequests)}
+    <>
+      {isVisible && (
+        <button
+          type="button"
+          name="Delete deliverable"
+          data-testid="delete-deliverable-button"
+          onClick={handleDeleteDeliverable}
+          disabled={
+            isFinalized ||
+            loading ||
+            !!error ||
+            !!serverCanBeDeleted ||
+            data?.deliverable?.id !== deliverable.id ||
+            !data.deliverable.canBeDeleted
+          }
+          className="inline-flex cursor-pointer items-center justify-center text-[#CD2026] hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:opacity-40"
         >
-          Request Extension
-        </SecondaryButton>
-      ) : null}
-      {canEditDelete && (
-        <div className="flex items-center gap-1 mt-0.5">
-          {showButtons && (
-            <>
-              <button
-                type="button"
-                name="Delete deliverable"
-                data-testid="delete-deliverable-button"
-                onClick={handleDeleteDeliverable}
-                disabled={
-                  isFinalized ||
-                  loading ||
-                  !!error ||
-                  !!eligibilityError ||
-                  data?.deliverable?.id !== deliverable.id ||
-                  !data.deliverable.canBeDeleted
-                }
-                className="inline-flex cursor-pointer items-center justify-center text-[#CD2026] hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:opacity-40"
-              >
-                <DeleteIcon fill="currentColor" width="18" height="18" />
-              </button>
-              <button
-                type="button"
-                name="Edit deliverable"
-                data-testid="edit-deliverable-button"
-                onClick={() => showEditDeliverableDialog(deliverable)}
-                disabled={isFinalized}
-                className="inline-flex cursor-pointer items-center justify-center text-action hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:opacity-40"
-              >
-                <EditIcon width="18" height="18" />
-              </button>
-            </>
-          )}
-          <CircleButton
-            name="Toggle deliverable options"
-            data-testid="toggle-deliverable-ellipsis-button"
-            size="small"
-            onClick={() => setShowButtons((currentValue) => !currentValue)}
-          >
-            <span
-              className={`transform transition-transform duration-200 ease-in-out ${
-                showButtons ? "rotate-90" : "rotate-0"
-              }`}
-            >
-              <EllipsisIcon />
-            </span>
-          </CircleButton>
-        </div>
+          <DeleteIcon fill="currentColor" width="18" height="18" />
+        </button>
       )}
-      {canEditDelete && !isFinalized && (error || eligibilityError) && (
+      {!isFinalized && (error || serverCanBeDeleted) && (
         <div role="alert">
-          Error checking whether deliverable can be deleted: {error?.message || eligibilityError}
+          Error checking whether deliverable can be deleted: {error?.message || serverCanBeDeleted}
         </div>
       )}
-    </div>
+    </>
+  );
+};
+
+const EditDeliverableButton = ({
+  deliverable,
+  isVisible,
+}: {
+  deliverable: DeliverableDetailsManagementDeliverable;
+  isVisible: boolean;
+}) => {
+  const { showEditDeliverableDialog } = useDialog();
+  const isFinalized = !isDeliverableEditable(deliverable.status);
+
+  if (!isVisible) return null;
+
+  return (
+    <button
+      type="button"
+      name="Edit deliverable"
+      data-testid="edit-deliverable-button"
+      onClick={() => showEditDeliverableDialog(deliverable)}
+      disabled={isFinalized}
+      className="inline-flex cursor-pointer items-center justify-center text-action hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:opacity-40"
+    >
+      <EditIcon width="18" height="18" />
+    </button>
   );
 };
