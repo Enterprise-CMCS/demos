@@ -29,7 +29,8 @@ const baseDeliverable: Omit<DeliverableTableRow, "id" | "name" | "dueDate" | "st
   },
   demonstrationTypes: [],
   extensionRequests: [],
-  deliverableActions: [],
+  latestSubmissionDate: null,
+  resubmissionCount: 0,
   canBeDeleted: true,
 };
 
@@ -138,7 +139,7 @@ describe("DemonstrationDeliverableTable", () => {
     ]);
   });
 
-  it("renders the latest submitted deliverable action timestamp as submission date", () => {
+  it("renders the latest submission date in the Submission Date column", () => {
     render(
       <DemonstrationDeliverableTable
         viewMode="demos-cms-user"
@@ -149,18 +150,7 @@ describe("DemonstrationDeliverableTable", () => {
             dueDate: new Date("2026-01-01"),
             status: "Submitted",
             ...baseDeliverable,
-            deliverableActions: [
-              {
-                id: "older-submission",
-                actionType: "Submitted Deliverable",
-                actionTimestamp: new Date("2026-03-20T10:00:00Z"),
-              },
-              {
-                id: "newer-submission",
-                actionType: "Submitted Deliverable",
-                actionTimestamp: new Date("2026-04-01T10:00:00Z"),
-              },
-            ],
+            latestSubmissionDate: "2026-04-01",
           },
         ]}
       />

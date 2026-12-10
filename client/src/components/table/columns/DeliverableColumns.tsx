@@ -88,7 +88,7 @@ export function DeliverableColumns({
 
   const submissionDateColumn = createDateColumnDef(
     columnHelper,
-    "submissionDate",
+    "latestSubmissionDate",
     "Submission Date",
     "-"
   );

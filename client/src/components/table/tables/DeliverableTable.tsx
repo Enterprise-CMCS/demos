@@ -9,8 +9,6 @@ import { KeywordSearch } from "components/table/search";
 import { sortDeliverablesByDefault } from "util/sortDeliverables";
 import { getDeliverableFilterOptions } from "./DeliverablesFilterOptions";
 import { DeliverableActionButtons } from "./DeliverableActionButtons";
-import { formatDateForDisplay } from "util/formatDate";
-import { compareDesc } from "date-fns";
 import { getCurrentUser, isReadonly } from "components/user/UserContext";
 
 export type DeliverableTableRow = Omit<
@@ -43,12 +41,8 @@ export type DeliverableTableRow = Omit<
     person: Pick<Person, "fullName" | "id">;
   };
   demonstrationTypes: Tag[];
-  submissionDate?: string;
   extensionRequests: Pick<Deliverable["extensionRequests"][number], "id" | "status">[];
-  deliverableActions: (Pick<Deliverable["deliverableActions"][number], "id" | "actionType"> & {
-    actionTimestamp: Date;
-  })[];
-  canBeDeleted?: boolean;
+  canBeDeleted: boolean;
 };
 
 export type FormattedDeliverableTableRow = DeliverableTableRow & {
@@ -66,18 +60,14 @@ const NO_RESULTS_FOUND = "No deliverables match your search.";
 const FINAL_STATUSES = ["Accepted", "Approved", "Received and Filed"];
 
 export const formatDeliverableStatus = (
-  deliverable: Pick<DeliverableTableRow, "status" | "deliverableActions" | "extensionRequests">
+  deliverable: Pick<DeliverableTableRow, "status" | "resubmissionCount" | "extensionRequests">
 ) => {
-  const { status, deliverableActions, extensionRequests } = deliverable;
+  const { status, resubmissionCount, extensionRequests } = deliverable;
 
   // Final statuses always display as-is
   if (FINAL_STATUSES.includes(status)) {
     return status;
   }
-
-  const resubmissionsRequested = deliverableActions.filter(
-    (action) => action.actionType === "Requested Resubmission"
-  ).length;
 
   const hasOpenExtensionRequest = extensionRequests.some(
     (request) => request.status === "Requested"
@@ -85,8 +75,8 @@ export const formatDeliverableStatus = (
 
   let formattedStatus = status;
 
-  if (resubmissionsRequested > 0) {
-    formattedStatus += ` (${resubmissionsRequested})`;
+  if (resubmissionCount > 0) {
+    formattedStatus += ` (${resubmissionCount})`;
   }
 
   if (hasOpenExtensionRequest) {
@@ -94,22 +84,6 @@ export const formatDeliverableStatus = (
   }
 
   return formattedStatus;
-};
-
-export const getLatestSubmissionDate = (
-  deliverableActions: DeliverableTableRow["deliverableActions"]
-): string | undefined => {
-  const submissions = deliverableActions.filter(
-    (action) => action.actionType === "Submitted Deliverable"
-  );
-
-  if (submissions.length === 0) {
-    return undefined;
-  }
-
-  submissions.sort((a, b) => compareDesc(a.actionTimestamp, b.actionTimestamp));
-
-  return formatDateForDisplay(submissions[0].actionTimestamp);
 };
 
 /*
@@ -149,7 +123,6 @@ export const DeliverableTable: React.FC<{
   });
   const formattedDeliverables = sortDeliverablesByDefault(deliverables).map((deliverable) => ({
     ...deliverable,
-    submissionDate: getLatestSubmissionDate(deliverable.deliverableActions),
     combinedStatus: formatDeliverableStatus(deliverable),
     combinedStatusFilter: formatDeliverableFilterStatus(deliverable),
   }));

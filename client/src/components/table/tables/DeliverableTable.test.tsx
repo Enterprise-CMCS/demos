@@ -4,16 +4,11 @@ import { cmsMockUser, cmsReviewerMockUser, readonlyMockUser } from "mock-data/us
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import {
-  DeliverableTable,
-  formatDeliverableStatus,
-  getLatestSubmissionDate,
-} from "./DeliverableTable";
+import { DeliverableTable, formatDeliverableStatus } from "./DeliverableTable";
 import { DELIVERABLE_CANT_DELETE } from "./DeliverableActionButtons";
 import { sortDeliverablesByDefault } from "util/sortDeliverables";
 import type { DeliverableTableRow } from "./DeliverableTable";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
-import { formatDateForDisplay } from "util/formatDate";
 import { TestProvider } from "test-utils/TestProvider";
 import { UserType } from "demos-server";
 
@@ -27,7 +22,8 @@ const BASE_DELIVERABLE_ROW = {
   ...MOCK_DELIVERABLE_1,
   stateDocuments: [],
   cmsDocuments: [],
-  deliverableActions: [],
+  latestSubmissionDate: null,
+  resubmissionCount: 0,
   canBeDeleted: true,
 };
 
@@ -238,7 +234,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Accepted",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [],
       })
     ).toBe("Accepted");
@@ -246,7 +242,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Approved",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [
           {
             id: "1",
@@ -259,13 +255,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Received and Filed",
-        deliverableActions: [
-          {
-            id: "1",
-            actionType: "Requested Resubmission",
-            actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-          },
-        ],
+        resubmissionCount: 1,
         extensionRequests: [
           {
             id: "1",
@@ -280,7 +270,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Submitted",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [],
       })
     ).toBe("Submitted");
@@ -290,7 +280,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Submitted",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [
           {
             id: "1",
@@ -305,18 +295,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Submitted",
-        deliverableActions: [
-          {
-            id: "1",
-            actionType: "Requested Resubmission",
-            actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-          },
-          {
-            id: "2",
-            actionType: "Requested Resubmission",
-            actionTimestamp: new Date("2024-01-02T00:00:00Z"),
-          },
-        ],
+        resubmissionCount: 2,
         extensionRequests: [],
       })
     ).toBe("Submitted (2)");
@@ -326,13 +305,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Under CMS Review",
-        deliverableActions: [
-          {
-            id: "1",
-            actionType: "Requested Resubmission",
-            actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-          },
-        ],
+        resubmissionCount: 1,
         extensionRequests: [
           {
             id: "1",
@@ -347,29 +320,13 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Submitted",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [
           {
             id: "1",
             status: "Approved",
           },
         ],
-      })
-    ).toBe("Submitted");
-  });
-
-  it("ignores non-resubmission deliverable actions", () => {
-    expect(
-      formatDeliverableStatus({
-        status: "Submitted",
-        deliverableActions: [
-          {
-            id: "1",
-            actionType: "Created Deliverable Slot",
-            actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-          },
-        ],
-        extensionRequests: [],
       })
     ).toBe("Submitted");
   });
@@ -692,26 +649,8 @@ describe("DeliverableTable Remove action", () => {
   });
 
   it("renders the latest submission date in the Submission Date column", async () => {
-    const latestSubmission = new Date("2024-02-01T00:00:00Z");
-
     renderComponent(cmsMockUser, {
-      deliverables: [
-        {
-          ...BASE_DELIVERABLE_ROW,
-          deliverableActions: [
-            {
-              id: "1",
-              actionType: "Submitted Deliverable",
-              actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-            },
-            {
-              id: "2",
-              actionType: "Submitted Deliverable",
-              actionTimestamp: latestSubmission,
-            },
-          ],
-        },
-      ],
+      deliverables: [{ ...BASE_DELIVERABLE_ROW, latestSubmissionDate: "2024-02-01" }],
       viewMode: "demos-cms-user",
     });
 
@@ -719,7 +658,7 @@ describe("DeliverableTable Remove action", () => {
       expect(screen.getByRole("table")).toBeInTheDocument();
     });
 
-    expect(screen.getByText(formatDateForDisplay(latestSubmission))).toBeInTheDocument();
+    expect(screen.getByText("02/01/2024")).toBeInTheDocument();
   });
 });
 
@@ -733,19 +672,13 @@ describe("DeliverableTable default sorting behavior", () => {
       ...BASE_DELIVERABLE_ROW,
       id,
       name,
-      deliverableActions: [
-        {
-          id: `${id}-submission`,
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date(submissionDate),
-        },
-      ],
+      latestSubmissionDate: submissionDate,
     });
     const deliverables = [
-      createDeliverable("january-2025", "January 2025 Report", "2025-01-15T00:00:00Z"),
-      createDeliverable("december-2024", "December 2024 Report", "2024-12-31T00:00:00Z"),
-      createDeliverable("february-2025", "February 2025 Report", "2025-02-01T00:00:00Z"),
-      createDeliverable("excluded", "Excluded Summary", "2023-01-01T00:00:00Z"),
+      createDeliverable("january-2025", "January 2025 Report", "2025-01-15"),
+      createDeliverable("december-2024", "December 2024 Report", "2024-12-31"),
+      createDeliverable("february-2025", "February 2025 Report", "2025-02-01"),
+      createDeliverable("excluded", "Excluded Summary", "2023-01-01"),
     ];
     const user = userEvent.setup();
 
@@ -832,71 +765,6 @@ describe("DeliverableTable status filtering", () => {
 
     expect(screen.getByText("Upcoming Deliverable")).toBeInTheDocument();
     expect(screen.queryByText("Upcoming Extension Requested Deliverable")).not.toBeInTheDocument();
-  });
-});
-
-describe("getLatestSubmissionDate", () => {
-  it("returns undefined when there are no submission actions", () => {
-    expect(
-      getLatestSubmissionDate([
-        {
-          id: "1",
-          actionType: "Created Deliverable Slot",
-          actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-        },
-      ])
-    ).toBeUndefined();
-  });
-
-  it("returns the date of the only submission", () => {
-    expect(
-      getLatestSubmissionDate([
-        {
-          id: "1",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-01-15T00:00:00Z"),
-        },
-      ])
-    ).toBe(formatDateForDisplay(new Date("2024-01-15T00:00:00Z")));
-  });
-
-  it("returns the most recent submission date when multiple submissions exist", () => {
-    expect(
-      getLatestSubmissionDate([
-        {
-          id: "1",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-        },
-        {
-          id: "2",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-02-01T00:00:00Z"),
-        },
-        {
-          id: "3",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-01-15T00:00:00Z"),
-        },
-      ])
-    ).toBe(formatDateForDisplay(new Date("2024-02-01T00:00:00Z")));
-  });
-
-  it("ignores non-submission actions when determining latest submission date", () => {
-    expect(
-      getLatestSubmissionDate([
-        {
-          id: "1",
-          actionType: "Created Deliverable Slot",
-          actionTimestamp: new Date("2025-01-01T00:00:00Z"),
-        },
-        {
-          id: "2",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-        },
-      ])
-    ).toBe(formatDateForDisplay(new Date("2024-01-01T00:00:00Z")));
   });
 });
 
