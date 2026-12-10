@@ -139,10 +139,10 @@ const DeleteDeliverableButton = ({
   isVisible: boolean;
 }) => {
   const { showRemoveDeliverableDialog } = useDialog();
-  const [serverCanBeDeleted, setServerCanBeDeleted] = useState("");
+  const [serverCanBeDeleted, setServerCanBeDeleted] = useState(false);
   const client = useApolloClient();
 
-  const [loadCanBeDeleted, { data, error, loading }] = useLazyQuery<{
+  const [loadCanBeDeleted, { loading, error }] = useLazyQuery<{
     deliverable: Pick<Deliverable, "id" | "canBeDeleted"> | null;
   }>(DELIVERABLE_CAN_BE_DELETED_QUERY, { fetchPolicy: "no-cache" });
 
@@ -151,9 +151,11 @@ const DeleteDeliverableButton = ({
   useEffect(() => {
     if (isFinalized) return;
 
-    setServerCanBeDeleted("");
-    void loadCanBeDeleted({ variables: { id: deliverable.id } }).catch((queryError: unknown) => {
-      setServerCanBeDeleted(queryError instanceof Error ? queryError.message : "Unknown error");
+    setServerCanBeDeleted(false);
+    void loadCanBeDeleted({ variables: { id: deliverable.id } }).then((result) => {
+      if (result.data?.deliverable?.canBeDeleted) {
+        setServerCanBeDeleted(true);
+      }
     });
   }, [isFinalized, deliverable.id, loadCanBeDeleted]);
 
@@ -180,22 +182,15 @@ const DeleteDeliverableButton = ({
           name="Delete deliverable"
           data-testid="delete-deliverable-button"
           onClick={handleDeleteDeliverable}
-          disabled={
-            isFinalized ||
-            loading ||
-            !!error ||
-            !!serverCanBeDeleted ||
-            data?.deliverable?.id !== deliverable.id ||
-            !data.deliverable.canBeDeleted
-          }
+          disabled={isFinalized || loading || !!error || !serverCanBeDeleted}
           className="inline-flex cursor-pointer items-center justify-center text-[#CD2026] hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:opacity-40"
         >
           <DeleteIcon fill="currentColor" width="18" height="18" />
         </button>
       )}
-      {!isFinalized && (error || serverCanBeDeleted) && (
+      {!isFinalized && error && (
         <div role="alert">
-          Error checking whether deliverable can be deleted: {error?.message || serverCanBeDeleted}
+          Error checking whether deliverable can be deleted: {error.message}
         </div>
       )}
     </>
