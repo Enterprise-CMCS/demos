@@ -49,11 +49,8 @@ export const DEMONSTRATION_DELIVERABLE_TAB = gql`
           id
           status
         }
-        deliverableActions {
-          id
-          actionType
-          actionTimestamp
-        }
+        latestSubmissionDate
+        resubmissionCount
         canBeDeleted
       }
     }

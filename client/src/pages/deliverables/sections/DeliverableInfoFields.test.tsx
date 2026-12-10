@@ -8,7 +8,9 @@ import { DeliverableInfoFields } from "./DeliverableInfoFields";
 describe("DeliverableInfoFields", () => {
   it("renders the deliverable type", () => {
     render(<DeliverableInfoFields deliverable={MOCK_DELIVERABLE_1} />);
-    expect(screen.getByTestId("deliverable-Deliverable Type")).toHaveTextContent(MOCK_DELIVERABLE_1.deliverableType);
+    expect(screen.getByTestId("deliverable-Deliverable Type")).toHaveTextContent(
+      MOCK_DELIVERABLE_1.deliverableType
+    );
   });
 
   it("renders the due date", () => {
@@ -38,6 +40,21 @@ describe("DeliverableInfoFields", () => {
   });
 
   it("computes and renders the number of resubmissions requested", async () => {
+    render(<DeliverableInfoFields deliverable={MOCK_DELIVERABLE_1} />);
+    await userEvent.click(screen.getByRole("button", { name: /More Details/ }));
+    expect(screen.getByTestId("deliverable-Resubmissions Requested")).toHaveTextContent("1");
+  });
+
+  it("renders the formatted latest submission date", () => {
+    render(
+      <DeliverableInfoFields
+        deliverable={{ ...MOCK_DELIVERABLE_1, latestSubmissionDate: "2026-04-01" }}
+      />
+    );
+    expect(screen.getByTestId("deliverable-Submission Date")).toHaveTextContent("04/01/2026");
+  });
+
+  it("renders the number of resubmissions requested", async () => {
     render(<DeliverableInfoFields deliverable={MOCK_DELIVERABLE_1} />);
     await userEvent.click(screen.getByRole("button", { name: /More Details/ }));
     expect(screen.getByTestId("deliverable-Resubmissions Requested")).toHaveTextContent("1");

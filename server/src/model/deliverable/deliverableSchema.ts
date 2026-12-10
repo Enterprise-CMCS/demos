@@ -37,6 +37,8 @@ export const deliverableSchema = gql`
     publicComments: [DeliverableComment!]!
     privateComments: [DeliverableComment!]! @auth(requires: ["Access CMS Field"])
     canBeDeleted: Boolean! @auth(requires: ["Access CMS Field"])
+    latestSubmissionDate: LocalDate
+    resubmissionCount: Int!
     createdAt: DateTime!
     updatedAt: DateTime!
   }
@@ -136,6 +138,8 @@ export interface Deliverable {
   publicComments: DeliverableComment[];
   privateComments: DeliverableComment[];
   canBeDeleted: boolean;
+  latestSubmissionDate: string | null;
+  resubmissionCount: number;
   createdAt: Date;
   updatedAt: Date;
 }

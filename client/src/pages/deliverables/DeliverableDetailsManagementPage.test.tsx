@@ -31,6 +31,7 @@ import { DELIVERABLE_REVIEW_NOTICE_NAME } from "./sections/PendingReviewNotice";
 const buildSubmittedDeliverableMock = () => ({
   ...MOCK_DELIVERABLE_1,
   status: "Submitted" as const,
+  latestSubmissionDate: "2026-04-01",
   deliverableActions: [
     ...MOCK_DELIVERABLE_1.deliverableActions,
     {
