@@ -7,7 +7,7 @@ import { useDialog } from "components/dialog/DialogContext";
 import { DeleteIcon, EditIcon, EllipsisIcon } from "components/icons";
 import { getCurrentUser } from "components/user/UserContext";
 import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
-import { DeliverableDetailsManagementDeliverable } from "pages/deliverables/DeliverableDetailsManagementPage";
+import type { DeliverableDetailsManagementDeliverable } from "pages/deliverables/useDeliverableDetails";
 
 export const DELIVERABLE_BUTTONS_NAME = "deliverable-buttons";
 export const REQUEST_EXTENSION_BUTTON_NAME = "button-request-extension";

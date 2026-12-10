@@ -6,7 +6,7 @@ import { InfoIcon } from "components/icons";
 import { useToast } from "components/toast";
 import { getCurrentUser } from "components/user/UserContext";
 import { DELIVERABLE_REVIEW_STARTED_MESSAGE } from "util/messages";
-import { GET_DELIVERABLE_DETAILS_QUERY_NAME } from "../DeliverableDetailsManagementPage";
+import { GET_DELIVERABLE_DETAILS_QUERY_NAME } from "pages/deliverables/useDeliverableDetails";
 
 export const START_REVIEW_BUTTON_NAME = "button-start-review";
 export const DELIVERABLE_REVIEW_NOTICE_NAME = "deliverable-review-notice";

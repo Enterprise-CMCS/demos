@@ -14,7 +14,7 @@ import {
 } from "demos-server";
 import { DELIVERABLE_EXTENSION_REASON_CODES } from "demos-server-constants";
 import { isAfter, isValid, parseISO } from "date-fns";
-import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/DeliverableDetailsManagementPage";
+import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/useDeliverableDetails";
 import { formatDateForServer } from "util/formatDate";
 import { DELIVERABLE_EXTENSION_REQUESTED_MESSAGE } from "util/messages";
 
