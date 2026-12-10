@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { DeliverableStatus } from "demos-server";
 
 import {
@@ -13,27 +13,14 @@ import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
 import { DeliverableDetailsManagementDeliverable } from "../DeliverableDetailsManagementPage";
 import { TestProvider } from "test-utils/TestProvider";
 import { DialogProvider } from "components/dialog/DialogContext";
+import { EDIT_DELIVERABLE_DIALOG_TITLE } from "components/dialog/deliverable/EditDeliverableDialog";
+import {
+  REQUEST_EXTENSION_DIALOG_NAME,
+  REQUEST_EXTENSION_DIALOG_TITLE,
+} from "components/dialog/deliverable/RequestExtensionDeliverableDialog";
 import { CurrentUser } from "components/user/UserContext";
 import { developmentMockUser } from "mock-data/userMocks";
-
-const mockShowRequestExtensionDeliverableDialog = vi.fn();
-const mockShowEditDeliverableDialog = vi.fn();
-const mockShowRemoveDeliverableDialog = vi.fn();
-vi.mock("components/dialog/DialogContext", async () => {
-  const actual = await vi.importActual<typeof import("components/dialog/DialogContext")>(
-    "components/dialog/DialogContext"
-  );
-  return {
-    ...actual,
-    useDialog: () => ({
-      ...actual.useDialog,
-      showRequestExtensionDeliverableDialog: mockShowRequestExtensionDeliverableDialog,
-      showEditDeliverableDialog: mockShowEditDeliverableDialog,
-      showRemoveDeliverableDialog: mockShowRemoveDeliverableDialog,
-      closeDialog: vi.fn(),
-    }),
-  };
-});
+import { personMocks } from "mock-data/personMocks";
 
 const buildDeliverable = (
   overrides?: Partial<DeliverableDetailsManagementDeliverable>
@@ -66,6 +53,7 @@ const renderButtons = (
           },
           result: { data: { deliverable: { id: deliverable.id, canBeDeleted } } },
         },
+        ...personMocks,
       ]}
     >
       <DialogProvider>
@@ -78,12 +66,6 @@ const renderButtons = (
   );
 
 describe("DeliverableManagementButtons", () => {
-  beforeEach(() => {
-    mockShowRequestExtensionDeliverableDialog.mockClear();
-    mockShowEditDeliverableDialog.mockClear();
-    mockShowRemoveDeliverableDialog.mockClear();
-  });
-
   it.each(["demos-cms-user", "demos-cms-reviewer-user"] as const)(
     "renders Edit and Delete controls for %s",
     async (personType) => {
@@ -141,17 +123,17 @@ describe("DeliverableManagementButtons", () => {
     await waitFor(() => expect(screen.getByTestId("delete-deliverable-button")).toBeEnabled());
   });
 
-  it("opens the edit dialog from the Edit button", async () => {
+  it("opens the Edit Deliverable dialog from the Edit button", async () => {
     const user = userEvent.setup();
     const deliverable = buildDeliverable({ status: "Upcoming" });
     renderButtons(deliverable, "demos-admin");
 
     await user.click(await screen.findByTestId("edit-deliverable-button"));
 
-    expect(mockShowEditDeliverableDialog).toHaveBeenCalledWith(deliverable);
+    expect(await screen.findByText(EDIT_DELIVERABLE_DIALOG_TITLE)).toBeInTheDocument();
   });
 
-  it("opens the remove dialog from the Delete button", async () => {
+  it("opens the Remove Deliverable dialog from the Delete button", async () => {
     const user = userEvent.setup();
     const deliverable = buildDeliverable({ status: "Upcoming" });
     renderButtons(deliverable, "demos-cms-user");
@@ -159,10 +141,7 @@ describe("DeliverableManagementButtons", () => {
     await waitFor(() => expect(screen.getByTestId("delete-deliverable-button")).toBeEnabled());
     await user.click(screen.getByTestId("delete-deliverable-button"));
 
-    expect(mockShowRemoveDeliverableDialog).toHaveBeenCalledWith(
-      [deliverable.id],
-      expect.any(Function)
-    );
+    expect(await screen.findByText("Remove Deliverable")).toBeInTheDocument();
   });
 
   it("renders the Request Extension button for state users", () => {
@@ -235,10 +214,9 @@ describe("DeliverableManagementButtons", () => {
 
     await user.click(screen.getByTestId(REQUEST_EXTENSION_BUTTON_NAME));
 
-    expect(mockShowRequestExtensionDeliverableDialog).toHaveBeenCalledWith({
-      id: MOCK_DELIVERABLE_1.id,
-      dueDate: MOCK_DELIVERABLE_1.dueDate,
-    });
+    expect(await screen.findByTestId(REQUEST_EXTENSION_DIALOG_NAME)).toHaveTextContent(
+      REQUEST_EXTENSION_DIALOG_TITLE
+    );
   });
 
   it("does not open the Request Extension dialog when the button is disabled", async () => {
@@ -247,7 +225,7 @@ describe("DeliverableManagementButtons", () => {
 
     await user.click(screen.getByTestId(REQUEST_EXTENSION_BUTTON_NAME));
 
-    expect(mockShowRequestExtensionDeliverableDialog).not.toHaveBeenCalled();
+    expect(screen.queryByTestId(REQUEST_EXTENSION_DIALOG_NAME)).not.toBeInTheDocument();
   });
 
   it("toggles the edit and delete controls", async () => {
