@@ -59,9 +59,11 @@ export const Select = ({
           onChange={(e) => onSelect(e.target.value)}
           className={`${INPUT_BASE_CLASSES} ${SELECT_SPECIFIC_CLASSES} ${getInputColors(validationMessage)}`}
         >
-          <option data-testid={`${id}-option-empty`} value="">
-            {placeholder}
-          </option>
+          {!value && (
+            <option data-testid={`${id}-option-empty`} value="">
+              {placeholder}
+            </option>
+          )}
           {options.map((opt) => (
             <option key={opt.value} value={opt.value} data-testid={`${id}-option-${opt.value}`}>
               {opt.label}
