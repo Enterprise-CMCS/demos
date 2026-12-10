@@ -1,6 +1,5 @@
 import React from "react";
 import type { UserType } from "demos-server";
-
 import type { DeliverableTableRow, FormattedDeliverableTableRow } from "./DeliverableTable";
 import { Table, type TableProps } from "components/table/Table";
 import { KeywordSearch } from "components/table/search";
@@ -8,7 +7,7 @@ import { ColumnFilter } from "components/table/ColumnFilter";
 import { PaginationControls } from "components/table/PaginationControls";
 import { formatDeliverableFilterStatus, formatDeliverableStatus } from "./DeliverableTable";
 import { sortDeliverablesByDefault } from "util/sortDeliverables";
-import { getDeliverableFilterOptions } from "./deliverablesFilterOptions";
+import { getDeliverableFilterOptions } from "./DeliverablesFilterOptions";
 import { DeliverableActionButtons } from "./DeliverableActionButtons";
 import { DeliverableColumns } from "../columns/DeliverableColumns";
 
