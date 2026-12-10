@@ -23,6 +23,13 @@ type DeliverableColumnsProps = {
 
 const { createColumn, createSelectColumn } = getColumnBuilder<FormattedDeliverableTableRow>();
 
+const DETAIL_STATUS_OPTIONS = DELIVERABLE_STATUSES.filter((status) => status !== "Deleted").map(
+  (status) => ({
+    label: status,
+    value: status,
+  })
+);
+
 const COMBINED_STATUS_OPTIONS = [
   "Upcoming",
   "Upcoming - Extension Requested",
@@ -95,12 +102,7 @@ export function DeliverableColumns({
     },
     filterConfig: {
       filterType: "select",
-      options: isDemonstrationDetail
-        ? DELIVERABLE_STATUSES.filter((status) => status !== "Deleted").map((status) => ({
-            label: status,
-            value: status,
-          }))
-        : COMBINED_STATUS_OPTIONS,
+      options: isDemonstrationDetail ? DETAIL_STATUS_OPTIONS : COMBINED_STATUS_OPTIONS,
     },
   });
   const viewColumn = columnHelper.display({
