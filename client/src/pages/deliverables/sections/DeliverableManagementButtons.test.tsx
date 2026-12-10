@@ -5,9 +5,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DeliverableStatus } from "demos-server";
 
 import {
-  DeliverableButtons,
+  DeliverableManagementButtons,
   REQUEST_EXTENSION_BUTTON_NAME,
-} from "./DeliverableButtons";
+} from "./DeliverableManagementButtons";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
 import { DeliverableDetailsManagementDeliverable } from "../DeliverableDetailsManagementPage";
 import { TestProvider } from "test-utils/TestProvider";
@@ -52,14 +52,15 @@ const renderButtons = (
   render(
     <TestProvider currentUser={buildCurrentUser(personType)}>
       <DialogProvider>
-        <DeliverableButtons
+        <DeliverableManagementButtons
           deliverable={deliverable}
+          onDeleted={vi.fn()}
         />
       </DialogProvider>
     </TestProvider>
   );
 
-describe("DeliverableButtons", () => {
+describe("DeliverableManagementButtons", () => {
   beforeEach(() => {
     mockShowRequestExtensionDeliverableDialog.mockClear();
   });
@@ -147,5 +148,18 @@ describe("DeliverableButtons", () => {
     await user.click(screen.getByTestId(REQUEST_EXTENSION_BUTTON_NAME));
 
     expect(mockShowRequestExtensionDeliverableDialog).not.toHaveBeenCalled();
+  });
+
+  it("toggles the edit and delete controls", async () => {
+    const user = userEvent.setup();
+    renderButtons(buildDeliverable(), "demos-cms-user");
+
+    await user.click(screen.getByTestId("Toggle deliverable options"));
+    expect(screen.queryByTestId("edit-deliverable-button")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("delete-deliverable-button")).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId("Toggle deliverable options"));
+    expect(screen.getByTestId("edit-deliverable-button")).toBeInTheDocument();
+    expect(screen.getByTestId("delete-deliverable-button")).toBeInTheDocument();
   });
 });

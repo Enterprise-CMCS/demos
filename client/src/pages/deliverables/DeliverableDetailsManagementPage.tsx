@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { gql, useApolloClient, useQuery } from "@apollo/client";
+import { gql, useQuery } from "@apollo/client";
 import {
   Deliverable,
   DeliverableAction,
@@ -12,28 +12,13 @@ import {
 } from "demos-server";
 import { Loading } from "components/loading/Loading";
 import { getCurrentUser } from "components/user/UserContext";
-import { isDeliverableEditable } from "components/dialog/deliverable";
-import { useDialog } from "components/dialog/DialogContext";
-import {
-  DELIVERABLES_PAGE_QUERY,
-  STATE_USER_DELIVERABLES_PAGE_QUERY,
-} from "components/table/tables/DeliverableTable";
-import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
 import { CommentBox } from "./sections/comment_box";
 import { DeliverableInfoFields } from "./sections/DeliverableInfoFields";
 import { ExtensionRequestedNotice } from "./sections/ExtensionRequestedNotice";
 import { FileAndHistoryTabs } from "./fileAndHistoryTabs/FileAndHistoryTabs";
 import { PendingReviewNotice } from "./sections/PendingReviewNotice";
-import { DeliverableButtons } from "./sections/DeliverableButtons";
+import { DeliverableManagementButtons } from "./sections/DeliverableManagementButtons";
 import type { DeliverableFileRow } from "./sections/DeliverableFileTypes";
-import { EditAndDeleteButtonGroup } from "./sections/EditAndDeleteButtonGroup";
-
-// State users only get the Request Extension action; edit/delete is hidden for them.
-const EDIT_DELETE_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
-  "demos-admin",
-  "demos-cms-user",
-  "demos-cms-reviewer-user",
-]);
 
 // Restricted CMS users reach deliverables from the demonstration detail page, so Back returns there.
 const DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
@@ -53,7 +38,6 @@ export const DELIVERABLE_DETAILS_QUERY = gql`
       allowedDocumentTypes
       dueDate
       status
-      canBeDeleted
       demonstration {
         id
         name
@@ -136,7 +120,6 @@ export type DeliverableDetailsManagementDeliverable = Pick<
   | "dueDate"
   | "status"
   | "name"
-  | "canBeDeleted"
   | "latestSubmissionDate"
   | "resubmissionCount"
 > & {
@@ -172,9 +155,7 @@ export const DeliverableDetailsManagementPage: React.FC<{
   deliverableId: string;
 }> = ({ deliverableId }) => {
   const { currentUser } = getCurrentUser();
-  const { showEditDeliverableDialog, showRemoveDeliverableDialog } = useDialog();
   const navigate = useNavigate();
-  const client = useApolloClient();
 
   const { data, loading, error } = useQuery<{
     deliverable: DeliverableDetailsManagementDeliverable;
@@ -192,9 +173,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
     return <div>Deliverable not found.</div>;
   }
 
-  const isFinalized = !isDeliverableEditable(data.deliverable.status);
-  const canEditDelete = EDIT_DELETE_PERSON_TYPES.has(currentUser.person.personType);
-
   const getDeliverableListPath = () => {
     if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(currentUser.person.personType)) {
       const demonstrationId = data?.deliverable?.demonstration?.id;
@@ -209,21 +187,6 @@ export const DeliverableDetailsManagementPage: React.FC<{
     return "/";
   };
 
-  const handleDeleteDeliverable = () => {
-    showRemoveDeliverableDialog([data.deliverable.id], async () => {
-      await Promise.all([
-        client.query({ query: DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
-        client.query({ query: STATE_USER_DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
-        client.query({
-          query: DEMONSTRATION_DELIVERABLE_TAB,
-          variables: { id: data.deliverable.demonstration?.id },
-          fetchPolicy: "network-only",
-        }),
-      ]);
-      navigate(getDeliverableListPath());
-    });
-  };
-
   return (
     <div className="shadow-md bg-white p-[16px] h-full flex flex-col">
       <h1 className="text-[20px] font-bold mb-[24px] text-brand uppercase border-b pb-[8px]">
@@ -236,17 +199,10 @@ export const DeliverableDetailsManagementPage: React.FC<{
             onBack={() => navigate(getDeliverableListPath())}
             title={data.deliverable.name}
           />
-          <div className="flex items-start gap-2">
-            <DeliverableButtons deliverable={data.deliverable} />
-            {canEditDelete && (
-              <EditAndDeleteButtonGroup
-                onDelete={handleDeleteDeliverable}
-                onEdit={() => showEditDeliverableDialog(data.deliverable)}
-                deleteDisabled={isFinalized || !data.deliverable.canBeDeleted}
-                editDisabled={isFinalized}
-              />
-            )}
-          </div>
+          <DeliverableManagementButtons
+            deliverable={data.deliverable}
+            onDeleted={() => navigate(getDeliverableListPath())}
+          />
         </div>
         <PendingReviewNotice
           deliverableId={data.deliverable.id}

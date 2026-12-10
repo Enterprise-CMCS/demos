@@ -6,11 +6,11 @@ import {
 } from "pages/deliverables/DeliverableDetailsManagementPage";
 import { DELIVERABLES_PAGE_QUERY } from "components/table/tables/DeliverableTable";
 import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
+import { DELIVERABLE_CAN_BE_DELETED_QUERY } from "pages/deliverables/sections/DeliverableManagementButtons";
 
 export const MOCK_DELIVERABLE_1: DeliverableDetailsManagementDeliverable = {
   id: "1",
   name: "Mock Deliverable 1",
-  canBeDeleted: true,
   deliverableType: "Monitoring Report",
   allowedDocumentTypes: ["Monitoring Report", "General File"],
   demonstration: {
@@ -82,6 +82,14 @@ export const MOCK_DELIVERABLE_1: DeliverableDetailsManagementDeliverable = {
 };
 
 export const deliverableMocks: MockedResponse[] = [
+  {
+    request: {
+      query: DELIVERABLE_CAN_BE_DELETED_QUERY,
+      variables: { id: MOCK_DELIVERABLE_1.id },
+    },
+    result: { data: { deliverable: { id: MOCK_DELIVERABLE_1.id, canBeDeleted: true } } },
+    maxUsageCount: Number.POSITIVE_INFINITY,
+  },
   {
     request: {
       query: DEMONSTRATION_DELIVERABLE_TAB,
