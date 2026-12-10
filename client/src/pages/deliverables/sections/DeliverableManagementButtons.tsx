@@ -5,10 +5,6 @@ import { CircleButton, SecondaryButton } from "components/button";
 import { canRequestExtension, isDeliverableEditable } from "components/dialog/deliverable";
 import { useDialog } from "components/dialog/DialogContext";
 import { DeleteIcon, EditIcon, EllipsisIcon } from "components/icons";
-import {
-  DELIVERABLES_PAGE_QUERY,
-  STATE_USER_DELIVERABLES_PAGE_QUERY,
-} from "components/table/tables/DeliverableTable";
 import { getCurrentUser } from "components/user/UserContext";
 import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
 import { DeliverableDetailsManagementDeliverable } from "pages/deliverables/DeliverableDetailsManagementPage";
@@ -162,8 +158,6 @@ const DeleteDeliverableButton = ({
   const handleDeleteDeliverable = () => {
     showRemoveDeliverableDialog([deliverable.id], async () => {
       await Promise.all([
-        client.query({ query: DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
-        client.query({ query: STATE_USER_DELIVERABLES_PAGE_QUERY, fetchPolicy: "network-only" }),
         client.query({
           query: DEMONSTRATION_DELIVERABLE_TAB,
           variables: { id: deliverable.demonstration.id },
@@ -189,9 +183,7 @@ const DeleteDeliverableButton = ({
         </button>
       )}
       {!isFinalized && error && (
-        <div role="alert">
-          Error checking whether deliverable can be deleted: {error.message}
-        </div>
+        <div role="alert">Error checking whether deliverable can be deleted: {error.message}</div>
       )}
     </>
   );

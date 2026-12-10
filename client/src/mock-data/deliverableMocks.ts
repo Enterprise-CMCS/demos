@@ -4,7 +4,7 @@ import {
   DELIVERABLE_DETAILS_QUERY,
   DeliverableDetailsManagementDeliverable,
 } from "pages/deliverables/DeliverableDetailsManagementPage";
-import { DELIVERABLES_PAGE_QUERY } from "components/table/tables/DeliverableTable";
+import { DELIVERABLES_PAGE_QUERY } from "pages/deliverables/useDeliverables";
 import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
 import { DELIVERABLE_CAN_BE_DELETED_QUERY } from "pages/deliverables/sections/DeliverableManagementButtons";
 
@@ -122,7 +122,7 @@ export const deliverableMocks: MockedResponse[] = [
     },
     result: {
       data: {
-        deliverables: [{ ...MOCK_DELIVERABLE_1, canBeDeleted: true }],
+        deliverables: [{ ...MOCK_DELIVERABLE_1, __typename: "Deliverable", canBeDeleted: true }],
       },
     },
     maxUsageCount: Number.POSITIVE_INFINITY,

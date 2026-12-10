@@ -2,10 +2,7 @@ import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MockedResponse } from "@apollo/client/testing";
-import {
-  DELIVERABLES_PAGE_QUERY,
-  STATE_USER_DELIVERABLES_PAGE_QUERY,
-} from "components/table/tables/DeliverableTable";
+import { DELIVERABLES_PAGE_QUERY, STATE_USER_DELIVERABLES_PAGE_QUERY } from "./useDeliverables";
 import { DeliverablesPage } from "./DeliverablesPage";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
 import { mockUsers } from "mock-data/userMocks";
@@ -20,6 +17,7 @@ const CURRENT_USER_ID = "current-user-id";
 const MOCK_DELIVERABLE_TABLE_ROWS = [
   {
     ...MOCK_DELIVERABLE_1,
+    __typename: "Deliverable",
     cmsOwner: {
       ...MOCK_DELIVERABLE_1.cmsOwner,
       id: CURRENT_USER_ID,
@@ -27,6 +25,7 @@ const MOCK_DELIVERABLE_TABLE_ROWS = [
   },
   {
     ...MOCK_DELIVERABLE_1,
+    __typename: "Deliverable",
     id: "2",
     name: "Budget Neutrality Worksheet",
     cmsOwner: {
@@ -36,6 +35,7 @@ const MOCK_DELIVERABLE_TABLE_ROWS = [
   },
   {
     ...MOCK_DELIVERABLE_1,
+    __typename: "Deliverable",
     id: "3",
     name: "Quarterly Report For NYC Demonstration",
     cmsOwner: {
@@ -44,6 +44,14 @@ const MOCK_DELIVERABLE_TABLE_ROWS = [
     },
   },
 ];
+const STATE_USER_DELIVERABLE_TABLE_ROWS = MOCK_DELIVERABLE_TABLE_ROWS.map((deliverable) => ({
+  ...deliverable,
+  cmsOwner: { id: deliverable.cmsOwner.id },
+  demonstration: {
+    id: deliverable.demonstration.id,
+    name: deliverable.demonstration.name,
+  },
+}));
 
 const DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
   {
@@ -77,14 +85,14 @@ const STATE_USER_DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
                 role: "State Point of Contact",
                 demonstration: {
                   id: "assigned-demonstration",
-                  deliverables: MOCK_DELIVERABLE_TABLE_ROWS,
+                  deliverables: STATE_USER_DELIVERABLE_TABLE_ROWS,
                 },
               },
               {
                 role: "State Point of Contact",
                 demonstration: {
                   id: "second-assigned-demonstration",
-                  deliverables: [MOCK_DELIVERABLE_TABLE_ROWS[0]],
+                  deliverables: [STATE_USER_DELIVERABLE_TABLE_ROWS[0]],
                 },
               },
               {
@@ -94,6 +102,7 @@ const STATE_USER_DELIVERABLES_TABLE_MOCKS: MockedResponse[] = [
                   deliverables: [
                     {
                       ...MOCK_DELIVERABLE_1,
+                      __typename: "Deliverable",
                       id: "not-state-assigned",
                       name: "Unassigned Demonstration Deliverable",
                     },
@@ -308,7 +317,9 @@ describe("DeliverablesPage tab persistence", () => {
   it("shows state-user empty message when there are no deliverables", async () => {
     await renderStateDeliverablesPage(EMPTY_STATE_USER_DELIVERABLES_TABLE_MOCKS);
 
-    expect(screen.getByText("There are no assigned Deliverables at this time")).toBeInTheDocument();
+    expect(
+      await screen.findByText("There are no assigned Deliverables at this time")
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("button-deliverables")).not.toBeInTheDocument();
     expect(screen.queryByTestId("button-my-deliverables")).not.toBeInTheDocument();
   });
