@@ -21,8 +21,7 @@ export const DeliverableButtons = ({
 }) => {
   const { showRequestExtensionDeliverableDialog } = useDialog();
   const { currentUser } = getCurrentUser();
-  const userPersonType = currentUser.person.personType;
-  const canSeeRequestExtension = REQUEST_EXTENSION_PERSON_TYPES.has(userPersonType);
+  const canSeeRequestExtension = REQUEST_EXTENSION_PERSON_TYPES.has(currentUser.person.personType);
 
   const handleRequestExtension = () => {
     showRequestExtensionDeliverableDialog({

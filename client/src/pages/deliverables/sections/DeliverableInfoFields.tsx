@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { compareDesc } from "date-fns";
 import { BaseButton } from "components/button/BaseButton";
 import { ChevronDownIcon, ChevronLeftIcon } from "components/icons";
@@ -24,17 +24,17 @@ export const DeliverableInfoFields = ({
   deliverable,
   onBack,
   title,
-  showAdditionalDetails = false,
-  showAdditionalDetailsToggle = false,
-  onToggleAdditionalDetails,
 }: {
   deliverable: DeliverableDetailsManagementDeliverable;
   onBack?: () => void;
   title?: string;
-  showAdditionalDetails?: boolean;
-  showAdditionalDetailsToggle?: boolean;
-  onToggleAdditionalDetails?: () => void;
 }) => {
+  const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
+
+  const handleToggleAdditionalDetails = () => {
+    setShowAdditionalDetails((currentValue) => !currentValue);
+  };
+
   const latestExtension = [...deliverable.extensionRequests].sort((a, b) =>
     compareDesc(a.createdAt, b.createdAt)
   )[0];
@@ -56,10 +56,7 @@ export const DeliverableInfoFields = ({
     { label: "Resubmissions Requested", value: deliverable.resubmissionCount.toString() },
     { label: "CMS Owner", value: deliverable.cmsOwner.person.fullName },
   ];
-  const displayFields =
-    showAdditionalDetailsToggle && showAdditionalDetails
-      ? [...baseFields, ...additionalFields]
-      : baseFields;
+  const displayFields = showAdditionalDetails ? [...baseFields, ...additionalFields] : baseFields;
 
   const VerticalRule = () => (
     <div className="text-[18px] mt-0.5 font-title font-normal opacity-70" aria-hidden="true">
@@ -96,25 +93,21 @@ export const DeliverableInfoFields = ({
               {index < displayFields.length - 1 && <VerticalRule />}
             </React.Fragment>
           ))}
-          {showAdditionalDetailsToggle ? (
-            <>
-              <VerticalRule />
-              <button
-                type="button"
-                onClick={onToggleAdditionalDetails}
-                className="inline-flex items-center gap-[4px] text-action underline cursor-pointer underline-offset-2"
-              >
-                {showAdditionalDetails ? "Less Details" : "More Details"}
-                <span
-                  className={`transition-transform duration-200 ${
-                    showAdditionalDetails ? "rotate-180" : "rotate-0"
-                  }`}
-                >
-                  <ChevronDownIcon />
-                </span>
-              </button>
-            </>
-          ) : null}
+          <VerticalRule />
+          <button
+            type="button"
+            onClick={handleToggleAdditionalDetails}
+            className="inline-flex items-center gap-[4px] text-action underline cursor-pointer underline-offset-2"
+          >
+            {showAdditionalDetails ? "Less Details" : "More Details"}
+            <span
+              className={`transition-transform duration-200 ${
+                showAdditionalDetails ? "rotate-180" : "rotate-0"
+              }`}
+            >
+              <ChevronDownIcon />
+            </span>
+          </button>
         </div>
       </div>
     </div>
