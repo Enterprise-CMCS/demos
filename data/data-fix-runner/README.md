@@ -43,6 +43,31 @@ npm run demosdfx -- run <env> <file> [--apply]
 
 Timeout defaults are defined in `src/dataFix.ts`: `DATA_FIX_BODY_TIMEOUT_MS` limits the complete multi-statement SQL body, `DATA_FIX_STATEMENT_TIMEOUT_MS` limits each statement, `DATA_FIX_LOCK_TIMEOUT_MS` bounds each lock wait, and `DATA_FIX_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS` limits idle time in an open transaction. They apply in both dry-run and apply modes.
 
+## Generate
+
+Deterministically compile a central DML `.sql` file and fix metadata into a lint-verified `runner: demosdfx` forward and reverse pair under `server/src/data_fixes/<YYYYMMDD>_<TICKET>_<slug>/` (database-free):
+
+```sh
+npm run demosdfx -- generate \
+  --sql /path/to/central_fix.sql \
+  --meta /path/to/meta.json \
+  --ticket DEMOS-3152 \
+  --slug fix_example \
+  --author "Jane Doe" \
+  --data-owner "Product Owner" \
+  --environments "dev, test, impl, prod" \
+  --source "Jira DEMOS-3152" \
+  --expected-rows 1
+```
+
+- CLI flags override fields loaded from `--meta <json>`.
+- `--requires-migration` defaults to the latest migration folder in `server/src/model/migrations/` when omitted.
+- `--date <YYYYMMDD>` defaults to today's UTC date.
+- `--out-dir <dir>` overrides the default `server/src/data_fixes/` output directory.
+- `--dry-run` prints the generated file paths and SQL without writing to disk.
+- Existing output files are never overwritten unless `--force` is passed.
+- Every generated pair is validated in memory with `lintFile()` and `lintReversePairs()` before writing.
+
 ## Testing
 
 Unit, type, and lint checks (database-free):
