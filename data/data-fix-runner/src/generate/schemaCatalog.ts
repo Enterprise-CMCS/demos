@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { SchemaCatalog, TableSchema } from "./types";
+import type { ForeignKeyEdge, SchemaCatalog, TableSchema } from "./types";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..", "..");
 export const DEFAULT_MODELS_DIR = path.join(REPO_ROOT, "server", "src", "model");
@@ -104,12 +104,29 @@ function extractModelBlocks(source: string): RawModelBlock[] {
   return blocks;
 }
 
-function parseModelBlock(block: RawModelBlock, modelNames: Set<string>): TableSchema {
+function extractTableName(block: RawModelBlock): string {
+  for (const line of block.bodyLines) {
+    if (line.startsWith("@@")) {
+      const mapMatch = /@@map\(\s*"([^"]+)"\s*\)/.exec(line);
+      if (mapMatch) {
+        return mapMatch[1];
+      }
+    }
+  }
+  return block.modelName;
+}
+
+function parseModelBlock(
+  block: RawModelBlock,
+  modelNames: Set<string>,
+  modelToTable: Map<string, string>,
+): TableSchema {
   let tableName = block.modelName;
   const columns: string[] = [];
   const fieldToColumn = new Map<string, string>();
   const singleFieldPk: string[] = [];
   let compositePkFields: string[] = [];
+  const rawRelationEdges: { fields: string[]; targetModel: string }[] = [];
 
   for (const line of block.bodyLines) {
     if (line.startsWith("@@")) {
@@ -136,6 +153,19 @@ function parseModelBlock(block: RawModelBlock, modelNames: Set<string>): TableSc
     const baseType = rawType.replace(/[?[\]]+$/g, "");
     const isRelation = modelNames.has(baseType) || /@relation\b/.test(rest);
     if (isRelation) {
+      const relationMatch = /@relation\s*\(([^)]*)\)/.exec(rest);
+      if (relationMatch) {
+        const fieldsMatch = /\bfields\s*:\s*\[([^\]]+)\]/.exec(relationMatch[1]);
+        if (fieldsMatch) {
+          const fkFields = fieldsMatch[1]
+            .split(",")
+            .map((field) => field.trim())
+            .filter((field) => field !== "");
+          if (fkFields.length > 0) {
+            rawRelationEdges.push({ fields: fkFields, targetModel: baseType });
+          }
+        }
+      }
       continue;
     }
 
@@ -154,12 +184,78 @@ function parseModelBlock(block: RawModelBlock, modelNames: Set<string>): TableSc
       ? compositePkFields.map((field) => fieldToColumn.get(field) ?? field)
       : singleFieldPk;
 
+  const foreignKeys: ForeignKeyEdge[] = rawRelationEdges.map((edge) => ({
+    columns: edge.fields.map((field) => fieldToColumn.get(field) ?? field),
+    referencesTable: modelToTable.get(edge.targetModel) ?? edge.targetModel,
+  }));
+
   return {
     tableName,
     columns,
     primaryKey,
-    foreignKeys: [],
+    foreignKeys,
   };
+}
+
+export function sortTablesChildrenFirst(tableNames: string[], catalog: SchemaCatalog): string[] {
+  const uniqueTables: string[] = [];
+  const seen = new Set<string>();
+  for (const name of tableNames) {
+    if (!seen.has(name)) {
+      seen.add(name);
+      uniqueTables.push(name);
+    }
+  }
+  if (uniqueTables.length <= 1) {
+    return uniqueTables;
+  }
+
+  const indexByTable = new Map<string, number>(uniqueTables.map((name, idx) => [name, idx]));
+  const inDegree = new Map<string, number>(uniqueTables.map((name) => [name, 0]));
+  const parentsByChild = new Map<string, Set<string>>(uniqueTables.map((name) => [name, new Set()]));
+
+  for (const child of uniqueTables) {
+    const schema = catalog.tables.get(child);
+    if (!schema) {
+      continue;
+    }
+    const parents = parentsByChild.get(child)!;
+    for (const fk of schema.foreignKeys) {
+      const parent = fk.referencesTable;
+      if (parent !== child && seen.has(parent) && !parents.has(parent)) {
+        parents.add(parent);
+        inDegree.set(parent, (inDegree.get(parent) ?? 0) + 1);
+      }
+    }
+  }
+
+  const ready: string[] = uniqueTables.filter((name) => (inDegree.get(name) ?? 0) === 0);
+  const sorted: string[] = [];
+  const emitted = new Set<string>();
+
+  while (ready.length > 0) {
+    ready.sort((a, b) => (indexByTable.get(a) ?? 0) - (indexByTable.get(b) ?? 0));
+    const current = ready.shift()!;
+    sorted.push(current);
+    emitted.add(current);
+
+    for (const parent of parentsByChild.get(current) ?? []) {
+      const nextDegree = (inDegree.get(parent) ?? 0) - 1;
+      inDegree.set(parent, nextDegree);
+      if (nextDegree === 0) {
+        ready.push(parent);
+      }
+    }
+  }
+
+  // Fallback for any cyclic references: preserve input order for remaining tables.
+  for (const name of uniqueTables) {
+    if (!emitted.has(name)) {
+      sorted.push(name);
+    }
+  }
+
+  return sorted;
 }
 
 export function loadSchemaCatalog(modelsDir: string = DEFAULT_MODELS_DIR): SchemaCatalog {
@@ -172,10 +268,13 @@ export function loadSchemaCatalog(modelsDir: string = DEFAULT_MODELS_DIR): Schem
   }
 
   const modelNames = new Set(rawBlocks.map((block) => block.modelName));
+  const modelToTable = new Map<string, string>(
+    rawBlocks.map((block) => [block.modelName, extractTableName(block)]),
+  );
   const tables = new Map<string, TableSchema>();
 
   for (const block of rawBlocks) {
-    const schema = parseModelBlock(block, modelNames);
+    const schema = parseModelBlock(block, modelNames, modelToTable);
     tables.set(schema.tableName, schema);
   }
 

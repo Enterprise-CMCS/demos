@@ -1,4 +1,6 @@
+import { sortTablesChildrenFirst } from "./schemaCatalog";
 import type {
+  AnalyzedInsertStatement,
   AnalyzedStatement,
   AnalyzedUpdateStatement,
   GenerateMeta,
@@ -169,6 +171,80 @@ function planBijectiveUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSc
   };
 }
 
+function planStaticPkInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): ReversalStrategy {
+  if (stmt.hasOnConflictNothing) {
+    throw new Error(
+      `INSERT ... ON CONFLICT DO NOTHING on demos_app.${stmt.table} cannot be reversed by static PK DELETE because pre-existing rows may be skipped`,
+    );
+  }
+  if (tableSchema.primaryKey.length === 0) {
+    throw new Error(`table "demos_app.${stmt.table}" has no primary key defined in Prisma schema`);
+  }
+  if (!stmt.valuesRows || stmt.valuesRows.length === 0) {
+    throw new Error(
+      `INSERT on demos_app.${stmt.table} must specify explicit columns and static VALUES rows to extract primary keys`,
+    );
+  }
+
+  const pkTuples: Record<string, string>[] = [];
+  for (let rowIndex = 0; rowIndex < stmt.valuesRows.length; rowIndex += 1) {
+    const row = stmt.valuesRows[rowIndex];
+    const pkTuple: Record<string, string> = {};
+    for (const pk of tableSchema.primaryKey) {
+      const literal = row[pk];
+      if (!literal || literal === "NULL") {
+        throw new Error(
+          `INSERT on demos_app.${stmt.table} (row ${rowIndex + 1}) is missing a static literal for primary key column "${pk}"`,
+        );
+      }
+      pkTuple[pk] = literal;
+    }
+    pkTuples.push(pkTuple);
+  }
+
+  return {
+    kind: "fk-ordered-delete",
+    schema: stmt.schema,
+    table: stmt.table,
+    pkTuples,
+  };
+}
+
+function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog): ReversalStrategy[] {
+  const reversed = [...rawReversals].reverse();
+  const deleteSlots: number[] = [];
+  const deleteStrategies: Extract<ReversalStrategy, { kind: "fk-ordered-delete" }>[] = [];
+
+  for (let i = 0; i < reversed.length; i += 1) {
+    const strategy = reversed[i];
+    if (strategy.kind === "fk-ordered-delete") {
+      deleteSlots.push(i);
+      deleteStrategies.push(strategy);
+    }
+  }
+
+  if (deleteStrategies.length > 1) {
+    const orderedTables = sortTablesChildrenFirst(
+      deleteStrategies.map((strategy) => strategy.table),
+      catalog,
+    );
+    const tableRank = new Map<string, number>(orderedTables.map((table, idx) => [table, idx]));
+    const sortedDeletes = deleteStrategies
+      .map((strategy, originalIdx) => ({ strategy, originalIdx }))
+      .sort((a, b) => {
+        const rankDiff = (tableRank.get(a.strategy.table) ?? 0) - (tableRank.get(b.strategy.table) ?? 0);
+        return rankDiff !== 0 ? rankDiff : a.originalIdx - b.originalIdx;
+      })
+      .map((entry) => entry.strategy);
+
+    for (let i = 0; i < deleteSlots.length; i += 1) {
+      reversed[deleteSlots[i]] = sortedDeletes[i];
+    }
+  }
+
+  return reversed;
+}
+
 export function buildGenerationPlan(
   statements: AnalyzedStatement[],
   meta: GenerateMeta,
@@ -180,28 +256,28 @@ export function buildGenerationPlan(
   }
 
   const resolvedMeta = resolveGenerateMeta(meta, defaultMigration);
+  const rawReversals: ReversalStrategy[] = [];
+  const forwardSlices: string[] = [];
 
   for (const stmt of statements) {
     if (stmt.hasReturning) {
       throw new Error("central SQL must not include a RETURNING clause; the generator adds RETURNING automatically");
     }
-    validateTableAndColumns(stmt, catalog);
+    const tableSchema = validateTableAndColumns(stmt, catalog);
+    forwardSlices.push(stmt.rawSql);
+
+    if (stmt.operation === "update") {
+      rawReversals.push(planBijectiveUpdate(stmt, tableSchema));
+    } else if (stmt.operation === "insert") {
+      rawReversals.push(planStaticPkInsert(stmt, tableSchema));
+    } else {
+      throw new Error(
+        `${stmt.operation.toUpperCase()} statements are not yet supported; provide bijective UPDATE or static-PK INSERT statements`,
+      );
+    }
   }
 
-  if (statements.length !== 1) {
-    throw new Error("multi-statement central SQL is not yet supported; provide a single bijective UPDATE statement");
-  }
-
-  const stmt = statements[0];
-  if (stmt.operation !== "update") {
-    throw new Error(
-      `${stmt.operation.toUpperCase()} statements are not yet supported; provide a single bijective UPDATE statement`,
-    );
-  }
-
-  const tableSchema = catalog.tables.get(stmt.table)!;
-  const reversal = planBijectiveUpdate(stmt, tableSchema);
-
+  const reversals = orderReversals(rawReversals, catalog);
   const baseName = `${resolvedMeta.datePrefix}_${resolvedMeta.ticket}_${resolvedMeta.slug}`;
   const forwardFileName = `${baseName}.sql`;
   const reverseFileName = `${resolvedMeta.datePrefix}_${resolvedMeta.ticket}_revert_${resolvedMeta.slug}.sql`;
@@ -211,9 +287,9 @@ export function buildGenerationPlan(
     reverseFileName,
     folderName: baseName,
     meta: resolvedMeta,
-    forwardSlices: [stmt.rawSql],
+    forwardSlices,
     historyGuardTables: [],
-    reversals: [reversal],
+    reversals,
     warnings: [],
   };
 }
