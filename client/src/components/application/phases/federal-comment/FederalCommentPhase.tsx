@@ -81,7 +81,7 @@ const FederalCommentNotice: React.FC<{ phaseEndDate?: string; phaseComplete: boo
 
   const getNoticeContent = () => {
     if (!phaseEndDate) return null;
-    const daysLeft = differenceInCalendarDays(phaseEndDate, new Date());
+    const daysLeft = differenceInCalendarDays(parseISO(phaseEndDate), new Date());
     if (daysLeft > 1) {
       return {
         title: `${daysLeft} days left in Federal Comment Period`,
