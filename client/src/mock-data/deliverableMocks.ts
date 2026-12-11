@@ -2,8 +2,8 @@ import { MockedResponse } from "@apollo/client/testing";
 import { DELIVERABLE_DETAIL_HEADER_QUERY } from "pages/deliverables/DeliverableDetailHeader";
 import {
   DELIVERABLE_DETAILS_QUERY,
-  DeliverableDetailsManagementDeliverable,
-} from "pages/deliverables/DeliverableDetailsManagementPage";
+  type DeliverableDetailsManagementDeliverable,
+} from "pages/deliverables/useDeliverableDetails";
 import { DELIVERABLES_PAGE_QUERY } from "pages/deliverables/useDeliverables";
 import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
 import { DELIVERABLE_CAN_BE_DELETED_QUERY } from "pages/deliverables/sections/DeliverableManagementButtons";

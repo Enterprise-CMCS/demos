@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { compareDesc } from "date-fns";
 import { BaseButton } from "components/button/BaseButton";
 import { ChevronDownIcon, ChevronLeftIcon } from "components/icons";
-import type { DeliverableDetailsManagementDeliverable } from "../DeliverableDetailsManagementPage";
+import type { DeliverableDetailsManagementDeliverable } from "pages/deliverables/useDeliverableDetails";
 import { formatDateForDisplay } from "util/formatDate";
 
 export const DELIVERABLE_INFO_FIELDS_NAME = "deliverable-info-fields";

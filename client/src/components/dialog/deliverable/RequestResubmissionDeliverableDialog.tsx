@@ -11,7 +11,7 @@ import { DeliverableStatus } from "demos-server";
 import { formatDateForServer } from "util/formatDate";
 
 import { isBefore, isValid, parseISO, startOfDay } from "date-fns";
-import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/DeliverableDetailsManagementPage";
+import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/useDeliverableDetails";
 
 export const REQUEST_RESUBMISSION_DIALOG_TITLE = "Request Resubmission";
 export const REQUEST_RESUBMISSION_DIALOG_NAME = "request-resubmission-dialog";
