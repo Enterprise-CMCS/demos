@@ -345,6 +345,23 @@ describe("data-fix disposable PostgreSQL integration", () => {
   const writePair = (forwardBody: string, reverseBody = body(scope.applicationId, false)) =>
     writeFixPair(temporaryDirectory, scope, requiredMigration, forwardBody, reverseBody);
 
+  const generateIntegrationPair = (sql: string, slugPrefix: string, expectedRows: number) =>
+    generateDataFix({
+      sql,
+      meta: {
+        ticket: TICKET,
+        slug: `${slugPrefix}_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`,
+        datePrefix: "20261203",
+        author: "synthetic-integration-author",
+        dataOwner: "synthetic-integration-owner",
+        environments: "dev",
+        source: `local synthetic ${slugPrefix} integration test`,
+        expectedRows,
+        requiresMigration: requiredMigration,
+      },
+      outDir: temporaryDirectory,
+    });
+
   test("dry-runs, concurrently applies, retries, and reverses one persisted fix", async () => {
     const barrierId = Number.parseInt(scope.applicationId.replaceAll("-", "").slice(0, 7), 16);
     const fixtures = await writePair(body(scope.applicationId, true, barrierId));
@@ -504,22 +521,7 @@ SET is_migrated_from_pmda = true
 WHERE id = ${applicationIdLiteral}
   AND is_migrated_from_pmda = false;
 `;
-    const uniqueSlug = `gen_bijective_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
-    const generated = await generateDataFix({
-      sql: centralSql,
-      meta: {
-        ticket: TICKET,
-        slug: uniqueSlug,
-        datePrefix: "20261203",
-        author: "synthetic-integration-author",
-        dataOwner: "synthetic-integration-owner",
-        environments: "dev",
-        source: "local synthetic generator integration test",
-        expectedRows: 1,
-        requiresMigration: requiredMigration,
-      },
-      outDir: temporaryDirectory,
-    });
+    const generated = await generateIntegrationPair(centralSql, "gen_bijective", 1);
 
     const before = await integrationState(database, scope);
 
@@ -573,22 +575,7 @@ INSERT INTO demos_app.reference_configuration (id, reference_id, status_id)
 VALUES (${refConfigIdLit}, ${refIdLit}, '${statusId}');
 `;
 
-    const uniqueSlug = `gen_multi_ins_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
-    const generated = await generateDataFix({
-      sql: centralSql,
-      meta: {
-        ticket: TICKET,
-        slug: uniqueSlug,
-        datePrefix: "20261203",
-        author: "synthetic-integration-author",
-        dataOwner: "synthetic-integration-owner",
-        environments: "dev",
-        source: "local synthetic multi-insert integration test",
-        expectedRows: 2,
-        requiresMigration: requiredMigration,
-      },
-      outDir: temporaryDirectory,
-    });
+    const generated = await generateIntegrationPair(centralSql, "gen_multi_ins", 2);
 
     const countInserted = async () => {
       const refCount = await database.query<{ cnt: string }>(
@@ -615,5 +602,53 @@ VALUES (${refConfigIdLit}, ${refIdLit}, '${statusId}');
     assert.match(reversedRun.output, /reference_present_rows/);
     assert.match(reversedRun.output, /reference_configuration_present_rows/);
     assert.deepEqual(await countInserted(), { ref: 0, cfg: 0 });
+  });
+
+  test("generates a history-tracked DELETE pair and restores the deleted row on reverse", async () => {
+    const dateTypes = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.date_type ORDER BY id LIMIT 1",
+    );
+    assert.equal(dateTypes.rows.length, 1, "expected at least 1 seeded date_type row");
+    const dt1 = dateTypes.rows[0].id;
+    const origDate = "2026-04-20T04:00:00.000Z";
+
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dt1, origDate],
+    );
+
+    const appIdLit = quoteFixtureUuid(scope.applicationId);
+    const centralSql = `-- Remove synthetic application_date row
+DELETE FROM demos_app.application_date
+WHERE application_id = ${appIdLit}
+  AND date_type_id = '${dt1}';
+`;
+
+    const generated = await generateIntegrationPair(centralSql, "gen_hist_del", 1);
+
+    const readRow = async () => {
+      const res = await database.query<{ date_value: Date; is_migrated_from_pmda: boolean }>(
+        `SELECT date_value, is_migrated_from_pmda FROM demos_app.application_date
+         WHERE application_id = $1 AND date_type_id = $2`,
+        [scope.applicationId, dt1],
+      );
+      return res.rows[0]
+        ? { iso: res.rows[0].date_value.toISOString(), pmda: res.rows[0].is_migrated_from_pmda }
+        : null;
+    };
+
+    const before = await readRow();
+    assert.deepEqual(before, { iso: origDate, pmda: false });
+
+    const applied = await runFix(generated.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(applied.code, 0, applied.output);
+    assert.match(applied.output, /application_date_deleted_rows/);
+    assert.equal(await readRow(), null);
+
+    const reversedRun = await runFix(generated.reversePath, config, APPLY_OPTIONS);
+    assert.equal(reversedRun.code, 0, reversedRun.output);
+    assert.match(reversedRun.output, /application_date_restored_rows/);
+    assert.deepEqual(await readRow(), before);
   });
 });

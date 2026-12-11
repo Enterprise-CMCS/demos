@@ -206,6 +206,88 @@ describe("generateDataFix", () => {
     }
   });
 
+  test("generates history-guarded forward and history-restoring reverse SQL for history-tracked DELETE", async () => {
+    const sql =
+      "DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001';";
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+
+    expect(result.forwardSql).toContain("DO $$");
+    expect(result.forwardSql).toContain("SELECT 1 FROM demos_app.public_comment_history");
+    expect(result.forwardSql).toContain("WHERE modified_at = CURRENT_TIMESTAMP");
+
+    expect(result.reverseSql).toContain("FROM demos_app.data_fix_log");
+    expect(result.reverseSql).toContain(`WHERE file_name = '${result.forwardFileName}'`);
+    expect(result.reverseSql).toContain("INSERT INTO demos_app.public_comment (");
+    expect(result.reverseSql).toContain("FROM demos_app.public_comment_history AS history");
+    expect(result.reverseSql).toContain("WHERE history.modified_at = v_applied_at");
+    expect(result.reverseSql).toContain("AND history.revision_type = 'D'");
+
+    const forwardEvidence = trailingSelect(result.forwardSql);
+    const reverseEvidence = trailingSelect(result.reverseSql);
+    expect(forwardEvidence).toContain("demos_app.public_comment_history");
+    expect(forwardEvidence).toContain("revision_type = 'D'");
+    expect(forwardEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
+    expect(reverseEvidence).toContain("demos_app.public_comment_history");
+    expect(reverseEvidence).toContain("revision_type = 'I'");
+    expect(reverseEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
+  });
+
+  test("generates history-based reversal for non-bijective UPDATE on a history-tracked table", async () => {
+    const sql =
+      "UPDATE demos_app.amendment SET description = 'Updated note' " +
+      "WHERE id = '00000000-0000-4000-8000-000000000001';";
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+
+    expect(result.forwardSql).toContain("DO $$");
+    expect(result.forwardSql).toContain("SELECT 1 FROM demos_app.amendment_history");
+    expect(result.forwardSql).toContain("WHERE modified_at = CURRENT_TIMESTAMP");
+
+    expect(result.reverseSql).toContain("FROM demos_app.data_fix_log");
+    expect(result.reverseSql).toContain(`WHERE file_name = '${result.forwardFileName}'`);
+    expect(result.reverseSql).toContain("UPDATE demos_app.amendment AS target");
+    expect(result.reverseSql).toContain("WHERE cur.modified_at = v_applied_at");
+    expect(result.reverseSql).toContain("AND cur.revision_type = 'U'");
+    expect(result.reverseSql).toContain("AND p.revision_id < changed.first_revision_id");
+
+    for (const generatedSql of [result.forwardSql, result.reverseSql]) {
+      const evidence = trailingSelect(generatedSql);
+      expect(evidence).toContain("demos_app.amendment_history");
+      expect(evidence).toContain("revision_type = 'U'");
+      expect(evidence).toContain("modified_at = CURRENT_TIMESTAMP");
+    }
+  });
+
+  test("generates history-based reverse DELETE for dynamic-PK INSERT on a history-tracked table", async () => {
+    const sql =
+      "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at) " +
+      "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001', " +
+      "'00000000-0000-4000-8000-000000000002', 'Synthetic comment', CURRENT_TIMESTAMP);";
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+
+    expect(result.forwardSql).toContain("DO $$");
+    expect(result.forwardSql).toContain("SELECT 1 FROM demos_app.public_comment_history");
+    expect(result.forwardSql).toContain("WHERE modified_at = CURRENT_TIMESTAMP");
+
+    expect(result.reverseSql).toContain("FROM demos_app.data_fix_log");
+    expect(result.reverseSql).toContain(`WHERE file_name = '${result.forwardFileName}'`);
+    expect(result.reverseSql).toContain("DELETE FROM demos_app.public_comment AS target");
+    expect(result.reverseSql).toContain("FROM demos_app.public_comment_history AS h");
+    expect(result.reverseSql).toContain("WHERE h.modified_at = v_applied_at");
+    expect(result.reverseSql).toContain("AND h.revision_type = 'I'");
+
+    const forwardEvidence = trailingSelect(result.forwardSql);
+    const reverseEvidence = trailingSelect(result.reverseSql);
+    expect(forwardEvidence).toContain("demos_app.public_comment_history");
+    expect(forwardEvidence).toContain("revision_type = 'I'");
+    expect(forwardEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
+    expect(reverseEvidence).toContain("demos_app.public_comment_history");
+    expect(reverseEvidence).toContain("revision_type = 'D'");
+    expect(reverseEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
+  });
+
   test("avoids dollar-quote collisions when a multi-statement DO block contains $$", async () => {
     const sql = [
       "UPDATE demos_app.amendment SET description = 'Cost $$10' " +
@@ -314,43 +396,39 @@ describe("generateDataFix", () => {
       error: /unknown column/i,
     },
     {
-      name: "non-bijective UPDATE missing prior value",
-      sql: "UPDATE demos_app.application SET is_migrated_from_pmda = true WHERE id = '00000000-0000-4000-8000-000000000001';",
-      error: /not bijective/i,
+      name: "non-bijective UPDATE missing prior value on non-history table",
+      sql: "UPDATE demos_app.state SET name = 'New Name' WHERE id = 'MD';",
+      error: /not bijective.*has no history trigger/i,
     },
     {
-      name: "non-bijective UPDATE missing primary key",
-      sql: "UPDATE demos_app.application SET is_migrated_from_pmda = true WHERE is_migrated_from_pmda = false;",
-      error: /not bijective/i,
+      name: "non-bijective UPDATE missing primary key on non-history table",
+      sql: "UPDATE demos_app.state SET name = 'New Name' WHERE name = 'Maryland';",
+      error: /not bijective.*has no history trigger/i,
     },
     {
-      name: "INSERT without explicit column list",
-      sql:
-        "INSERT INTO demos_app.reference_configuration " +
-        "VALUES ('00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000010', 'draft');",
-      error: /must specify explicit columns and static VALUES rows to extract primary keys/,
+      name: "INSERT without explicit column list on non-history table",
+      sql: "INSERT INTO demos_app.state VALUES ('MD', 'Maryland', 3);",
+      error: /must specify explicit columns and static VALUES rows.*has no history trigger in history_triggers\.sql/,
     },
     {
-      name: "INSERT ... SELECT",
-      sql:
-        "INSERT INTO demos_app.reference_configuration (id, reference_id, status_id) " +
-        "SELECT id, reference_id, status_id FROM demos_app.reference_configuration;",
-      error: /must specify explicit columns and static VALUES rows to extract primary keys/,
+      name: "INSERT ... SELECT on non-history table",
+      sql: "INSERT INTO demos_app.state (id, name, region) SELECT id, name, region FROM demos_app.state;",
+      error: /must specify explicit columns and static VALUES rows.*has no history trigger in history_triggers\.sql/,
     },
     {
-      name: "INSERT missing static PK value",
-      sql:
-        "INSERT INTO demos_app.reference_configuration (id, reference_id, status_id) " +
-        "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000010', 'draft');",
-      error: /missing a static literal for primary key column "id"/,
+      name: "dynamic-PK INSERT on non-history table",
+      sql: "INSERT INTO demos_app.state (id, name, region) VALUES (gen_random_uuid()::text, 'Maryland', 3);",
+      error: /missing a static literal for primary key column "id".*has no history trigger in history_triggers\.sql/,
     },
     {
-      name: "INSERT ... ON CONFLICT DO NOTHING",
-      sql:
-        "INSERT INTO demos_app.reference_configuration (id, reference_id, status_id) " +
-        "VALUES ('00000000-0000-4000-8000-000000000020', '00000000-0000-4000-8000-000000000010', 'draft') " +
-        "ON CONFLICT DO NOTHING;",
-      error: /ON CONFLICT DO NOTHING.*cannot be reversed by static PK DELETE/,
+      name: "INSERT ... ON CONFLICT DO NOTHING on non-history table",
+      sql: "INSERT INTO demos_app.state (id, name, region) VALUES ('MD', 'Maryland', 3) ON CONFLICT DO NOTHING;",
+      error: /ON CONFLICT DO NOTHING.*cannot be reversed by static PK DELETE.*has no history trigger in history_triggers\.sql/,
+    },
+    {
+      name: "DELETE on non-history table",
+      sql: "DELETE FROM demos_app.state WHERE id = 'MD';",
+      error: /DELETE on demos_app\.state cannot be reversed deterministically.*has no history trigger in history_triggers\.sql/,
     },
     {
       name: "invalid ticket format",
