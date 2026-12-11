@@ -45,6 +45,7 @@ const createDemonstrationTypeUsageColumns = (onSelectTypeTag: (tagName: string) 
     filterConfig: {
       filterType: "select",
       options: [
+        { label: "All", value: "" },
         { label: "Approved", value: "Approved" },
         { label: "Pending", value: "Pending" },
       ],
