@@ -152,18 +152,14 @@ export function Table<T extends { id: string }>({
   const isBrowserRefresh = useIsBrowserRefresh();
 
   const shouldClearFiltersOnMount = React.useRef(
-    !!name &&
-      isBrowserRefresh &&
-      !handledRefreshStorageKeys.has(name)
+    !!name && isBrowserRefresh && !handledRefreshStorageKeys.has(name)
   );
 
   if (shouldClearFiltersOnMount.current && name) {
     handledRefreshStorageKeys.add(name);
   }
 
-  const storageKeyWithSuffix = name
-    ? `${name}${STORAGE_KEY_SUFFIX}`
-    : "";
+  const storageKeyWithSuffix = name ? `${name}${STORAGE_KEY_SUFFIX}` : "";
 
   const [storedState, setStoredState] =
     useSessionStorageJson<Partial<TableState>>(storageKeyWithSuffix);

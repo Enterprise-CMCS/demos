@@ -1,6 +1,6 @@
-import React, { useCallback, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { gql, useMutation, useQuery } from "@apollo/client";
+import React from "react";
+import { useNavigate } from "react-router-dom";
+import { gql, useQuery } from "@apollo/client";
 import {
   Deliverable,
   DeliverableAction,
@@ -11,47 +11,14 @@ import {
   Tag,
 } from "demos-server";
 import { Loading } from "components/loading/Loading";
-import { useToast } from "components/toast";
 import { getCurrentUser } from "components/user/UserContext";
-import { DELIVERABLE_REVIEW_STARTED_MESSAGE } from "util/messages";
-import { isDeliverableEditable } from "components/dialog/deliverable";
-import { useDialog } from "components/dialog/DialogContext";
 import { CommentBox } from "./sections/comment_box";
 import { DeliverableInfoFields } from "./sections/DeliverableInfoFields";
 import { ExtensionRequestedNotice } from "./sections/ExtensionRequestedNotice";
 import { FileAndHistoryTabs } from "./fileAndHistoryTabs/FileAndHistoryTabs";
 import { PendingReviewNotice } from "./sections/PendingReviewNotice";
-import { DeliverableButtons } from "./sections/DeliverableButtons";
+import { DeliverableManagementButtons } from "./sections/DeliverableManagementButtons";
 import type { DeliverableFileRow } from "./sections/DeliverableFileTypes";
-import { EditAndDeleteButtonGroup } from "./sections/EditAndDeleteButtonGroup";
-
-export const START_DELIVERABLE_REVIEW_MUTATION = gql`
-  mutation StartDeliverableReview($id: ID!) {
-    startDeliverableReview(id: $id) {
-      id
-      status
-    }
-  }
-`;
-
-const REVIEW_STARTER_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
-  "demos-admin",
-  "demos-cms-user",
-  "demos-cms-reviewer-user",
-]);
-
-const EXTENSION_REVIEWER_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
-  "demos-admin",
-  "demos-cms-user",
-  "demos-cms-reviewer-user",
-]);
-
-// State users only get the Request Extension action; edit/delete is hidden for them.
-const EDIT_DELETE_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
-  "demos-admin",
-  "demos-cms-user",
-  "demos-cms-reviewer-user",
-]);
 
 // Restricted CMS users reach deliverables from the demonstration detail page, so Back returns there.
 const DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
@@ -124,6 +91,8 @@ export const DELIVERABLE_DETAILS_QUERY = gql`
           actionTimestamp
         }
       }
+      latestSubmissionDate
+      resubmissionCount
       deliverableActions {
         id
         actionType
@@ -146,7 +115,13 @@ export const DELIVERABLE_DETAILS_QUERY = gql`
 
 export type DeliverableDetailsManagementDeliverable = Pick<
   Deliverable,
-  "id" | "deliverableType" | "dueDate" | "status" | "name"
+  | "id"
+  | "deliverableType"
+  | "dueDate"
+  | "status"
+  | "name"
+  | "latestSubmissionDate"
+  | "resubmissionCount"
 > & {
   allowedDocumentTypes: DocumentType[];
   demonstration: Pick<Demonstration, "id" | "name" | "expirationPlainDate"> & {
@@ -177,77 +152,16 @@ export type DeliverableDetailsManagementDeliverable = Pick<
 };
 
 export const DeliverableDetailsManagementPage: React.FC<{
-  deliverableId?: string;
-  onBack?: () => void;
-}> = ({ deliverableId, onBack }) => {
+  deliverableId: string;
+}> = ({ deliverableId }) => {
   const { currentUser } = getCurrentUser();
-  const { showSuccess, showError } = useToast();
-  const { showEditDeliverableDialog, showReviewExtensionDeliverableDialog } = useDialog();
   const navigate = useNavigate();
-  const { deliverableId: routeDeliverableId } = useParams<{ deliverableId?: string }>();
-  const resolvedDeliverableId = deliverableId ?? routeDeliverableId;
-
-  const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
 
   const { data, loading, error } = useQuery<{
     deliverable: DeliverableDetailsManagementDeliverable;
   }>(DELIVERABLE_DETAILS_QUERY, {
-    variables: { id: resolvedDeliverableId ?? "" },
-    skip: !resolvedDeliverableId,
+    variables: { id: deliverableId },
   });
-  const userPersonType = currentUser.person.personType;
-
-  const [startReviewTrigger, { loading: startReviewLoading }] = useMutation(
-    START_DELIVERABLE_REVIEW_MUTATION
-  );
-
-  const handleToggleAdditionalDetails = useCallback(() => {
-    setShowAdditionalDetails((currentValue) => !currentValue);
-  }, []);
-
-  const handleStartReview = useCallback(async () => {
-    if (!resolvedDeliverableId) return;
-    try {
-      await startReviewTrigger({
-        variables: { id: resolvedDeliverableId },
-        refetchQueries: [
-          { query: DELIVERABLE_DETAILS_QUERY, variables: { id: resolvedDeliverableId } },
-        ],
-        awaitRefetchQueries: true,
-      });
-      showSuccess(DELIVERABLE_REVIEW_STARTED_MESSAGE);
-    } catch (mutationError) {
-      console.error(mutationError);
-      showError("Unable to start deliverable review.");
-    }
-  }, [resolvedDeliverableId, startReviewTrigger, showSuccess, showError]);
-
-  const handleDeleteDeliverable = useCallback(() => {}, []);
-  const handleEditDeliverable = useCallback(() => {
-    if (data?.deliverable) {
-      showEditDeliverableDialog(data.deliverable);
-    }
-  }, [data?.deliverable, showEditDeliverableDialog]);
-
-  const handleBack = useCallback(() => {
-    if (onBack) {
-      onBack();
-      return;
-    }
-
-    if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(userPersonType)) {
-      const demonstrationId = data?.deliverable?.demonstration?.id;
-      if (!demonstrationId) {
-        throw new Error(
-          "Cannot navigate to demonstration deliverables without a demonstration id."
-        );
-      }
-      navigate(`/demonstrations/${demonstrationId}`);
-      return;
-    }
-
-    navigate("/");
-  }, [data?.deliverable?.demonstration?.id, navigate, onBack, userPersonType]);
 
   if (loading) {
     return <Loading />;
@@ -255,47 +169,22 @@ export const DeliverableDetailsManagementPage: React.FC<{
   if (error) {
     return <div>Error loading deliverable: {error.message}</div>;
   }
-  if (!resolvedDeliverableId || !data?.deliverable) {
+  if (!data?.deliverable) {
     return <div>Deliverable not found.</div>;
   }
-  const canStartReview =
-    REVIEW_STARTER_PERSON_TYPES.has(userPersonType) && data.deliverable.status === "Submitted";
-  const isFinalized = !isDeliverableEditable(data.deliverable.status);
 
-  const submitterName =
-    [...data.deliverable.deliverableActions]
-      .filter((action) => action.actionType === "Submitted Deliverable")
-      .sort(
-        (a, b) => new Date(b.actionTimestamp).getTime() - new Date(a.actionTimestamp).getTime()
-      )[0]?.userFullName ?? "State User";
+  const getDeliverableListPath = () => {
+    if (DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES.has(currentUser.person.personType)) {
+      const demonstrationId = data?.deliverable?.demonstration?.id;
+      if (!demonstrationId) {
+        throw new Error(
+          "Cannot navigate to demonstration deliverables without a demonstration id."
+        );
+      }
+      return `/demonstrations/${demonstrationId}`;
+    }
 
-  const pendingExtensionRequest =
-    data.deliverable.extensionRequests.find((e) => e.status === "Requested") ?? null;
-
-  const requestExtensionActions = data.deliverable.deliverableActions.filter(
-    (a) => a.actionType === "Requested Extension"
-  );
-  const extensionRequesterName =
-    requestExtensionActions[requestExtensionActions.length - 1]?.userFullName ?? "State User";
-
-  const canReviewExtension =
-    EXTENSION_REVIEWER_PERSON_TYPES.has(userPersonType) && pendingExtensionRequest !== null;
-  const canEditDelete = EDIT_DELETE_PERSON_TYPES.has(userPersonType);
-
-  const handleReviewExtensionRequest = () => {
-    if (!pendingExtensionRequest) return;
-    const { id, reasonCode, reasonDetails, initialDueDateAtRequest, originalDateRequested } =
-      pendingExtensionRequest;
-    showReviewExtensionDeliverableDialog({
-      id: data.deliverable.id,
-      extensionRequest: {
-        id,
-        reasonCode,
-        reasonDetails,
-        initialDueDateAtRequest,
-        originalDateRequested,
-      },
-    });
+    return "/";
   };
 
   return (
@@ -307,37 +196,24 @@ export const DeliverableDetailsManagementPage: React.FC<{
         <div className="flex justify-between items-start">
           <DeliverableInfoFields
             deliverable={data.deliverable}
-            onBack={handleBack}
+            onBack={() => navigate(getDeliverableListPath())}
             title={data.deliverable.name}
-            showAdditionalDetails={showAdditionalDetails}
-            showAdditionalDetailsToggle
-            onToggleAdditionalDetails={handleToggleAdditionalDetails}
           />
-          <div className="flex items-start gap-2">
-            <DeliverableButtons deliverable={data.deliverable} />
-            {canEditDelete ? (
-              <EditAndDeleteButtonGroup
-                onDelete={handleDeleteDeliverable}
-                onEdit={handleEditDeliverable}
-                deleteDisabled={isFinalized}
-                editDisabled={isFinalized}
-              />
-            ) : null}
-          </div>
+          <DeliverableManagementButtons
+            deliverable={data.deliverable}
+            onDeleted={() => navigate(getDeliverableListPath())}
+          />
         </div>
-        {canStartReview ? (
-          <PendingReviewNotice
-            submitterName={submitterName}
-            onStartReview={handleStartReview}
-            isSubmitting={startReviewLoading}
-          />
-        ) : null}
-        {canReviewExtension ? (
-          <ExtensionRequestedNotice
-            requesterName={extensionRequesterName}
-            onReviewRequest={handleReviewExtensionRequest}
-          />
-        ) : null}
+        <PendingReviewNotice
+          deliverableId={data.deliverable.id}
+          status={data.deliverable.status}
+          deliverableActions={data.deliverable.deliverableActions}
+        />
+        <ExtensionRequestedNotice
+          deliverableId={data.deliverable.id}
+          extensionRequests={data.deliverable.extensionRequests}
+          deliverableActions={data.deliverable.deliverableActions}
+        />
         <div className="flex w-full gap-2 flex-1">
           <div className="flex-1">
             <FileAndHistoryTabs deliverable={data.deliverable} />

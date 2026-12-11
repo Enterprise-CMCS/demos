@@ -49,24 +49,9 @@ export const DEMONSTRATION_DELIVERABLE_TAB = gql`
           id
           status
         }
-        deliverableActions {
-          id
-          actionType
-          actionTimestamp
-        }
-        # These are for determining if a deliverable can be deleted
-        cmsDocuments {
-          id
-        }
-        stateDocuments {
-          id
-        }
-        publicComments {
-          id
-        }
-        privateComments {
-          id
-        }
+        latestSubmissionDate
+        resubmissionCount
+        canBeDeleted
       }
     }
   }
