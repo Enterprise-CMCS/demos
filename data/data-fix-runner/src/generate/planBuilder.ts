@@ -11,6 +11,7 @@ import type {
   ReversalStrategy,
   SchemaCatalog,
   TableSchema,
+  TriggerEvent,
 } from "./types";
 
 const TICKET_PATTERN = /^DEMOS-\d+$/;
@@ -403,6 +404,47 @@ function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog
   return reversed;
 }
 
+function relevantTriggerEvents(operation: AnalyzedStatement["operation"]): TriggerEvent[] {
+  switch (operation) {
+    case "update":
+      return ["UPDATE"];
+    case "insert":
+      return ["INSERT", "DELETE"];
+    case "delete":
+      return ["DELETE", "INSERT"];
+    case "upsert":
+      return ["INSERT", "UPDATE", "DELETE"];
+  }
+}
+
+function collectTriggerWarnings(statements: AnalyzedStatement[], catalog: SchemaCatalog): string[] {
+  const warnings: string[] = [];
+  const seen = new Set<string>();
+
+  for (const stmt of statements) {
+    const triggers = catalog.triggersByTable.get(stmt.table);
+    if (!triggers || triggers.length === 0) {
+      continue;
+    }
+    const events = relevantTriggerEvents(stmt.operation);
+    for (const trigger of triggers) {
+      if (!trigger.events.some((event) => events.includes(event))) {
+        continue;
+      }
+      const key = `${trigger.tableName}:${trigger.triggerName}:${trigger.timing}:${trigger.events.join(",")}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      warnings.push(
+        `table demos_app.${trigger.tableName} has trigger "${trigger.triggerName}" (${trigger.timing} ${trigger.events.join(" OR ")}) in functions.sql; verify whether runner: psql with override: is required`,
+      );
+    }
+  }
+
+  return warnings;
+}
+
 export function buildGenerationPlan(
   statements: AnalyzedStatement[],
   meta: GenerateMeta,
@@ -446,6 +488,7 @@ export function buildGenerationPlan(
   }
 
   const reversals = orderReversals(rawReversals, catalog);
+  const warnings = collectTriggerWarnings(statements, catalog);
   const baseName = `${resolvedMeta.datePrefix}_${resolvedMeta.ticket}_${resolvedMeta.slug}`;
   const forwardFileName = `${baseName}.sql`;
   const reverseFileName = `${resolvedMeta.datePrefix}_${resolvedMeta.ticket}_revert_${resolvedMeta.slug}.sql`;
@@ -458,6 +501,6 @@ export function buildGenerationPlan(
     forwardSlices,
     historyGuardTables,
     reversals,
-    warnings: [],
+    warnings,
   };
 }
