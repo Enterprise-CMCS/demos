@@ -4,7 +4,7 @@
 -- environments:       prod
 -- expected_rows:      1
 -- source:             DEMOS-3152 request to remove the duplicate deliverable comment
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20261104004932_add_data_fix_log
 -- reverse:            20261201_DEMOS-3152_revert_remove_public_comment.sql
 

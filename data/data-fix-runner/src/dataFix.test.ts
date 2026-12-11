@@ -4,8 +4,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { Client } from "pg";
 
-import { getSecret } from "../lib/getSecret";
-import { fetchCACert } from "./testMigration";
+import { fetchCACert, getSecret } from "./rds";
 import {
   DATA_FIX_BODY_TIMEOUT_MS,
   DATA_FIX_IDLE_IN_TRANSACTION_SESSION_TIMEOUT_MS,
@@ -16,17 +15,17 @@ import {
 } from "./dataFix";
 
 vi.mock("pg");
-vi.mock("../lib/getSecret");
-vi.mock("./testMigration", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./testMigration")>()),
+vi.mock("./rds", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./rds")>()),
+  getSecret: vi.fn(),
   fetchCACert: vi.fn(),
 }));
 
 const FIXTURES = path.join(__dirname, "__fixtures__");
 const VALID_DIR = path.join(FIXTURES, "data_fixes", "valid");
 const MIGRATIONS_DIR = path.join(FIXTURES, "migrations");
-const DEMOSCTL_FIX = "20260101_DEMOS-1000_example_fix.sql";
-const DEMOSCTL_REVERSE = "20260101_DEMOS-1000_revert_example_fix.sql";
+const DEMOSDFX_FIX = "20260101_DEMOS-1000_example_fix.sql";
+const DEMOSDFX_REVERSE = "20260101_DEMOS-1000_revert_example_fix.sql";
 const PSQL_FIX = "20260102_DEMOS-1001_psql_style_fix.sql";
 const PSQL_REVERSE = "20260102_DEMOS-1001_revert_psql_style_fix.sql";
 
@@ -64,7 +63,7 @@ describe("dataFixLint", () => {
     writeTempFile(file, sql.replace(new RegExp(`^-- ${key}:.*$`, "m"), `-- ${key}: ${value}`));
   };
 
-  test("should pass the valid demosctl and psql fixtures and ignore README.md", async () => {
+  test("should pass the valid demosdfx and psql fixtures and ignore README.md", async () => {
     const sqlFiles = fs.readdirSync(VALID_DIR).filter((file) => file.endsWith(".sql"));
     expect(await dataFixLint(VALID_DIR, MIGRATIONS_DIR)).toEqual(0);
     expect(console.log).toHaveBeenCalledWith(`data fix lint passed for ${sqlFiles.length} file(s)`);
@@ -127,17 +126,17 @@ describe("dataFixLint", () => {
   });
 
   test("should not resolve a forward/reversal pair across subdirectories", async () => {
-    writeTempFixFile("forward", DEMOSCTL_FIX, fs.readFileSync(path.join(VALID_DIR, DEMOSCTL_FIX), "utf8"));
-    writeTempFixFile("reverse", DEMOSCTL_REVERSE, fs.readFileSync(path.join(VALID_DIR, DEMOSCTL_REVERSE), "utf8"));
+    writeTempFixFile("forward", DEMOSDFX_FIX, fs.readFileSync(path.join(VALID_DIR, DEMOSDFX_FIX), "utf8"));
+    writeTempFixFile("reverse", DEMOSDFX_REVERSE, fs.readFileSync(path.join(VALID_DIR, DEMOSDFX_REVERSE), "utf8"));
 
     expect(await lintTempDir()).toEqual(1);
-    expect(console.error).toHaveBeenCalledWith(`forward/${DEMOSCTL_FIX}: reverse file ${DEMOSCTL_REVERSE} not found`);
-    expect(console.error).toHaveBeenCalledWith(`reverse/${DEMOSCTL_REVERSE}: reverses file ${DEMOSCTL_FIX} not found`);
+    expect(console.error).toHaveBeenCalledWith(`forward/${DEMOSDFX_FIX}: reverse file ${DEMOSDFX_REVERSE} not found`);
+    expect(console.error).toHaveBeenCalledWith(`reverse/${DEMOSDFX_REVERSE}: reverses file ${DEMOSDFX_FIX} not found`);
   });
 
   test.each([
-    ["demosctl", DEMOSCTL_FIX, DEMOSCTL_REVERSE, PSQL_REVERSE],
-    ["psql", PSQL_FIX, PSQL_REVERSE, DEMOSCTL_REVERSE],
+    ["demosdfx", DEMOSDFX_FIX, DEMOSDFX_REVERSE, PSQL_REVERSE],
+    ["psql", PSQL_FIX, PSQL_REVERSE, DEMOSDFX_REVERSE],
   ])("should require a %s forward fix to name its actual reversal", async (_runner, fix, reverse, otherReverse) => {
     copyValidFixtures();
     replaceHeader(fix, "reverse", otherReverse);
@@ -147,8 +146,8 @@ describe("dataFixLint", () => {
   });
 
   test.each([
-    ["demosctl", DEMOSCTL_FIX, DEMOSCTL_REVERSE, PSQL_FIX],
-    ["psql", PSQL_FIX, PSQL_REVERSE, DEMOSCTL_FIX],
+    ["demosdfx", DEMOSDFX_FIX, DEMOSDFX_REVERSE, PSQL_FIX],
+    ["psql", PSQL_FIX, PSQL_REVERSE, DEMOSDFX_FIX],
   ])("should require a %s reversal to point at its actual forward fix", async (_runner, fix, reverse, otherFix) => {
     copyValidFixtures();
     replaceHeader(reverse, "reverses", otherFix);
@@ -161,7 +160,7 @@ describe("dataFixLint", () => {
     copyValidFixtures();
     const file = "20260101_DEMOS-1000_example_fix.sql";
     const sql = fs.readFileSync(path.join(tempDir, file), "utf8");
-    writeTempFile(file, `${sql}\nBEGIN;\n`);
+    writeTempFile(file, sql.replace("DO $$", "BEGIN;\nDO $$"));
 
     expect(await lintTempDir()).toEqual(1);
     expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/^20260101_DEMOS-1000_example_fix\.sql: /));
@@ -178,7 +177,7 @@ describe("dataFixLint", () => {
     expect(console.error).toHaveBeenCalledWith("data fix lint failed with 2 problem(s)");
   });
 
-  test("should fail a demosctl file when its migration folder is missing", async () => {
+  test("should fail a demosdfx file when its migration folder is missing", async () => {
     copyValidFixtures();
 
     expect(await dataFixLint(tempDir, path.join(tempDir, "no-migrations"))).toEqual(1);
@@ -205,8 +204,8 @@ describe("dataFix", () => {
   let clientErrorHandler: (error: Error) => void;
   let normalQuery: (query: string) => Promise<unknown>;
 
-  const fixPath = () => path.join(tempDir, DEMOSCTL_FIX);
-  const reversePath = () => path.join(tempDir, DEMOSCTL_REVERSE);
+  const fixPath = () => path.join(tempDir, DEMOSDFX_FIX);
+  const reversePath = () => path.join(tempDir, DEMOSDFX_REVERSE);
   const writeFix = (content: string) => fs.writeFileSync(fixPath(), content);
   const statements = () => vi.mocked(client.query).mock.calls.map(([query]) => query);
   const expectQueryOrder = (...queries: (string | RegExp)[]) => {
@@ -231,12 +230,12 @@ describe("dataFix", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     tempDir = fs.mkdtempSync(path.join(__dirname, "data-fix-runner-"));
-    sql = fs.readFileSync(path.join(VALID_DIR, DEMOSCTL_FIX), "utf8")
+    sql = fs.readFileSync(path.join(VALID_DIR, DEMOSDFX_FIX), "utf8")
       .replace("20260101000000_example_migration", migration);
-    reverseSql = fs.readFileSync(path.join(VALID_DIR, DEMOSCTL_REVERSE), "utf8")
+    reverseSql = fs.readFileSync(path.join(VALID_DIR, DEMOSDFX_REVERSE), "utf8")
       .replace("20260101000000_example_migration", migration);
     writeFix(sql);
-    fs.writeFileSync(path.join(tempDir, DEMOSCTL_REVERSE), reverseSql);
+    fs.writeFileSync(path.join(tempDir, DEMOSDFX_REVERSE), reverseSql);
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     client = new Client();
@@ -283,10 +282,10 @@ describe("dataFix", () => {
     mockQuery(async (query: string) => {
       if (query === sql) {
         noticeHandler({ message: "aggregate check passed" });
-        noticeHandler({ message: `dry run rolled back: ${DEMOSCTL_FIX}\nrows affected: 900` });
+        noticeHandler({ message: `dry run rolled back: ${DEMOSDFX_FIX}\nrows affected: 900` });
         return [
           { command: "UPDATE", rows: [] },
-          { command: "SELECT", rows: [{ remaining_old_rows: "0", untrusted: `already applied: ${DEMOSCTL_FIX}` }] },
+          { command: "SELECT", rows: [{ remaining_old_rows: "0", untrusted: `already applied: ${DEMOSDFX_FIX}` }] },
         ];
       }
       return normalQuery(query);
@@ -313,14 +312,14 @@ describe("dataFix", () => {
       "ROLLBACK",
     );
     expect(vi.mocked(client.query).mock.calls.find(([query]) => typeof query === "string" && query.includes("pg_advisory_xact_lock"))?.[1])
-      .toEqual([DEMOSCTL_FIX]);
+      .toEqual([DEMOSDFX_FIX]);
     expect(statements()).not.toContain("COMMIT");
     expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO demos_app.data_fix_log"), expect.any(Array));
     expect(vi.mocked(client.query).mock.calls.find(([query]) => query === sql)).toEqual([sql]);
     expect(console.log).toHaveBeenCalledWith("rows affected:", 2);
-    expect(console.log).toHaveBeenCalledWith("evidence:", [{ remaining_old_rows: "0", untrusted: `already applied: ${DEMOSCTL_FIX}` }]);
+    expect(console.log).toHaveBeenCalledWith("evidence:", [{ remaining_old_rows: "0", untrusted: `already applied: ${DEMOSDFX_FIX}` }]);
     expect(console.log).toHaveBeenCalledWith("notice:", "aggregate check passed");
-    expect(console.log).toHaveBeenCalledWith("dry run rolled back:", DEMOSCTL_FIX);
+    expect(console.log).toHaveBeenCalledWith("dry run rolled back:", DEMOSDFX_FIX);
     expect(console.error).not.toHaveBeenCalled();
     expect(client.connect).toHaveBeenCalledOnce();
     expect(client.end).toHaveBeenCalledOnce();
@@ -331,7 +330,7 @@ describe("dataFix", () => {
     expect(JSON.parse(result)).toEqual({
       version: 1,
       environment: "dev",
-      filename: DEMOSCTL_FIX,
+      filename: DEMOSDFX_FIX,
       mode: "dry-run",
       outcome: "rolled-back",
       rowsAffected: 2,
@@ -363,7 +362,7 @@ describe("dataFix", () => {
     );
     expect(calls[insertIndex][0]).toContain("reverse_file");
     expect(calls[insertIndex][1]).toEqual([
-      DEMOSCTL_FIX, checksum(), "DEMOS-1000", "dev", 2, DEMOSCTL_REVERSE, null,
+      DEMOSDFX_FIX, checksum(), "DEMOS-1000", "dev", 2, DEMOSDFX_REVERSE, null,
       applyOptions.gitCommit, applyOptions.appliedBy, applyOptions.approvedBy, applyOptions.buildUrl,
     ]);
     expect(statements().at(-1)).toEqual("COMMIT");
@@ -406,7 +405,7 @@ describe("dataFix", () => {
     expect(statements()).not.toContain(sql);
     expect(statements()).not.toContain("COMMIT");
     if (outcome === "matching") {
-      expect(console.log).toHaveBeenCalledWith("already applied:", DEMOSCTL_FIX);
+      expect(console.log).toHaveBeenCalledWith("already applied:", DEMOSDFX_FIX);
       expect(console.error).not.toHaveBeenCalled();
       expect(JSON.parse(fs.readFileSync(resultFile, "utf8"))).toMatchObject({
         outcome: "no-op",
@@ -416,7 +415,7 @@ describe("dataFix", () => {
       });
     } else {
       expect(console.error).toHaveBeenCalledWith(expect.stringContaining("different checksum"));
-      expect(console.log).not.toHaveBeenCalledWith("already applied:", DEMOSCTL_FIX);
+      expect(console.log).not.toHaveBeenCalledWith("already applied:", DEMOSDFX_FIX);
     }
   });
 
@@ -434,7 +433,7 @@ describe("dataFix", () => {
     expect(statements()).not.toContain("SET LOCAL ROLE demos_data_fix");
     expect(statements()).not.toContain("COMMIT");
     expectQueryOrder("BEGIN", /pg_advisory_xact_lock/, /SELECT checksum/, /SELECT reverse_file/, "ROLLBACK");
-    expect(client.query).toHaveBeenCalledWith(expect.stringMatching(/pg_advisory_xact_lock/), [DEMOSCTL_FIX]);
+    expect(client.query).toHaveBeenCalledWith(expect.stringMatching(/pg_advisory_xact_lock/), [DEMOSDFX_FIX]);
   });
 
   test("should report pair-lock timeouts as a safe retryable refusal", async () => {

@@ -6,7 +6,10 @@
     "@aws-sdk/client-s3": {
       "fast-xml-parser": "^5.3.6"
     },
-    "fast-uri": "^4.0.1"
+    "@graphql-tools/utils": "^12.0.2",
+    "effect": "^3.22.1",
+    "fast-uri": "^4.0.1",
+    "mysql2": "^3.25.0"
   },
   "dependencies": {
     "@apollo/server": "^5.5.2",

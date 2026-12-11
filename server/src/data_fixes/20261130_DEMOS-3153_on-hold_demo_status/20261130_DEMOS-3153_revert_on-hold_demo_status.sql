@@ -4,7 +4,7 @@
 -- environments:       prod
 -- expected_rows:      3
 -- source:             Reversal of the DEMOS-3153 demonstration status correction
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20261104004932_add_data_fix_log
 -- reverse:            none
 -- reverses:           20261130_DEMOS-3153_on-hold_demo_statuses.sql

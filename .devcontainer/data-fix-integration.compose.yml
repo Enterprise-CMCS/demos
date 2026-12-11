@@ -18,17 +18,17 @@ services:
       - data-fix-shared-library-node-modules:/workspaces/${WORKSPACE_DIRECTORY:?}/shared_library/node_modules
       - data-fix-shared-library-dist:/workspaces/${WORKSPACE_DIRECTORY:?}/shared_library/dist
       - data-fix-server-node-modules:/workspaces/${WORKSPACE_DIRECTORY:?}/server/node_modules
-      - data-fix-deployment-node-modules:/workspaces/${WORKSPACE_DIRECTORY:?}/deployment/node_modules
+      - data-fix-runner-node-modules:/workspaces/${WORKSPACE_DIRECTORY:?}/data/data-fix-runner/node_modules
     command:
       - bash
       - -euc
       - |
-        node --experimental-strip-types deployment/demosctl/commands/__fixtures__/dataFix.integrationTarget.ts
+        node --experimental-strip-types data/data-fix-runner/src/__fixtures__/dataFix.integrationTarget.ts
         npm ci --prefix shared_library
         npm ci --prefix server
-        npm ci --prefix deployment
+        npm ci --prefix data/data-fix-runner
         npm --prefix server run migrate:deploy
-        npm --prefix deployment run test:data-fix:integration
+        npm --prefix data/data-fix-runner run test:integration
 
   data-fix-postgres:
     build:
@@ -61,4 +61,4 @@ volumes:
   data-fix-shared-library-node-modules:
   data-fix-shared-library-dist:
   data-fix-server-node-modules:
-  data-fix-deployment-node-modules:
+  data-fix-runner-node-modules:

@@ -61,7 +61,6 @@ export function disposableDatabaseConfig(env: NodeJS.ProcessEnv): DisposableData
   };
 }
 
-// @ts-expect-error Node runs this standalone preflight as ESM before deployment dependencies are installed.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     disposableDatabaseConfig(process.env);

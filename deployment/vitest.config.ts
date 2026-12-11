@@ -9,7 +9,6 @@ export default defineConfig({
       "**/dist/**",
       "**/cypress/**",
       "**/.{idea,git,cache,output,temp}/**",
-      "./demosctl/commands/__fixtures__/dataFix.integration.test.ts",
     ],
     coverage: {
       provider: "v8",
