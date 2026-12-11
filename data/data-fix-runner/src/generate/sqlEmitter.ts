@@ -80,10 +80,7 @@ function joinOrPredicates(predicates: string[]): string {
 }
 
 const HISTORY_EVIDENCE_METRICS: Record<
-  Extract<
-    ReversalStrategy,
-    { kind: "history-restore-delete" | "history-restore-update" | "history-delete-inserted" }
-  >["kind"],
+  Extract<ReversalStrategy, { historyTable: string }>["kind"],
   Record<"forward" | "reverse", readonly (readonly [revisionType: string, suffix: string])[]>
 > = {
   "history-restore-delete": {
@@ -97,6 +94,16 @@ const HISTORY_EVIDENCE_METRICS: Record<
   "history-delete-inserted": {
     forward: [["I", "inserted_rows"]],
     reverse: [["D", "deleted_rows"]],
+  },
+  "history-restore-upsert": {
+    forward: [
+      ["I", "inserted_rows"],
+      ["U", "updated_rows"],
+    ],
+    reverse: [
+      ["D", "deleted_rows"],
+      ["U", "restored_rows"],
+    ],
   },
 };
 
@@ -156,11 +163,7 @@ function renderEvidenceSelect(
           formatRowPredicates(pkTuple, {}),
         );
       }
-    } else if (
-      strategy.kind === "history-restore-delete" ||
-      strategy.kind === "history-restore-update" ||
-      strategy.kind === "history-delete-inserted"
-    ) {
+    } else {
       for (const [revisionType, suffix] of HISTORY_EVIDENCE_METRICS[strategy.kind][direction]) {
         addMetric(
           `${strategy.schema}.${strategy.historyTable}:${revisionType}:${suffix}`,
@@ -171,8 +174,6 @@ function renderEvidenceSelect(
           "modified_at = CURRENT_TIMESTAMP",
         );
       }
-    } else {
-      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
     }
   }
 
@@ -184,12 +185,22 @@ function renderEvidenceSelect(
     whereClause: joinOrPredicates(entry.predicates),
   }));
 
-  if (metrics.length === 1) {
-    const [metric] = metrics;
+  const [firstMetric] = metrics;
+  const shareSingleSource = metrics.every(
+    (metric) =>
+      metric.schema === firstMetric.schema &&
+      metric.table === firstMetric.table &&
+      metric.whereClause === firstMetric.whereClause,
+  );
+  if (shareSingleSource) {
+    const selectClause =
+      metrics.length === 1
+        ? `SELECT ${firstMetric.countExpr} AS ${firstMetric.alias}`
+        : `SELECT\n${metrics.map((metric) => `  ${metric.countExpr} AS ${metric.alias}`).join(",\n")}`;
     return [
-      `SELECT ${metric.countExpr} AS ${metric.alias}`,
-      `FROM ${formatIdentifier(metric.schema)}.${formatIdentifier(metric.table)}`,
-      `WHERE ${metric.whereClause};`,
+      selectClause,
+      `FROM ${formatIdentifier(firstMetric.schema)}.${formatIdentifier(firstMetric.table)}`,
+      `WHERE ${firstMetric.whereClause};`,
     ].join("\n");
   }
 
@@ -324,6 +335,28 @@ function renderHistoryDeleteInserted(
   ].join("\n");
 }
 
+function renderHistoryRestoreUpsert(
+  strategy: Extract<ReversalStrategy, { kind: "history-restore-upsert" }>,
+): string[] {
+  return [
+    renderHistoryDeleteInserted({
+      kind: "history-delete-inserted",
+      schema: strategy.schema,
+      table: strategy.table,
+      historyTable: strategy.historyTable,
+      pkColumns: strategy.pkColumns,
+    }),
+    renderHistoryRestoreUpdate({
+      kind: "history-restore-update",
+      schema: strategy.schema,
+      table: strategy.table,
+      historyTable: strategy.historyTable,
+      pkColumns: strategy.pkColumns,
+      columns: strategy.columns,
+    }),
+  ];
+}
+
 function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
   const statements: string[] = [];
   for (const strategy of reversals) {
@@ -338,7 +371,7 @@ function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
     } else if (strategy.kind === "history-delete-inserted") {
       statements.push(renderHistoryDeleteInserted(strategy));
     } else {
-      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
+      statements.push(...renderHistoryRestoreUpsert(strategy));
     }
   }
   return statements;

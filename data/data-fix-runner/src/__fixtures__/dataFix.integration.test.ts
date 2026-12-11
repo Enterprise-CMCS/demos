@@ -651,4 +651,61 @@ WHERE application_id = ${appIdLit}
     assert.match(reversedRun.output, /application_date_restored_rows/);
     assert.deepEqual(await readRow(), before);
   });
+
+  test("generates a history-tracked UPSERT pair that deletes inserted rows and restores pre-existing rows on reverse", async () => {
+    const dateTypes = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.date_type ORDER BY id LIMIT 2",
+    );
+    assert.equal(dateTypes.rows.length, 2, "expected at least 2 seeded date_type rows");
+    const [dtExisting, dtNew] = dateTypes.rows.map((row) => row.id);
+
+    const originalExistingDate = "2026-04-20T04:00:00.000Z";
+    const updatedExistingDate = "2026-08-01T04:00:00.000Z";
+    const insertedNewDate = "2026-09-15T04:00:00.000Z";
+
+    // Pre-seed only dtExisting so the UPSERT updates dtExisting and inserts dtNew
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, originalExistingDate],
+    );
+
+    const appIdLit = quoteFixtureUuid(scope.applicationId);
+    const centralSql = `-- Mixed UPSERT: updates pre-existing row and inserts new row (DEMOS-3197 pattern)
+INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+VALUES
+  (${appIdLit}, '${dtExisting}', '${updatedExistingDate}'::timestamptz, CURRENT_TIMESTAMP),
+  (${appIdLit}, '${dtNew}', '${insertedNewDate}'::timestamptz, CURRENT_TIMESTAMP)
+ON CONFLICT (application_id, date_type_id)
+DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;
+`;
+
+    const generated = await generateIntegrationPair(centralSql, "gen_hist_ups", 2);
+
+    const readDates = async () => {
+      const res = await database.query<{ date_type_id: string; date_value: Date }>(
+        `SELECT date_type_id, date_value FROM demos_app.application_date
+         WHERE application_id = $1 AND date_type_id = ANY($2::text[]) ORDER BY date_type_id`,
+        [scope.applicationId, [dtExisting, dtNew]],
+      );
+      return res.rows.map((row) => ({ id: row.date_type_id, iso: row.date_value.toISOString() }));
+    };
+
+    assert.deepEqual(await readDates(), [{ id: dtExisting, iso: originalExistingDate }]);
+
+    const applied = await runFix(generated.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(applied.code, 0, applied.output);
+    assert.match(applied.output, /application_date_inserted_rows/);
+    assert.match(applied.output, /application_date_updated_rows/);
+    assert.deepEqual(await readDates(), [
+      { id: dtExisting, iso: updatedExistingDate },
+      { id: dtNew, iso: insertedNewDate },
+    ]);
+
+    const reversedRun = await runFix(generated.reversePath, config, APPLY_OPTIONS);
+    assert.equal(reversedRun.code, 0, reversedRun.output);
+    assert.match(reversedRun.output, /application_date_deleted_rows/);
+    assert.match(reversedRun.output, /application_date_restored_rows/);
+    assert.deepEqual(await readDates(), [{ id: dtExisting, iso: originalExistingDate }]);
+  });
 });
