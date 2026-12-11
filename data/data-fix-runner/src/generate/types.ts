@@ -10,17 +10,7 @@ export interface GenerateMeta {
   requiresMigration?: string;
 }
 
-export interface ResolvedGenerateMeta {
-  ticket: string;
-  slug: string;
-  datePrefix: string;
-  author: string;
-  dataOwner: string;
-  environments: string;
-  source: string;
-  expectedRows: number;
-  requiresMigration: string;
-}
+export type ResolvedGenerateMeta = Required<GenerateMeta>;
 
 export interface ForeignKeyEdge {
   columns: string[];
@@ -77,7 +67,6 @@ export interface AnalyzedInsertStatement {
   onConflictColumns: string[];
   valuesRows: Record<string, string | null>[] | null;
   hasOnConflictNothing: boolean;
-  hasWithClause: boolean;
   hasReturning: boolean;
 }
 
@@ -87,7 +76,6 @@ export interface AnalyzedDeleteStatement {
   table: string;
   rawSql: string;
   whereColumns: string[];
-  hasWithClause: boolean;
   hasReturning: boolean;
 }
 
