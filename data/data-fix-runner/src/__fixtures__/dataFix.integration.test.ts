@@ -345,6 +345,23 @@ describe("data-fix disposable PostgreSQL integration", () => {
   const writePair = (forwardBody: string, reverseBody = body(scope.applicationId, false)) =>
     writeFixPair(temporaryDirectory, scope, requiredMigration, forwardBody, reverseBody);
 
+  const generateIntegrationPair = (sql: string, slugPrefix: string, expectedRows: number) =>
+    generateDataFix({
+      sql,
+      meta: {
+        ticket: TICKET,
+        slug: `${slugPrefix}_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`,
+        datePrefix: "20261203",
+        author: "synthetic-integration-author",
+        dataOwner: "synthetic-integration-owner",
+        environments: "dev",
+        source: `local synthetic ${slugPrefix} integration test`,
+        expectedRows,
+        requiresMigration: requiredMigration,
+      },
+      outDir: temporaryDirectory,
+    });
+
   test("dry-runs, concurrently applies, retries, and reverses one persisted fix", async () => {
     const barrierId = Number.parseInt(scope.applicationId.replaceAll("-", "").slice(0, 7), 16);
     const fixtures = await writePair(body(scope.applicationId, true, barrierId));
@@ -504,22 +521,7 @@ SET is_migrated_from_pmda = true
 WHERE id = ${applicationIdLiteral}
   AND is_migrated_from_pmda = false;
 `;
-    const uniqueSlug = `gen_bijective_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
-    const generated = await generateDataFix({
-      sql: centralSql,
-      meta: {
-        ticket: TICKET,
-        slug: uniqueSlug,
-        datePrefix: "20261203",
-        author: "synthetic-integration-author",
-        dataOwner: "synthetic-integration-owner",
-        environments: "dev",
-        source: "local synthetic generator integration test",
-        expectedRows: 1,
-        requiresMigration: requiredMigration,
-      },
-      outDir: temporaryDirectory,
-    });
+    const generated = await generateIntegrationPair(centralSql, "gen_bijective", 1);
 
     const before = await integrationState(database, scope);
 
@@ -573,22 +575,7 @@ INSERT INTO demos_app.reference_configuration (id, reference_id, status_id)
 VALUES (${refConfigIdLit}, ${refIdLit}, '${statusId}');
 `;
 
-    const uniqueSlug = `gen_multi_ins_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
-    const generated = await generateDataFix({
-      sql: centralSql,
-      meta: {
-        ticket: TICKET,
-        slug: uniqueSlug,
-        datePrefix: "20261203",
-        author: "synthetic-integration-author",
-        dataOwner: "synthetic-integration-owner",
-        environments: "dev",
-        source: "local synthetic multi-insert integration test",
-        expectedRows: 2,
-        requiresMigration: requiredMigration,
-      },
-      outDir: temporaryDirectory,
-    });
+    const generated = await generateIntegrationPair(centralSql, "gen_multi_ins", 2);
 
     const countInserted = async () => {
       const refCount = await database.query<{ cnt: string }>(
@@ -638,22 +625,7 @@ WHERE application_id = ${appIdLit}
   AND date_type_id = '${dt1}';
 `;
 
-    const uniqueSlug = `gen_hist_del_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
-    const generated = await generateDataFix({
-      sql: centralSql,
-      meta: {
-        ticket: TICKET,
-        slug: uniqueSlug,
-        datePrefix: "20261203",
-        author: "synthetic-integration-author",
-        dataOwner: "synthetic-integration-owner",
-        environments: "dev",
-        source: "local synthetic history-delete integration test",
-        expectedRows: 1,
-        requiresMigration: requiredMigration,
-      },
-      outDir: temporaryDirectory,
-    });
+    const generated = await generateIntegrationPair(centralSql, "gen_hist_del", 1);
 
     const readRow = async () => {
       const res = await database.query<{ date_value: Date; is_migrated_from_pmda: boolean }>(

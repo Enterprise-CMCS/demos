@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { REPO_ROOT, listEntries } from "../dataFixLint";
 import type { ForeignKeyEdge, HistoryTableInfo, SchemaCatalog, TableSchema } from "./types";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..", "..");
 export const DEFAULT_MODELS_DIR = path.join(REPO_ROOT, "server", "src", "model");
 export const DEFAULT_HISTORY_TRIGGERS_PATH = path.join(
   REPO_ROOT,
@@ -19,15 +19,7 @@ interface RawModelBlock {
 }
 
 function collectPrismaFiles(dir: string): string[] {
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return [];
-    }
-    throw error;
-  }
+  const entries = listEntries(dir);
 
   const files: string[] = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
@@ -128,7 +120,7 @@ function parseModelBlock(
   modelNames: Set<string>,
   modelToTable: Map<string, string>,
 ): TableSchema {
-  let tableName = block.modelName;
+  const tableName = modelToTable.get(block.modelName) ?? block.modelName;
   const columns: string[] = [];
   const fieldToColumn = new Map<string, string>();
   const singleFieldPk: string[] = [];
@@ -137,10 +129,6 @@ function parseModelBlock(
 
   for (const line of block.bodyLines) {
     if (line.startsWith("@@")) {
-      const mapMatch = /@@map\(\s*"([^"]+)"\s*\)/.exec(line);
-      if (mapMatch) {
-        tableName = mapMatch[1];
-      }
       const idMatch = /@@id\(\s*\[([^\]]+)\]/.exec(line);
       if (idMatch) {
         compositePkFields = idMatch[1]
@@ -310,17 +298,20 @@ export function parseHistoryTriggersSql(source: string): Map<string, HistoryTabl
   return historyByTable;
 }
 
-function loadHistoryTriggers(historyTriggersPath: string): Map<string, HistoryTableInfo> {
-  let source: string;
+function readOptionalFile(filePath: string): string | undefined {
   try {
-    source = fs.readFileSync(historyTriggersPath, "utf8");
+    return fs.readFileSync(filePath, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return new Map();
+      return undefined;
     }
     throw error;
   }
-  return parseHistoryTriggersSql(source);
+}
+
+function loadHistoryTriggers(historyTriggersPath: string): Map<string, HistoryTableInfo> {
+  const source = readOptionalFile(historyTriggersPath);
+  return source === undefined ? new Map() : parseHistoryTriggersSql(source);
 }
 
 export function loadSchemaCatalog(
