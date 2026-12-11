@@ -29,10 +29,9 @@ import {
   __createDemonstration,
   __updateDemonstration,
 } from "./model/demonstration/demonstrationResolvers.js";
-import { __updateAmendment } from "./model/amendment/amendmentResolvers.js";
 import { __updateExtension } from "./model/extension/extensionResolvers.js";
 import { __setApplicationDates } from "./model/applicationDate/applicationDateResolvers.js";
-import { GraphQLContext } from "./auth";
+import { ContextUser, GraphQLContext } from "./auth";
 import { getManyApplications } from "./model/application";
 import {
   approveDeliverableExtension,
@@ -48,7 +47,7 @@ import {
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Deliverable, Prisma, Deliverable as PrismaDeliverable } from "@prisma/client";
 import { selectDeliverableExtension } from "./model/deliverableExtension/queries";
-import { createAmendment } from "./model/amendment";
+import { createAmendment, updateAmendment } from "./model/amendment";
 import { createExtension } from "./model/extension";
 import { formatDateToPlainDate } from "./dateUtilities";
 
@@ -853,6 +852,14 @@ async function seedAmendments() {
     where: { statusId: "Approved" },
   });
 
+  // The data layer authorizes every create and update, so the seeder needs a user who can see all
+  // demonstrations and amendments
+  const user = {
+    id: BYPASS_USER_ID,
+    personTypeId: "demos-admin",
+    permissions: ["View All Demonstrations", "View All Amendments"],
+  } as ContextUser;
+
   for (let i = 0; i < amendmentCount; i++) {
     try {
       const createInput: Pick<
@@ -864,7 +871,7 @@ async function seedAmendments() {
         description: faker.lorem.sentence(),
         signatureLevelId: sampleFromArray([...AMENDMENT_SIGNATURE_LEVELS, undefined], 1)[0],
       };
-      await createAmendment(createInput);
+      await createAmendment(createInput, user);
     } catch (error) {
       console.error(`Error creating amendment: ${error}`);
     }
@@ -875,11 +882,7 @@ async function seedAmendments() {
     const updatePayload: UpdateAmendmentInput = {
       effectivePlainDate: formatDateToPlainDate(randomDates["start"]),
     };
-    const updateInput = {
-      id: amendment.id,
-      input: updatePayload,
-    };
-    await __updateAmendment(undefined, updateInput);
+    await updateAmendment(amendment.id, updatePayload, user);
   }
 }
 

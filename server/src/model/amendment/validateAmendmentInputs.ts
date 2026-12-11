@@ -1,16 +1,14 @@
+import { ContextUser } from "../../auth";
 import { cleanErrorsAndThrow } from "../../errors/cleanErrorsAndThrow";
 import { PrismaTransactionClient } from "../../prismaClient";
-import { getApplication } from "../application";
-import { checkDemonstrationStatus } from "../demonstration";
+import { checkDemonstrationStatus, getDemonstration } from "../demonstration";
 
 export async function validateCreateAmendmentInput(
   input: { demonstrationId: string },
-  tx: PrismaTransactionClient
+  user: ContextUser,
+  tx?: PrismaTransactionClient
 ): Promise<void> {
-  const demonstration = await getApplication(input.demonstrationId, {
-    applicationTypeId: "Demonstration",
-    tx: tx,
-  });
+  const demonstration = await getDemonstration({ id: input.demonstrationId }, user, tx);
 
   const errors: (string | undefined)[] = [];
   errors.push(checkDemonstrationStatus(demonstration, "amendment"));
