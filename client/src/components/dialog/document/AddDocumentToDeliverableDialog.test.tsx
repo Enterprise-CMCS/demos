@@ -3,7 +3,7 @@ import "@testing-library/jest-dom";
 import React from "react";
 
 import { ToastProvider } from "components/toast/ToastContext";
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
@@ -11,22 +11,20 @@ import { DocumentType } from "demos-server";
 
 import { AddDocumentToDeliverableDialog } from "./AddDocumentToDeliverableDialog";
 
+vi.mock("@apollo/client", async () => {
+  const actual = await vi.importActual("@apollo/client");
+  return {
+    ...actual,
+    useMutation: () => [mockMutationFn, { loading: false }],
+    useLazyQuery: () => [vi.fn(), { loading: false }],
+    useApolloClient: () => ({
+      refetchQueries: mockRefetchQueries,
+    }),
+  };
+});
+
 const mockMutationFn = vi.fn();
 const mockRefetchQueries = vi.fn();
-
-beforeEach(() => {
-  vi.mock("@apollo/client", async () => {
-    const actual = await vi.importActual("@apollo/client");
-    return {
-      ...actual,
-      useMutation: () => [mockMutationFn, { loading: false }],
-      useLazyQuery: () => [vi.fn(), { loading: false }],
-      useApolloClient: () => ({
-        refetchQueries: mockRefetchQueries,
-      }),
-    };
-  });
-});
 
 afterEach(() => {
   vi.resetModules();

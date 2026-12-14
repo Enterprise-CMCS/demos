@@ -13,9 +13,8 @@ import { TablesSandbox } from "pages/debug/TablesSandbox";
 import { isLocalDevelopment } from "config/env";
 import { DemosLayoutProvider } from "./DemosLayoutProvider";
 import { DocumentDetailPage } from "pages/DocumentDetails/DocumentDetail";
-import { DeliverablesPage } from "pages/DeliverablesPage";
+import { DeliverablesPage } from "pages/deliverables/DeliverablesPage";
 import { ReportsPage } from "pages/ReportsPage";
-import { DeliverableDetailsManagementPage } from "pages/deliverables/DeliverableDetailsManagementPage";
 import { AdminPage } from "pages/admin/AdminPage";
 import { RequireRole } from "./RequireRole";
 import { PersonType } from "demos-server";
@@ -25,6 +24,7 @@ import { DemonstrationDetailHeader } from "pages/DemonstrationDetail/Demonstrati
 import { DeliverableDetailHeader } from "pages/deliverables/DeliverableDetailHeader";
 import { AdminHeader } from "pages/admin/AdminHeader";
 import { ReferencesHeader } from "pages/references/ReferencesHeader";
+import { DeliverableDetailsRoute } from "router/routes/DeliverableDetailsRoute";
 
 const ALL_ROUTES_ACCESS_ROLES: PersonType[] = [
   "demos-admin",
@@ -112,7 +112,7 @@ export const DemosRouter: React.FC = () => {
                   path="deliverables/:deliverableId"
                   element={
                     <RequireRole allowedRoles={DELIVERABLES_ACCESS_ROLES}>
-                      <DeliverableDetailsManagementPage />
+                      <DeliverableDetailsRoute />
                     </RequireRole>
                   }
                 />

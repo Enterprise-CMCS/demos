@@ -10,6 +10,11 @@ import { ReportsTable, AVAILABLE_REPORT_TYPES } from "components/table/tables/Re
 
 vi.mock("@apollo/client/react/hooks/useMutation");
 vi.mock("hooks/useTriggerDownload");
+vi.mock("components/toast", () => ({
+  useToast: () => ({
+    showError: vi.fn(),
+  }),
+}));
 
 describe("ReportsTable", () => {
   const mockGenerateReport = vi.fn();
@@ -26,12 +31,6 @@ describe("ReportsTable", () => {
     vi.mocked(useTriggerDownload).mockReturnValue({
       triggerDownload: mockTriggerDownload,
     });
-
-    vi.mock("components/toast", () => ({
-      useToast: () => ({
-        showError: vi.fn(),
-      }),
-    }));
   });
 
   const setup = () => render(<ReportsTable />);

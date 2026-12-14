@@ -4,16 +4,11 @@ import { cmsMockUser, cmsReviewerMockUser, readonlyMockUser } from "mock-data/us
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import {
-  DeliverableTable,
-  formatDeliverableStatus,
-  getLatestSubmissionDate,
-} from "./DeliverableTable";
-import { DELIVERABLE_CANT_DELETE_HAS_FILES } from "./DeliverableActionButtons";
+import { DeliverableTable, formatDeliverableStatus } from "./DeliverableTable";
+import { DELIVERABLE_CANT_DELETE } from "./DeliverableActionButtons";
 import { sortDeliverablesByDefault } from "util/sortDeliverables";
 import type { DeliverableTableRow } from "./DeliverableTable";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
-import { formatDateForDisplay } from "util/formatDate";
 import { TestProvider } from "test-utils/TestProvider";
 import { UserType } from "demos-server";
 
@@ -27,7 +22,9 @@ const BASE_DELIVERABLE_ROW = {
   ...MOCK_DELIVERABLE_1,
   stateDocuments: [],
   cmsDocuments: [],
-  deliverableActions: [],
+  latestSubmissionDate: null,
+  resubmissionCount: 0,
+  canBeDeleted: true,
 };
 
 const MOCK_DELIVERABLE_TABLE_ROWS = [
@@ -237,7 +234,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Accepted",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [],
       })
     ).toBe("Accepted");
@@ -245,7 +242,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Approved",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [
           {
             id: "1",
@@ -258,13 +255,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Received and Filed",
-        deliverableActions: [
-          {
-            id: "1",
-            actionType: "Requested Resubmission",
-            actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-          },
-        ],
+        resubmissionCount: 1,
         extensionRequests: [
           {
             id: "1",
@@ -279,7 +270,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Submitted",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [],
       })
     ).toBe("Submitted");
@@ -289,7 +280,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Submitted",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [
           {
             id: "1",
@@ -304,18 +295,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Submitted",
-        deliverableActions: [
-          {
-            id: "1",
-            actionType: "Requested Resubmission",
-            actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-          },
-          {
-            id: "2",
-            actionType: "Requested Resubmission",
-            actionTimestamp: new Date("2024-01-02T00:00:00Z"),
-          },
-        ],
+        resubmissionCount: 2,
         extensionRequests: [],
       })
     ).toBe("Submitted (2)");
@@ -325,13 +305,7 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Under CMS Review",
-        deliverableActions: [
-          {
-            id: "1",
-            actionType: "Requested Resubmission",
-            actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-          },
-        ],
+        resubmissionCount: 1,
         extensionRequests: [
           {
             id: "1",
@@ -346,29 +320,13 @@ describe("DeliverableTable", () => {
     expect(
       formatDeliverableStatus({
         status: "Submitted",
-        deliverableActions: [],
+        resubmissionCount: 0,
         extensionRequests: [
           {
             id: "1",
             status: "Approved",
           },
         ],
-      })
-    ).toBe("Submitted");
-  });
-
-  it("ignores non-resubmission deliverable actions", () => {
-    expect(
-      formatDeliverableStatus({
-        status: "Submitted",
-        deliverableActions: [
-          {
-            id: "1",
-            actionType: "Created Deliverable Slot",
-            actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-          },
-        ],
-        extensionRequests: [],
       })
     ).toBe("Submitted");
   });
@@ -530,11 +488,11 @@ describe("DeliverableTable demos-state-user view mode", () => {
 describe("DeliverableTable Remove action", () => {
   const FINALIZED_ROWS: DeliverableTableRow[] = [
     { ...BASE_DELIVERABLE_ROW, id: "active", status: "Upcoming" },
-    { ...BASE_DELIVERABLE_ROW, id: "approved", status: "Approved" },
-    { ...BASE_DELIVERABLE_ROW, id: "accepted", status: "Accepted" },
+    { ...BASE_DELIVERABLE_ROW, id: "approved", status: "Approved", canBeDeleted: false },
+    { ...BASE_DELIVERABLE_ROW, id: "accepted", status: "Accepted", canBeDeleted: false },
   ];
 
-  it("disables Remove when the only selected row is finalized", async () => {
+  it("disables Remove when the only selected row cannot be deleted", async () => {
     renderComponent(cmsMockUser, { deliverables: FINALIZED_ROWS, viewMode: "demos-cms-user" });
     const user = userEvent.setup();
 
@@ -542,10 +500,10 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
-  it("disables Remove when any of multiple selected rows is finalized", async () => {
+  it("disables Remove when any of multiple selected rows cannot be deleted", async () => {
     renderComponent(cmsMockUser, { deliverables: FINALIZED_ROWS, viewMode: "demos-cms-user" });
     const user = userEvent.setup();
 
@@ -554,10 +512,10 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
-  it("enables Remove when the selected row is Upcoming", async () => {
+  it("enables Remove when the selected row can be deleted", async () => {
     renderComponent(cmsMockUser, { deliverables: FINALIZED_ROWS, viewMode: "demos-cms-user" });
     const user = userEvent.setup();
 
@@ -566,35 +524,7 @@ describe("DeliverableTable Remove action", () => {
     expect(screen.getByTestId("remove-deliverable")).not.toBeDisabled();
   });
 
-  it("enables Remove when the selected row is Past Due", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [{ ...BASE_DELIVERABLE_ROW, id: "past-due", status: "Past Due" }],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-past-due"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).not.toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
-  });
-
-  it("disables Remove when a selected row has a non-deletable non-final status", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [{ ...BASE_DELIVERABLE_ROW, id: "submitted", status: "Submitted" }],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-submitted"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
-  });
-
-  it("enables Remove when selected rows are Upcoming and Past Due", async () => {
+  it("enables Remove when all selected rows are deletable", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         { ...BASE_DELIVERABLE_ROW, id: "upcoming", status: "Upcoming" },
@@ -612,11 +542,11 @@ describe("DeliverableTable Remove action", () => {
     expect(removeButton).toHaveAttribute("title", "Delete");
   });
 
-  it("disables Remove when one of multiple selected rows has a non-deletable status", async () => {
+  it("disables Remove when one of multiple selected rows is non-deletable status", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         { ...BASE_DELIVERABLE_ROW, id: "upcoming", status: "Upcoming" },
-        { ...BASE_DELIVERABLE_ROW, id: "submitted", status: "Submitted" },
+        { ...BASE_DELIVERABLE_ROW, id: "submitted", status: "Submitted", canBeDeleted: false },
       ],
       viewMode: "demos-cms-user",
     });
@@ -627,66 +557,23 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
-  it("disables Remove when a selected row has files", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "has-file",
-          status: "Upcoming",
-          cmsDocuments: [{ id: "doc-1" }],
-        },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-has-file"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
-  });
-
-  it("disables Remove when a selected row has comments", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "has-comment",
-          status: "Past Due",
-          publicComments: [{ id: "comment-1" }],
-        },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-has-comment"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
-  });
-
-  it("disables Remove when one of multiple selected rows has files or comments", async () => {
+  it("disables Remove when one of multiple selected rows cannot be deleted", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         {
           ...BASE_DELIVERABLE_ROW,
           id: "delete-ready",
           status: "Upcoming",
-          cmsDocuments: [],
-          publicComments: [],
+          canBeDeleted: true,
         },
         {
           ...BASE_DELIVERABLE_ROW,
           id: "has-comment",
           status: "Upcoming",
-          publicComments: [{ id: "comment-1" }],
+          canBeDeleted: false,
         },
       ],
       viewMode: "demos-cms-user",
@@ -698,24 +585,23 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
-  it("enables Remove after the selected row with files or comments is deselected", async () => {
+  it("enables Remove after the selected undeletable row is deselected", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         {
           ...BASE_DELIVERABLE_ROW,
           id: "delete-ready",
           status: "Upcoming",
-          cmsDocuments: [],
-          publicComments: [],
+          canBeDeleted: true,
         },
         {
           ...BASE_DELIVERABLE_ROW,
           id: "has-file",
           status: "Upcoming",
-          cmsDocuments: [{ id: "doc-1" }],
+          canBeDeleted: false,
         },
       ],
       viewMode: "demos-cms-user",
@@ -734,20 +620,20 @@ describe("DeliverableTable Remove action", () => {
     expect(removeButton).toHaveAttribute("title", "Delete");
   });
 
-  it("disables Remove when multiple selected rows all have files or comments", async () => {
+  it("disables Remove when multiple selected rows all cannot be deleted", async () => {
     renderComponent(cmsMockUser, {
       deliverables: [
         {
           ...BASE_DELIVERABLE_ROW,
           id: "has-file",
           status: "Upcoming",
-          cmsDocuments: [{ id: "doc-1" }],
+          canBeDeleted: false,
         },
         {
           ...BASE_DELIVERABLE_ROW,
           id: "has-comment",
           status: "Upcoming",
-          publicComments: [{ id: "comment-1" }],
+          canBeDeleted: false,
         },
       ],
       viewMode: "demos-cms-user",
@@ -759,30 +645,12 @@ describe("DeliverableTable Remove action", () => {
 
     const removeButton = screen.getByTestId("remove-deliverable");
     expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE_HAS_FILES);
+    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
   });
 
   it("renders the latest submission date in the Submission Date column", async () => {
-    const latestSubmission = new Date("2024-02-01T00:00:00Z");
-
     renderComponent(cmsMockUser, {
-      deliverables: [
-        {
-          ...BASE_DELIVERABLE_ROW,
-          deliverableActions: [
-            {
-              id: "1",
-              actionType: "Submitted Deliverable",
-              actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-            },
-            {
-              id: "2",
-              actionType: "Submitted Deliverable",
-              actionTimestamp: latestSubmission,
-            },
-          ],
-        },
-      ],
+      deliverables: [{ ...BASE_DELIVERABLE_ROW, latestSubmissionDate: "2024-02-01" }],
       viewMode: "demos-cms-user",
     });
 
@@ -790,7 +658,7 @@ describe("DeliverableTable Remove action", () => {
       expect(screen.getByRole("table")).toBeInTheDocument();
     });
 
-    expect(screen.getByText(formatDateForDisplay(latestSubmission))).toBeInTheDocument();
+    expect(screen.getByText("02/01/2024")).toBeInTheDocument();
   });
 });
 
@@ -804,19 +672,13 @@ describe("DeliverableTable default sorting behavior", () => {
       ...BASE_DELIVERABLE_ROW,
       id,
       name,
-      deliverableActions: [
-        {
-          id: `${id}-submission`,
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date(submissionDate),
-        },
-      ],
+      latestSubmissionDate: submissionDate,
     });
     const deliverables = [
-      createDeliverable("january-2025", "January 2025 Report", "2025-01-15T00:00:00Z"),
-      createDeliverable("december-2024", "December 2024 Report", "2024-12-31T00:00:00Z"),
-      createDeliverable("february-2025", "February 2025 Report", "2025-02-01T00:00:00Z"),
-      createDeliverable("excluded", "Excluded Summary", "2023-01-01T00:00:00Z"),
+      createDeliverable("january-2025", "January 2025 Report", "2025-01-15"),
+      createDeliverable("december-2024", "December 2024 Report", "2024-12-31"),
+      createDeliverable("february-2025", "February 2025 Report", "2025-02-01"),
+      createDeliverable("excluded", "Excluded Summary", "2023-01-01"),
     ];
     const user = userEvent.setup();
 
@@ -903,71 +765,6 @@ describe("DeliverableTable status filtering", () => {
 
     expect(screen.getByText("Upcoming Deliverable")).toBeInTheDocument();
     expect(screen.queryByText("Upcoming Extension Requested Deliverable")).not.toBeInTheDocument();
-  });
-});
-
-describe("getLatestSubmissionDate", () => {
-  it("returns undefined when there are no submission actions", () => {
-    expect(
-      getLatestSubmissionDate([
-        {
-          id: "1",
-          actionType: "Created Deliverable Slot",
-          actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-        },
-      ])
-    ).toBeUndefined();
-  });
-
-  it("returns the date of the only submission", () => {
-    expect(
-      getLatestSubmissionDate([
-        {
-          id: "1",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-01-15T00:00:00Z"),
-        },
-      ])
-    ).toBe(formatDateForDisplay(new Date("2024-01-15T00:00:00Z")));
-  });
-
-  it("returns the most recent submission date when multiple submissions exist", () => {
-    expect(
-      getLatestSubmissionDate([
-        {
-          id: "1",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-        },
-        {
-          id: "2",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-02-01T00:00:00Z"),
-        },
-        {
-          id: "3",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-01-15T00:00:00Z"),
-        },
-      ])
-    ).toBe(formatDateForDisplay(new Date("2024-02-01T00:00:00Z")));
-  });
-
-  it("ignores non-submission actions when determining latest submission date", () => {
-    expect(
-      getLatestSubmissionDate([
-        {
-          id: "1",
-          actionType: "Created Deliverable Slot",
-          actionTimestamp: new Date("2025-01-01T00:00:00Z"),
-        },
-        {
-          id: "2",
-          actionType: "Submitted Deliverable",
-          actionTimestamp: new Date("2024-01-01T00:00:00Z"),
-        },
-      ])
-    ).toBe(formatDateForDisplay(new Date("2024-01-01T00:00:00Z")));
   });
 });
 

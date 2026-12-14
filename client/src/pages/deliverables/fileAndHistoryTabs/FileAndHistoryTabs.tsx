@@ -79,9 +79,11 @@ const fileRowToDialogFields = (file: DeliverableFileRow) => ({
   file: null,
 });
 
-export const FileAndHistoryTabs: React.FC<{
+export const FileAndHistoryTabs = ({
+  deliverable,
+}: {
   deliverable: DeliverableDetailsManagementDeliverable;
-}> = ({ deliverable }) => {
+}) => {
   const {
     showRequestResubmissionDeliverableDialog,
     showAddDeliverableFileDialog,

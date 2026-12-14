@@ -4,8 +4,9 @@ import {
   DELIVERABLE_DETAILS_QUERY,
   DeliverableDetailsManagementDeliverable,
 } from "pages/deliverables/DeliverableDetailsManagementPage";
-import { DELIVERABLES_PAGE_QUERY } from "components/table/tables/DeliverableTable";
+import { DELIVERABLES_PAGE_QUERY } from "pages/deliverables/useDeliverables";
 import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
+import { DELIVERABLE_CAN_BE_DELETED_QUERY } from "pages/deliverables/sections/DeliverableManagementButtons";
 
 export const MOCK_DELIVERABLE_1: DeliverableDetailsManagementDeliverable = {
   id: "1",
@@ -32,6 +33,8 @@ export const MOCK_DELIVERABLE_1: DeliverableDetailsManagementDeliverable = {
   demonstrationTypes: [],
   dueDate: new Date("2024-08-15"),
   status: "Upcoming",
+  latestSubmissionDate: null,
+  resubmissionCount: 1,
   stateDocuments: [
     {
       id: "state-file-1",
@@ -81,6 +84,14 @@ export const MOCK_DELIVERABLE_1: DeliverableDetailsManagementDeliverable = {
 export const deliverableMocks: MockedResponse[] = [
   {
     request: {
+      query: DELIVERABLE_CAN_BE_DELETED_QUERY,
+      variables: { id: MOCK_DELIVERABLE_1.id },
+    },
+    result: { data: { deliverable: { id: MOCK_DELIVERABLE_1.id, canBeDeleted: true } } },
+    maxUsageCount: Number.POSITIVE_INFINITY,
+  },
+  {
+    request: {
       query: DEMONSTRATION_DELIVERABLE_TAB,
       variables: { id: "demo-does-not-exist" },
     },
@@ -100,7 +111,7 @@ export const deliverableMocks: MockedResponse[] = [
     result: {
       data: {
         demonstration: {
-          deliverables: [MOCK_DELIVERABLE_1],
+          deliverables: [{ ...MOCK_DELIVERABLE_1, canBeDeleted: true }],
         },
       },
     },
@@ -111,7 +122,7 @@ export const deliverableMocks: MockedResponse[] = [
     },
     result: {
       data: {
-        deliverables: [MOCK_DELIVERABLE_1],
+        deliverables: [{ ...MOCK_DELIVERABLE_1, __typename: "Deliverable", canBeDeleted: true }],
       },
     },
     maxUsageCount: Number.POSITIVE_INFINITY,

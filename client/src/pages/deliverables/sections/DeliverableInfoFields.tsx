@@ -1,8 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
 import { compareDesc } from "date-fns";
 import { BaseButton } from "components/button/BaseButton";
 import { ChevronDownIcon, ChevronLeftIcon } from "components/icons";
-import { getLatestSubmissionDate } from "components/table/tables/DeliverableTable";
 import type { DeliverableDetailsManagementDeliverable } from "../DeliverableDetailsManagementPage";
 import { formatDateForDisplay } from "util/formatDate";
 
@@ -21,28 +20,20 @@ type DeliverableInfoField = {
   value: string;
 };
 
-type DeliverableInfoFieldsProps = {
-  deliverable: DeliverableDetailsManagementDeliverable;
-  onBack?: () => void;
-  title?: string;
-  showAdditionalDetails?: boolean;
-  showAdditionalDetailsToggle?: boolean;
-  onToggleAdditionalDetails?: () => void;
-};
-
 export const DeliverableInfoFields = ({
   deliverable,
   onBack,
   title,
-  showAdditionalDetails = false,
-  showAdditionalDetailsToggle = false,
-  onToggleAdditionalDetails,
-}: DeliverableInfoFieldsProps) => {
-  const resubmissionsRequested = deliverable.deliverableActions.filter(
-    (action) => action.actionType === "Requested Resubmission"
-  ).length;
+}: {
+  deliverable: DeliverableDetailsManagementDeliverable;
+  onBack?: () => void;
+  title?: string;
+}) => {
+  const [showAdditionalDetails, setShowAdditionalDetails] = useState(false);
 
-  const submissionDate = getLatestSubmissionDate(deliverable.deliverableActions);
+  const handleToggleAdditionalDetails = () => {
+    setShowAdditionalDetails((currentValue) => !currentValue);
+  };
 
   const latestExtension = [...deliverable.extensionRequests].sort((a, b) =>
     compareDesc(a.createdAt, b.createdAt)
@@ -52,18 +43,20 @@ export const DeliverableInfoFields = ({
   const baseFields: DeliverableInfoField[] = [
     { label: "Deliverable Type", value: deliverable.deliverableType },
     { label: "Due Date", value: formatDateForDisplay(deliverable.dueDate) },
-    { label: "Submission Date", value: submissionDate ?? "—" },
+    {
+      label: "Submission Date",
+      value: deliverable.latestSubmissionDate
+        ? formatDateForDisplay(deliverable.latestSubmissionDate)
+        : "—",
+    },
     { label: "Status", value: deliverable.status },
   ];
   const additionalFields: DeliverableInfoField[] = [
     { label: "Extension", value: extensionValue },
-    { label: "Resubmissions Requested", value: resubmissionsRequested.toString() },
+    { label: "Resubmissions Requested", value: deliverable.resubmissionCount.toString() },
     { label: "CMS Owner", value: deliverable.cmsOwner.person.fullName },
   ];
-  const displayFields =
-    showAdditionalDetailsToggle && showAdditionalDetails
-      ? [...baseFields, ...additionalFields]
-      : baseFields;
+  const displayFields = showAdditionalDetails ? [...baseFields, ...additionalFields] : baseFields;
 
   const VerticalRule = () => (
     <div className="text-[18px] mt-0.5 font-title font-normal opacity-70" aria-hidden="true">
@@ -100,25 +93,21 @@ export const DeliverableInfoFields = ({
               {index < displayFields.length - 1 && <VerticalRule />}
             </React.Fragment>
           ))}
-          {showAdditionalDetailsToggle ? (
-            <>
-              <VerticalRule />
-              <button
-                type="button"
-                onClick={onToggleAdditionalDetails}
-                className="inline-flex items-center gap-[4px] text-action underline underline-offset-2"
-              >
-                {showAdditionalDetails ? "Less Details" : "More Details"}
-                <span
-                  className={`transition-transform duration-200 ${
-                    showAdditionalDetails ? "rotate-180" : "rotate-0"
-                  }`}
-                >
-                  <ChevronDownIcon />
-                </span>
-              </button>
-            </>
-          ) : null}
+          <VerticalRule />
+          <button
+            type="button"
+            onClick={handleToggleAdditionalDetails}
+            className="inline-flex items-center gap-[4px] text-action underline cursor-pointer underline-offset-2"
+          >
+            {showAdditionalDetails ? "Less Details" : "More Details"}
+            <span
+              className={`transition-transform duration-200 ${
+                showAdditionalDetails ? "rotate-180" : "rotate-0"
+              }`}
+            >
+              <ChevronDownIcon />
+            </span>
+          </button>
         </div>
       </div>
     </div>

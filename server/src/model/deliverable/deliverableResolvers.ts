@@ -31,6 +31,7 @@ import {
   ApproveDeliverableExtensionInput,
   CreateDeliverableInput,
   DeliverableAction,
+  DeliverableActionType,
   DeliverableDueDateType,
   DeliverableStatus,
   DeliverableType,
@@ -44,6 +45,7 @@ import {
   UpdateDeliverableInput,
 } from "../../types";
 import { formatDeliverableAction } from "../deliverableAction";
+import { formatDateToPlainDate } from "../../dateUtilities";
 
 export async function resolveDeliverable(
   parent: PrismaDocument | PrismaDocumentPendingUpload | PrismaPrivateComment | PrismaPublicComment,
@@ -265,5 +267,53 @@ export const deliverableResolvers = {
       context: GraphQLContext
     ): Promise<PrismaPrivateComment[]> =>
       context.loaders.privateCommentsByDeliverableId.load(parent.id),
+    canBeDeleted: async (
+      parent: PrismaDeliverable,
+      args: unknown,
+      context: GraphQLContext
+    ): Promise<boolean> => {
+      const deletableStatuses: DeliverableStatus[] = ["Upcoming", "Past Due"];
+      if (!deletableStatuses.includes(parent.statusId as DeliverableStatus)) {
+        return false;
+      }
+
+      const attachments = await Promise.all([
+        context.loaders.cmsDocumentsByDeliverableId.load(parent.id),
+        context.loaders.stateDocumentsByDeliverableId.load(parent.id),
+        context.loaders.publicCommentsByDeliverableId.load(parent.id),
+        context.loaders.privateCommentsByDeliverableId.load(parent.id),
+      ]);
+      return attachments.every((rows) => rows.length === 0);
+    },
+    latestSubmissionDate: async (
+      parent: PrismaDeliverable,
+      args: unknown,
+      context: GraphQLContext
+    ): Promise<string | null> => {
+      const actions = await context.loaders.deliverableActionsByDeliverableId.load(parent.id);
+      const submissionActions = actions.filter(
+        (action) =>
+          action.actionTypeId === ("Submitted Deliverable" satisfies DeliverableActionType)
+      );
+      if (submissionActions.length === 0) {
+        return null;
+      }
+      const latestTimestamp = submissionActions.reduce(
+        (latest, action) => (action.actionTimestamp > latest ? action.actionTimestamp : latest),
+        submissionActions[0].actionTimestamp
+      );
+      return formatDateToPlainDate(latestTimestamp);
+    },
+    resubmissionCount: async (
+      parent: PrismaDeliverable,
+      args: unknown,
+      context: GraphQLContext
+    ): Promise<number> => {
+      const actions = await context.loaders.deliverableActionsByDeliverableId.load(parent.id);
+      return actions.filter(
+        (action) =>
+          action.actionTypeId === ("Requested Resubmission" satisfies DeliverableActionType)
+      ).length;
+    },
   },
 };

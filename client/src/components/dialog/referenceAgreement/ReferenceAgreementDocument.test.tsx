@@ -3,11 +3,11 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { ReferenceAgreementDocument } from "./ReferenceAgreementDocument";
 import { useDownloadReference } from "hooks/useDownloadReference";
 import { ReferenceAgreement } from "demos-server";
-describe("ReferenceAgreementDocument", () => {
-  vi.mock("hooks/useDownloadReference", () => ({
-    useDownloadReference: vi.fn(),
-  }));
+vi.mock("hooks/useDownloadReference", () => ({
+  useDownloadReference: vi.fn(),
+}));
 
+describe("ReferenceAgreementDocument", () => {
   const mockAgreement: Pick<ReferenceAgreement, "id" | "name" | "createdAt"> = {
     id: "agreement-456",
     name: "Agreement abc",

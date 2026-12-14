@@ -109,7 +109,7 @@ vi.mock("pages/DemonstrationsPage", () => ({
 vi.mock("pages/DemonstrationDetail/index", () => ({
   DemonstrationDetail: () => <div>DemonstrationDetail</div>,
 }));
-vi.mock("pages/DeliverablesPage", () => ({
+vi.mock("pages/deliverables/DeliverablesPage", () => ({
   DeliverablesPage: () => <div>DeliverablesPage</div>,
 }));
 vi.mock("pages/ReportsPage", () => ({

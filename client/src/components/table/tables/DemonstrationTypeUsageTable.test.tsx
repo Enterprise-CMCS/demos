@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { TestProvider } from "test-utils/TestProvider";
@@ -115,12 +115,18 @@ describe("DemonstrationTypeUsageTable", () => {
     vi.mocked(exportTypeTagRecords).mockClear();
     const user = setup();
     await selectTypeTag(user, SECOND_TYPE_TAG_NAME);
-    await user.type(screen.getByLabelText(/input keyword search query/i), FIRST_TYPE_TAG_NAME);
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("row", { name: new RegExp(SECOND_TYPE_TAG_NAME) })
-      ).not.toBeInTheDocument()
-    );
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(screen.getByLabelText(/input keyword search query/i), {
+        target: { value: FIRST_TYPE_TAG_NAME },
+      });
+      act(() => {
+        vi.advanceTimersByTime(300); // KeywordSearch DEBOUNCE_MS
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(screen.queryByText(SECOND_TYPE_TAG_NAME)).not.toBeInTheDocument();
     await user.click(screen.getByTestId("export-type-tags"));
     await vi.waitFor(() =>
       expect(exportTypeTagRecords).toHaveBeenCalledWith(

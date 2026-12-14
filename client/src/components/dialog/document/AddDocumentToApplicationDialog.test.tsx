@@ -12,6 +12,18 @@ import { DIALOG_CANCEL_BUTTON_NAME } from "components/dialog/BaseDialog";
 import { DOCUMENT_POLL_INTERVAL_MS, VIRUS_SCAN_MAX_ATTEMPTS } from "./useDocumentPassedVirusScan";
 import { tryUploadingFileToS3 } from "./tryUploadingFileToS3";
 
+vi.mock("@apollo/client", async () => {
+  const actual = await vi.importActual("@apollo/client");
+  return {
+    ...actual,
+    useMutation: () => [mockMutationFn, { loading: false }],
+    useLazyQuery: () => [mockLazyQueryFn, { loading: false }],
+    useApolloClient: () => ({
+      refetchQueries: mockRefetchQueries,
+    }),
+  };
+});
+
 let mockMutationFn = vi.fn();
 let mockLazyQueryFn = vi.fn();
 let mockRefetchQueries = vi.fn();
@@ -20,18 +32,6 @@ beforeEach(() => {
   mockMutationFn = vi.fn();
   mockLazyQueryFn = vi.fn();
   mockRefetchQueries = vi.fn();
-
-  vi.mock("@apollo/client", async () => {
-    const actual = await vi.importActual("@apollo/client");
-    return {
-      ...actual,
-      useMutation: () => [mockMutationFn, { loading: false }],
-      useLazyQuery: () => [mockLazyQueryFn, { loading: false }],
-      useApolloClient: () => ({
-        refetchQueries: mockRefetchQueries,
-      }),
-    };
-  });
 });
 
 afterEach(() => {
