@@ -680,22 +680,7 @@ ON CONFLICT (application_id, date_type_id)
 DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;
 `;
 
-    const uniqueSlug = `gen_hist_ups_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
-    const generated = await generateDataFix({
-      sql: centralSql,
-      meta: {
-        ticket: TICKET,
-        slug: uniqueSlug,
-        datePrefix: "20261203",
-        author: "synthetic-integration-author",
-        dataOwner: "synthetic-integration-owner",
-        environments: "dev",
-        source: "local synthetic history-upsert integration test",
-        expectedRows: 2,
-        requiresMigration: requiredMigration,
-      },
-      outDir: temporaryDirectory,
-    });
+    const generated = await generateIntegrationPair(centralSql, "gen_hist_ups", 2);
 
     const readDates = async () => {
       const res = await database.query<{ date_type_id: string; date_value: Date }>(

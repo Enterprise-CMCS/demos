@@ -1,0 +1,797 @@
+import java.math.BigInteger
+import java.time.OffsetDateTime
+import groovy.json.JsonSlurperClassic
+
+def safeDataFixCount(Object value) {
+  if (!(value instanceof Number) || !(value.toString() ==~ /^\d+$/)) {
+    return null
+  }
+  try {
+    def parsed = new BigInteger(value.toString())
+    if (parsed > BigInteger.valueOf(9007199254740991L)) {
+      return null
+    }
+    return parsed.longValue()
+  } catch (NumberFormatException ignored) {
+    return null
+  }
+}
+
+def parseDataFixInput(String rawFixFile) {
+  if (!(rawFixFile instanceof String) || !rawFixFile || rawFixFile != rawFixFile.trim()) {
+    return null
+  }
+  if (rawFixFile ==~ /^\d{8}_DEMOS-\d+_[a-z0-9_]+\.sql$/) {
+    return [folder: '', fileName: rawFixFile]
+  }
+  def nested = rawFixFile =~ /^(\d{8}_DEMOS-\d+_[a-z0-9_]+)\/(\d{8}_DEMOS-\d+_[a-z0-9_]+\.sql)$/
+  if (nested.matches()) {
+    return [folder: nested[0][1], fileName: nested[0][2]]
+  }
+  return null
+}
+
+def resolveDataFixPath(String fileName, String folder = '') {
+  if (folder) {
+    def explicitPath = "server/src/data_fixes/${folder}/${fileName}"
+    if (!fileExists(explicitPath)) {
+      error("Fix file not found on main: ${folder}/${fileName}")
+    }
+    return explicitPath
+  }
+  def directPath = "server/src/data_fixes/${fileName}"
+  if (fileExists(directPath)) {
+    return directPath
+  }
+  def rawMatches = withEnv(["DATA_FIX_FILENAME=${fileName}"]) {
+    sh(
+      label: 'Resolve data-fix subfolder path',
+      returnStdout: true,
+      script: '''
+        set +x
+        for candidate in server/src/data_fixes/*/"$DATA_FIX_FILENAME"; do
+          if [ -f "$candidate" ]; then
+            printf '%s\n' "$candidate"
+          fi
+        done
+      '''
+    )
+  }
+  def matches = (rawMatches ?: '').readLines()
+    .collect { it.trim() }
+    .findAll {
+      it ==~ /^server\/src\/data_fixes\/\d{8}_DEMOS-\d+_[a-z0-9_]+\/\d{8}_DEMOS-\d+_[a-z0-9_]+\.sql$/ &&
+        it.endsWith("/${fileName}")
+    }
+  if (matches.size() == 1) {
+    return matches[0]
+  }
+  if (matches.size() > 1) {
+    error("Fix file name is ambiguous across server/src/data_fixes subfolders: ${fileName}")
+  }
+  error("Fix file not found on main: ${fileName}")
+}
+
+def summarizeDataFixResult(String contents, String environment, String fileName, String mode, int exitStatus) {
+  def failure = { String phase ->
+    [
+      outcome: mode == 'apply' ? 'unknown' : 'failed', rowsAffected: null, failurePhase: [phase],
+      rollbackStatus: null, cleanupStatus: null, trusted: false
+    ]
+  }
+  if (!(environment in ['dev', 'test', 'impl', 'prod']) ||
+      !(fileName instanceof String) || !(fileName ==~ /^\d{8}_DEMOS-\d+_[a-z0-9_]+\.sql$/) || !(mode in ['dry-run', 'apply'])) {
+    return failure('invalid runner request')
+  }
+  if (contents == null) {
+    return failure('runner result missing')
+  }
+  if (contents.length() > 2048) {
+    return failure('invalid runner result')
+  }
+
+  def result
+  try {
+    result = new JsonSlurperClassic().parseText(contents)
+  } catch (Exception ignored) {
+    return failure('invalid runner result')
+  }
+  def expectedFields = [
+    'version', 'environment', 'filename', 'mode', 'outcome', 'rowsAffected',
+    'failurePhase', 'rollbackStatus', 'cleanupStatus'
+  ] as Set
+  if (!(result instanceof Map) || result.keySet() != expectedFields ||
+      !(result.version instanceof Number) || result.version.toString() != '1' ||
+      result.environment != environment || result.filename != fileName || result.mode != mode) {
+    return failure('invalid runner result')
+  }
+
+  def phases = [
+    'validation', 'database connection', 'schema gate', 'ledger check', 'transaction setup',
+    'pair lock', 'fix body', 'deferred constraints', 'ledger insert', 'commit', 'rollback', 'connection close'
+  ] as Set
+  def outcomes = ['rolled-back', 'no-op', 'committed', 'failed', 'unknown'] as Set
+  def rollbackStatuses = ['not-started', 'acknowledged', 'failed', 'unconfirmed'] as Set
+  def cleanupStatuses = ['not-needed', 'succeeded', 'failed'] as Set
+  def rowsAffected = result.rowsAffected == null ? null : safeDataFixCount(result.rowsAffected)
+  if (!(result.outcome in outcomes) ||
+      (result.rowsAffected != null && rowsAffected == null) ||
+      (result.failurePhase != null && !(result.failurePhase in phases)) ||
+      !(result.rollbackStatus in rollbackStatuses) || !(result.cleanupStatus in cleanupStatuses)) {
+    return failure('invalid runner result')
+  }
+
+  def rolledBack = result.outcome == 'rolled-back' && rowsAffected != null &&
+    result.failurePhase == null && result.rollbackStatus == 'acknowledged' && result.cleanupStatus == 'succeeded'
+  def noOp = result.outcome == 'no-op' && rowsAffected == 0 && result.failurePhase == null &&
+    result.rollbackStatus == 'acknowledged' && result.cleanupStatus == 'succeeded'
+  if (mode == 'dry-run') {
+    if (exitStatus == 0 && (rolledBack || noOp)) {
+      return [
+        outcome: rolledBack ? 'rolled back' : 'already applied',
+        rowsAffected: rowsAffected,
+        failurePhase: [],
+        rollbackStatus: result.rollbackStatus,
+        cleanupStatus: result.cleanupStatus,
+        trusted: true
+      ]
+    }
+
+    def failurePhases = []
+    if (result.failurePhase != null) {
+      failurePhases << result.failurePhase
+    }
+    if (result.rollbackStatus == 'failed' && !failurePhases.contains('rollback')) {
+      failurePhases << 'rollback'
+    }
+    if (result.cleanupStatus == 'failed' && !failurePhases.contains('connection close')) {
+      failurePhases << 'connection close'
+    }
+    if (exitStatus != 0 && failurePhases.isEmpty()) {
+      failurePhases << 'runner exit status'
+    }
+    if (failurePhases.isEmpty()) {
+      failurePhases << 'invalid runner result'
+    }
+    return [
+      outcome: 'failed',
+      rowsAffected: rowsAffected,
+      failurePhase: failurePhases,
+      rollbackStatus: result.rollbackStatus,
+      cleanupStatus: result.cleanupStatus,
+      trusted: true
+    ]
+  }
+
+  if (result.outcome == 'committed') {
+    def commitConfirmed = rowsAffected != null && result.rollbackStatus == 'not-started' &&
+      ((result.failurePhase == null && result.cleanupStatus == 'succeeded') ||
+        (result.failurePhase == 'connection close' && result.cleanupStatus == 'failed' && exitStatus != 0))
+    if (commitConfirmed) {
+      def operationalFailures = []
+      if (result.cleanupStatus == 'failed') {
+        operationalFailures << 'connection close'
+      }
+      if (exitStatus != 0 && operationalFailures.isEmpty()) {
+        operationalFailures << 'runner exit status'
+      }
+      return [
+        outcome: 'committed', rowsAffected: rowsAffected, failurePhase: operationalFailures,
+        rollbackStatus: result.rollbackStatus, cleanupStatus: result.cleanupStatus, trusted: true
+      ]
+    }
+  }
+
+  if (result.outcome == 'no-op' && rowsAffected == 0 && result.rollbackStatus == 'acknowledged' &&
+      ((result.failurePhase == null && result.cleanupStatus == 'succeeded') ||
+        (result.failurePhase == 'connection close' && result.cleanupStatus == 'failed' && exitStatus != 0))) {
+    def operationalFailures = result.cleanupStatus == 'failed' ? ['connection close'] : []
+    if (exitStatus != 0 && operationalFailures.isEmpty()) {
+      operationalFailures << 'runner exit status'
+    }
+    return [
+      outcome: 'already applied', rowsAffected: 0, failurePhase: operationalFailures,
+      rollbackStatus: result.rollbackStatus, cleanupStatus: result.cleanupStatus, trusted: true
+    ]
+  }
+
+  if (result.outcome in ['failed', 'unknown'] && exitStatus != 0 && result.failurePhase != null) {
+    def failurePhases = [result.failurePhase]
+    if (result.rollbackStatus == 'failed' && !failurePhases.contains('rollback')) {
+      failurePhases << 'rollback'
+    }
+    if (result.cleanupStatus == 'failed' && !failurePhases.contains('connection close')) {
+      failurePhases << 'connection close'
+    }
+    return [
+      outcome: result.outcome, rowsAffected: rowsAffected, failurePhase: failurePhases,
+      rollbackStatus: result.rollbackStatus, cleanupStatus: result.cleanupStatus, trusted: true
+    ]
+  }
+  return failure('invalid runner result')
+}
+
+def reportDataFixSummary(Map summary, int exitStatus) {
+  if (summary.outcome == 'rolled back') {
+    echo "Dry run rolled back successfully; aggregate rows affected: ${summary.rowsAffected}"
+    return
+  }
+  if (summary.outcome == 'already applied') {
+    echo 'Dry run complete: fix is already applied; no new rows would be changed'
+    return
+  }
+
+  summary.failurePhase.each { phase ->
+    if (phase == 'rollback') {
+      echo 'Data-fix runner rollback failed; rollback completion is unproven'
+    } else if (phase == 'connection close') {
+      echo 'Data-fix database connection close failed'
+    } else if (phase == 'invalid runner result') {
+      echo 'Data-fix runner result was malformed or contradictory'
+    } else if (phase == 'runner result missing') {
+      echo 'Data-fix runner result is missing'
+    } else if (phase == 'runner exit status') {
+      echo "Data-fix runner exited with status ${exitStatus}"
+    } else if (phase in ['validation', 'database connection', 'schema gate', 'ledger check', 'transaction setup', 'pair lock', 'fix body', 'deferred constraints', 'ledger insert', 'commit']) {
+      echo "Data-fix runner failed during ${phase}"
+    } else {
+      echo 'Data-fix runner failed with an incomplete or invalid result'
+    }
+  }
+  if (summary.rowsAffected != null) {
+    echo "Runner reported ${summary.rowsAffected} aggregate rows before failure"
+  }
+  if (summary.rollbackStatus == 'acknowledged') {
+    echo 'The result records an acknowledged rollback, but this failed run is not rollback proof'
+  } else if (summary.rollbackStatus == 'unconfirmed') {
+    echo 'Rollback completion is unconfirmed; this failure is not rollback proof'
+  }
+  error('Data-fix dry run failed; apply is disabled')
+}
+
+def dataFixTicket(String contents, String fileName) {
+  if (!(contents instanceof String) || !(fileName instanceof String)) {
+    return null
+  }
+  def fileIdentity = fileName =~ /^\d{8}_(DEMOS-\d+)_[a-z0-9_]+\.sql$/
+  if (!fileIdentity.matches()) {
+    return null
+  }
+  def tickets = []
+  for (String line : contents.readLines()) {
+    if (!(line ==~ /^--\s*[a-z][a-z0-9_]*\s*:\s*.*$/)) {
+      break
+    }
+    def ticketLine = line =~ /^--\s*ticket\s*:\s*(.*?)\s*$/
+    if (ticketLine.matches()) {
+      tickets << ticketLine[0][1].trim()
+    }
+  }
+  return tickets.size() == 1 && tickets[0] == fileIdentity[0][1] ? tickets[0] : null
+}
+
+def dataFixAuditComment(Map summary, String environment, String fileName, String ticket, String appliedBy, String approvedBy, boolean ownerApprovalVerified, String buildUrl) {
+  def rowsAffected = summary.rowsAffected == null ? 'unknown' : summary.rowsAffected.toString()
+  def details = [
+    "Data-fix outcome: ${summary.outcome}",
+    "Jira ticket: ${ticket}",
+    "Target: ${environment}/${fileName}",
+    "Aggregate rows affected: ${rowsAffected}",
+    "Applied by: ${appliedBy}",
+    "Approved by: ${approvedBy}",
+    "Build: ${buildUrl}",
+    "Data-owner approval verified: ${ownerApprovalVerified ? 'yes' : 'no'}"
+  ]
+  if (summary.failurePhase) {
+    details << "Allowlisted failure phase: ${summary.failurePhase.join(', ')}"
+  }
+  if (summary.rollbackStatus) {
+    details << "Rollback status: ${summary.rollbackStatus}"
+  }
+  if (summary.cleanupStatus) {
+    details << "Connection cleanup: ${summary.cleanupStatus}"
+  }
+  return details.join('\n')
+}
+
+def dataFixHeaderValues(String contents) {
+  if (!(contents instanceof String)) {
+    return null
+  }
+  def values = [:].withDefault { [] }
+  for (String line : contents.readLines()) {
+    def header = line =~ /^--\s*([a-z][a-z0-9_]*)\s*:\s*(.*?)\s*$/
+    if (!header.matches()) {
+      break
+    }
+    values[header[0][1]] << header[0][2]
+  }
+  return values
+}
+
+def dataFixPair(String contents, String fileName, String fixDir = 'server/src/data_fixes') {
+  def ticket = dataFixTicket(contents, fileName)
+  def headers = dataFixHeaderValues(contents)
+  if (!ticket || headers == null || headers.reverse?.size() != 1 || headers.reverses?.size() > 1) {
+    return null
+  }
+
+  def reverseName = headers.reverse[0]
+  def forwardName
+  def pairedName
+  if (reverseName == 'none') {
+    if (headers.reverses?.size() != 1) {
+      return null
+    }
+    forwardName = headers.reverses[0]
+    pairedName = forwardName
+  } else {
+    if (headers.reverses || !(reverseName ==~ /^\d{8}_DEMOS-\d+_[a-z0-9_]+\.sql$/)) {
+      return null
+    }
+    forwardName = fileName
+    pairedName = reverseName
+  }
+  if (!(pairedName ==~ /^\d{8}_${ticket}_[a-z0-9_]+\.sql$/) || pairedName == fileName) {
+    return null
+  }
+
+  def pairedPath = "${fixDir}/${pairedName}"
+  if (!fileExists(pairedPath)) {
+    return null
+  }
+  def pairedContents = readFile(file: pairedPath)
+  def pairedTicket = dataFixTicket(pairedContents, pairedName)
+  def pairedHeaders = dataFixHeaderValues(pairedContents)
+  if (pairedTicket != ticket || pairedHeaders == null || pairedHeaders.reverse?.size() != 1) {
+    return null
+  }
+  if (reverseName == 'none') {
+    if (pairedHeaders.reverse[0] != fileName || pairedHeaders.reverses) {
+      return null
+    }
+  } else if (pairedHeaders.reverse[0] != 'none' || pairedHeaders.reverses?.size() != 1 || pairedHeaders.reverses[0] != fileName) {
+    return null
+  }
+  def reverseFileName = reverseName == 'none' ? fileName : pairedName
+  def files = [forwardName, pairedName].unique()
+  def paths = files.collect { "${fixDir}/${it}".toString() }
+  return [ticket: ticket, forward: forwardName, reverse: reverseFileName, files: files, paths: paths]
+}
+
+def parseDataFixInstant(String value) {
+  if (!(value instanceof String) || !value.trim()) {
+    return null
+  }
+  def normalized = value.trim().replaceFirst(/([+-]\d{2})(\d{2})$/, '$1:$2')
+  try {
+    return OffsetDateTime.parse(normalized).toInstant()
+  } catch (Exception ignored) {
+    return null
+  }
+}
+
+def dataFixCommitInstant(String fileRef) {
+  def repoPath
+  if (fileRef ==~ /^\d{8}_DEMOS-\d+_[a-z0-9_]+\.sql$/) {
+    repoPath = "server/src/data_fixes/${fileRef}"
+  } else if (fileRef ==~ /^server\/src\/data_fixes\/(?:\d{8}_DEMOS-\d+_[a-z0-9_]+\/)?\d{8}_DEMOS-\d+_[a-z0-9_]+\.sql$/) {
+    repoPath = fileRef
+  } else {
+    return null
+  }
+  def committedAt = sh(
+    label: 'Read data-fix commit timestamp',
+    returnStdout: true,
+    script: "git --literal-pathspecs log -1 --format=%cI -- '${repoPath}'"
+  ).trim()
+  return parseDataFixInstant(committedAt)
+}
+
+def jiraDataFixJson(String path) {
+  def baseUrl = (env.JIRA_BASE_URL ?: '').trim().replaceAll('/+$', '')
+  if (!(baseUrl ==~ /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~!$&'()*+,;=:@%-]*)*$/)) {
+    error('Protected apply is blocked because Jira is unavailable')
+  }
+  def contents = withCredentials([string(credentialsId: 'demos-jira-svc-account', variable: 'JIRA_API_TOKEN')]) {
+    withEnv(["DATA_FIX_JIRA_URL=${baseUrl}", "DATA_FIX_JIRA_PATH=${path}"]) {
+      sh(
+        label: 'Read Jira data-fix approval',
+        returnStdout: true,
+        script: '''
+          set +x
+          curl --fail --silent --show-error --max-time 20 --max-filesize 1048576 \\
+            --header "Authorization: Bearer $JIRA_API_TOKEN" \\
+            --header "Accept: application/json" \\
+            "$DATA_FIX_JIRA_URL$DATA_FIX_JIRA_PATH"
+        '''
+      )
+    }
+  }
+  if (!(contents instanceof String) || contents.length() > 1048576) {
+    error('Protected apply is blocked because Jira approval data is invalid')
+  }
+  try {
+    return new JsonSlurperClassic().parseText(contents)
+  } catch (Exception ignored) {
+    error('Protected apply is blocked because Jira approval data is invalid')
+  }
+}
+
+def safeJiraInteger(Object value) {
+  if (!(value instanceof Number) || !(value.toString() ==~ /^\d+$/)) {
+    return null
+  }
+  try {
+    def parsed = new BigInteger(value.toString())
+    return parsed <= BigInteger.valueOf(10000) ? parsed.intValue() : null
+  } catch (NumberFormatException ignored) {
+    return null
+  }
+}
+
+def protectedDataFixApprovalIsCurrent(String ticket, List<String> fileRefs) {
+  def latestFileCommit = null
+  fileRefs.each { fileRef ->
+    def committedAt = dataFixCommitInstant(fileRef)
+    if (committedAt == null) {
+      error('Protected apply is blocked because a linked SQL commit timestamp is unavailable or invalid')
+    }
+    if (latestFileCommit == null || committedAt.isAfter(latestFileCommit)) {
+      latestFileCommit = committedAt
+    }
+  }
+
+  def issue = jiraDataFixJson("/rest/api/2/issue/${ticket}?fields=status")
+  if (!(issue instanceof Map) || !(issue.fields instanceof Map) || !(issue.fields.status instanceof Map) ||
+      issue.fields.status.name != 'Approved') {
+    error('Protected apply requires current Jira approval newer than both linked SQL files')
+  }
+
+  def histories = []
+  def total = null
+  def offset = 0
+  while (total == null || offset < total) {
+    def page = jiraDataFixJson("/rest/api/2/issue/${ticket}/changelog?startAt=${offset}&maxResults=100")
+    def pageStart = page instanceof Map ? safeJiraInteger(page.startAt) : null
+    def pageTotal = page instanceof Map ? safeJiraInteger(page.total) : null
+    if (pageStart != offset || pageTotal == null || !(page.histories instanceof List) ||
+        page.histories.size() > 100 || (total != null && pageTotal != total) || pageTotal < offset) {
+      error('Protected apply is blocked because Jira approval history is incomplete or invalid')
+    }
+    total = pageTotal
+    if (page.histories.isEmpty() && offset < total) {
+      error('Protected apply is blocked because Jira approval history is incomplete')
+    }
+    histories.addAll(page.histories)
+    offset += page.histories.size()
+    if (offset > total) {
+      error('Protected apply is blocked because Jira approval history is invalid')
+    }
+  }
+
+  def latestApprovedAt = null
+  for (history in histories) {
+    if (!(history instanceof Map) || !(history.items instanceof List) || !(history.created instanceof String)) {
+      error('Protected apply is blocked because Jira approval history is invalid')
+    }
+    def statusItems = history.items.findAll { it instanceof Map && it.field == 'status' && it.toString == 'Approved' }
+    if (statusItems) {
+      def transitionedAt = parseDataFixInstant(history.created)
+      if (transitionedAt == null) {
+        error('Protected apply is blocked because Jira approval timestamp is invalid')
+      }
+      if (latestApprovedAt == null || transitionedAt.isAfter(latestApprovedAt)) {
+        latestApprovedAt = transitionedAt
+      }
+    }
+  }
+  if (latestApprovedAt == null) {
+    error('Protected apply requires a Jira transition to Approved after both linked SQL files were committed')
+  }
+
+  if (!latestApprovedAt.isAfter(latestFileCommit)) {
+    error('Protected apply requires Jira approval newer than both linked SQL files')
+  }
+  return true
+}
+
+def refreshDataFixAwsCredentials() {
+  env.AWS_ROLE_ARN = env.DATA_FIX_AGENT_ROLE_ARN ?: ''
+  env.AWS_WEB_IDENTITY_TOKEN_FILE = env.DATA_FIX_AGENT_WEB_IDENTITY_TOKEN_FILE ?: ''
+  env.AWS_SHARED_CREDENTIALS_FILE = env.DATA_FIX_AGENT_SHARED_CREDENTIALS_FILE ?: ''
+  env.AWS_PROFILE = env.DATA_FIX_AGENT_PROFILE ?: ''
+  assumeRole(accountEnv: env.ENVIRONMENT)
+}
+
+def reportDataFixApplySummary(Map summary, int exitStatus) {
+  if (!summary.trusted) {
+    echo 'Apply result is missing or invalid; the database outcome is unknown'
+    return false
+  }
+  if (summary.outcome == 'committed') {
+    echo "Data fix committed; aggregate rows affected: ${summary.rowsAffected}"
+  } else if (summary.outcome == 'already applied') {
+    echo 'Data fix already applied; zero new rows were written'
+  } else if (summary.outcome == 'unknown') {
+    echo 'Data-fix commit is unknown; use authorized read-only reconciliation and do not retry'
+  } else {
+    echo 'Data-fix apply failed; inspect the allowlisted result and do not retry automatically'
+  }
+  summary.failurePhase.each { phase ->
+    if (phase == 'connection close') {
+      echo 'Database connection cleanup failed after the recorded outcome'
+    } else if (phase == 'runner exit status') {
+      echo "Data-fix runner exited with status ${exitStatus} after recording the outcome"
+    } else if (phase in ['validation', 'database connection', 'schema gate', 'ledger check', 'transaction setup', 'pair lock', 'fix body', 'deferred constraints', 'ledger insert', 'commit', 'rollback']) {
+      echo "Data-fix runner failed during ${phase}"
+    } else {
+      echo 'Data-fix runner reported an incomplete or invalid operation'
+    }
+  }
+  if (summary.rollbackStatus == 'acknowledged' && summary.outcome == 'failed') {
+    echo 'The failed operation records an acknowledged rollback; it is not an apply success'
+  } else if (summary.rollbackStatus == 'unconfirmed') {
+    echo 'Rollback is unconfirmed; do not treat this result as proof of rollback'
+  }
+  return summary.failurePhase.isEmpty() && summary.cleanupStatus == 'succeeded' && exitStatus == 0 &&
+    summary.outcome in ['committed', 'already applied']
+}
+
+pipeline {
+  agent {
+    kubernetes {
+      yaml podSpec([name: 'node', allowInstalls: true], 'aws-cli')
+    }
+  }
+
+  options {
+    disableConcurrentBuilds(abortPrevious: false)
+    disableRestartFromStage()
+    skipDefaultCheckout(true)
+  }
+
+  parameters {
+    choice(name: 'ENVIRONMENT', choices: ['dev', 'test', 'impl', 'prod'], description: 'Target environment for the data fix')
+    string(name: 'FIX_FILE', defaultValue: '', description: 'SQL filename or <folder>/<filename>.sql from server/src/data_fixes')
+    booleanParam(name: 'APPLY', defaultValue: false, description: 'Apply after a successful dry run and record a Jira audit')
+  }
+
+  environment {
+    NO_COLOR = '1'
+  }
+
+  stages {
+    stage('Checkout main') {
+      steps {
+        script {
+          if (!(params.ENVIRONMENT in ['dev', 'test', 'impl', 'prod'])) {
+            error('This data-fix pipeline requires a supported target environment')
+          }
+          def parsedFix = parseDataFixInput(params.FIX_FILE?.toString())
+          if (parsedFix == null) {
+            error('FIX_FILE must match YYYYMMDD_DEMOS-<ticket>_<lowercase_name>.sql or <folder>/YYYYMMDD_DEMOS-<ticket>_<lowercase_name>.sql')
+          }
+          if (params.APPLY) {
+            def initiator = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')
+              ?.find { it.userId instanceof String && it.userId.trim() }?.userId?.trim()
+            if (!initiator || initiator.contains('\n') || initiator.contains('\r')) {
+              error('An authenticated Jenkins user is required for apply')
+            }
+            if (!env.BUILD_URL?.trim()) {
+              error('A Jenkins build URL is required for apply')
+            }
+            env.DATA_FIX_INITIATOR = initiator
+          }
+          env.ENVIRONMENT = params.ENVIRONMENT.toString()
+          env.FIX_FILE = parsedFix.fileName
+          env.FIX_FOLDER = parsedFix.folder
+          currentBuild.description = "Data fix ${env.ENVIRONMENT}/${env.FIX_FILE}"
+
+          deleteDir()
+          checkout([
+            $class: 'GitSCM',
+            branches: [[name: '*/main']],
+            userRemoteConfigs: [[
+              url: 'https://github.com/Enterprise-CMCS/demos.git',
+              credentialsId: 'demos-git-svc-account'
+            ]],
+            extensions: [[
+              $class: 'CloneOption',
+              shallow: false,
+              noTags: false,
+              depth: 0
+            ]]
+          ])
+          sh '''
+            command -v git >/dev/null 2>&1 || { echo 'Git is unavailable in the default agent container' >&2; exit 1; }
+          '''
+          env.CHECKOUT_COMMIT = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+          if (!env.CHECKOUT_COMMIT) {
+            error('Unable to record the main checkout commit')
+          }
+          env.GIT_COMMIT = env.CHECKOUT_COMMIT
+        }
+      }
+    }
+
+    stage('Assume role') {
+      steps {
+        script {
+          env.DATA_FIX_AGENT_ROLE_ARN = env.AWS_ROLE_ARN ?: ''
+          env.DATA_FIX_AGENT_WEB_IDENTITY_TOKEN_FILE = env.AWS_WEB_IDENTITY_TOKEN_FILE ?: ''
+          env.DATA_FIX_AGENT_SHARED_CREDENTIALS_FILE = env.AWS_SHARED_CREDENTIALS_FILE ?: ''
+          env.DATA_FIX_AGENT_PROFILE = env.AWS_PROFILE ?: ''
+          assumeRole(accountEnv: env.ENVIRONMENT)
+        }
+      }
+    }
+
+    stage('Dry run') {
+      steps {
+        script {
+          def fixPath = resolveDataFixPath(env.FIX_FILE, env.FIX_FOLDER ?: '')
+          env.DATA_FIX_PATH = fixPath
+          def runnerTarget = env.FIX_FOLDER ? "${env.FIX_FOLDER}/${env.FIX_FILE}" : env.FIX_FILE
+          dirCon('data/data-fix-runner', 'node') {
+            sh 'npm ci'
+          }
+
+          def resultFile = '.data-fix-result.json'
+          def dryRunStatus
+          withEnv([
+            "DATA_FIX_ENVIRONMENT=${env.ENVIRONMENT}",
+            "DATA_FIX_FILENAME=${runnerTarget}",
+            "DATA_FIX_RESULT_FILE=${env.WORKSPACE}/${resultFile}"
+          ]) {
+            dryRunStatus = dirCon('data/data-fix-runner', 'node') {
+              sh(
+                label: 'Run data-fix dry run',
+                returnStatus: true,
+                script: '''
+                  set +x
+                  set +e
+                  umask 077
+                  result="$WORKSPACE/.data-fix-result.json"
+                  rm -f -- "$result"
+                  npx tsx src/index.ts run "$DATA_FIX_ENVIRONMENT" "$DATA_FIX_FILENAME" > /dev/null 2>&1
+                  runner_status=$?
+                  exit "$runner_status"
+                '''
+              )
+            }
+          }
+
+          def resultContents = fileExists(resultFile) ? readFile(file: resultFile) : null
+          def summary = summarizeDataFixResult(resultContents, env.ENVIRONMENT, env.FIX_FILE, 'dry-run', dryRunStatus)
+          reportDataFixSummary(summary, dryRunStatus)
+        }
+      }
+    }
+
+    stage('Apply and audit') {
+      steps {
+        script {
+          if (!params.APPLY) {
+            return
+          }
+          def fixPath = env.DATA_FIX_PATH ?: resolveDataFixPath(env.FIX_FILE, env.FIX_FOLDER ?: '')
+          def fixDir = fixPath.substring(0, fixPath.lastIndexOf('/'))
+          def fixContents = readFile(file: fixPath)
+          def ticket = dataFixTicket(fixContents, env.FIX_FILE)
+          if (!ticket) {
+            error('The selected fix has no valid Jira ticket header; apply was not started')
+          }
+
+          def approvedBy = env.DATA_FIX_INITIATOR
+          def ownerApprovalVerified = false
+          def protectedPair = null
+          if (env.ENVIRONMENT in ['impl', 'prod']) {
+            protectedPair = dataFixPair(fixContents, env.FIX_FILE, fixDir)
+            if (!protectedPair) {
+              error('The selected fix does not have a valid linked SQL pair; protected apply was not started')
+            }
+            protectedDataFixApprovalIsCurrent(ticket, protectedPair.paths)
+            def expectedTarget = "${env.ENVIRONMENT}/${env.FIX_FILE}"
+            def approval = input(
+              message: "Approve data-fix apply to ${expectedTarget}?",
+              ok: 'Approve apply',
+              cancel: 'Reject',
+              submitter: 'database_approvers',
+              submitterParameter: 'APPROVED_BY',
+              parameters: [
+                string(
+                  name: 'CONFIRM_TARGET',
+                  description: "Type exactly ${expectedTarget} to confirm this protected target",
+                  trim: false
+                )
+              ]
+            )
+            def submitter = approval instanceof Map ? approval.APPROVED_BY?.toString()?.trim() : null
+            def confirmedTarget = approval instanceof Map ? approval.CONFIRM_TARGET?.toString() : null
+            if (!submitter || submitter.contains('\n') || submitter.contains('\r')) {
+              error('Protected apply requires an authenticated database_approvers submitter')
+            }
+            if (confirmedTarget != expectedTarget) {
+              error('Protected target confirmation did not match; apply was not started')
+            }
+            approvedBy = submitter
+            refreshDataFixAwsCredentials()
+            ownerApprovalVerified = true
+          }
+
+          def resultFile = '.data-fix-result.json'
+          def runnerTarget = env.FIX_FOLDER ? "${env.FIX_FOLDER}/${env.FIX_FILE}" : env.FIX_FILE
+          def applyStatus
+          withEnv([
+            "DATA_FIX_ENVIRONMENT=${env.ENVIRONMENT}",
+            "DATA_FIX_FILENAME=${runnerTarget}",
+            "DATA_FIX_RESULT_FILE=${env.WORKSPACE}/${resultFile}",
+            "APPLIED_BY=${env.DATA_FIX_INITIATOR}",
+            "APPROVED_BY=${approvedBy}",
+            "GIT_COMMIT=${env.GIT_COMMIT}",
+            "BUILD_URL=${env.BUILD_URL}"
+          ]) {
+            if (ownerApprovalVerified) {
+              protectedDataFixApprovalIsCurrent(ticket, protectedPair.paths)
+            }
+            applyStatus = dirCon('data/data-fix-runner', 'node') {
+              sh(
+                label: 'Run data-fix apply',
+                returnStatus: true,
+                script: '''
+                  set +x
+                  set +e
+                  umask 077
+                  result="$WORKSPACE/.data-fix-result.json"
+                  rm -f -- "$result"
+                  npx tsx src/index.ts run "$DATA_FIX_ENVIRONMENT" "$DATA_FIX_FILENAME" --apply > /dev/null 2>&1
+                  runner_status=$?
+                  exit "$runner_status"
+                '''
+              )
+            }
+          }
+
+          def resultContents = fileExists(resultFile) ? readFile(file: resultFile) : null
+          def summary = summarizeDataFixResult(resultContents, env.ENVIRONMENT, env.FIX_FILE, 'apply', applyStatus)
+          if (!summary.trusted) {
+            reportDataFixApplySummary(summary, applyStatus)
+            error('Data-fix apply outcome is unknown; use authorized read-only reconciliation and do not retry')
+          }
+
+          def auditFailed = false
+          try {
+            jiraComment(
+              ticket: ticket,
+              content: dataFixAuditComment(
+                summary, env.ENVIRONMENT, env.FIX_FILE, ticket, env.DATA_FIX_INITIATOR,
+                approvedBy, ownerApprovalVerified, env.BUILD_URL
+              )
+            )
+          } catch (Exception ignored) {
+            echo('Jira audit failed after apply; repair the audit separately and do not rerun the write')
+            auditFailed = true
+          }
+
+          def successfulApply = reportDataFixApplySummary(summary, applyStatus)
+          if (auditFailed) {
+            error("Data-fix ${summary.outcome} outcome is preserved; Jira audit needs repair and apply must not be retried")
+          }
+          if (!successfulApply) {
+            if (summary.outcome == 'unknown') {
+              error('Data-fix apply outcome is unknown; use authorized read-only reconciliation and do not retry')
+            }
+            error("Data-fix ${summary.outcome} outcome was audited; diagnose before any separate retry")
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      cleanWs(deleteDirs: true)
+    }
+  }
+}
