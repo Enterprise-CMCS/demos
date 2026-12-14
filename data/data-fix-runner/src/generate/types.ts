@@ -65,6 +65,8 @@ export interface AnalyzedInsertStatement {
   table: string;
   rawSql: string;
   columns: string[];
+  onConflictColumns: string[];
+  onConflictSetColumns: string[];
   valuesRows: Record<string, string | null>[] | null;
   hasOnConflictNothing: boolean;
   hasReturning: boolean;
@@ -96,7 +98,8 @@ export type ReversalStrategy =
   }
   | { kind: "history-delete-inserted"; schema: string; table: string; historyTable: string; pkColumns: string[] }
   | { kind: "history-restore-delete"; schema: string; table: string; historyTable: string; columns: string[] }
-  | { kind: "history-restore-update"; schema: string; table: string; historyTable: string; pkColumns: string[]; setColumns: string[] };
+  | { kind: "history-restore-update"; schema: string; table: string; historyTable: string; pkColumns: string[]; setColumns: string[] }
+  | { kind: "history-restore-upsert"; schema: string; table: string; historyTable: string; pkColumns: string[]; setColumns: string[] };
 
 export type HistoryReversalStrategy = Extract<
   ReversalStrategy,
@@ -104,7 +107,8 @@ export type HistoryReversalStrategy = Extract<
     kind:
       | "history-delete-inserted"
       | "history-restore-delete"
-      | "history-restore-update";
+      | "history-restore-update"
+      | "history-restore-upsert";
   }
 >;
 

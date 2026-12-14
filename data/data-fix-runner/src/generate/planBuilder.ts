@@ -104,7 +104,7 @@ function validateTableAndColumns(stmt: AnalyzedStatement, catalog: SchemaCatalog
       ? [...stmt.setColumns, ...stmt.whereColumns]
       : stmt.operation === "delete"
         ? stmt.whereColumns
-        : stmt.columns;
+        : [...stmt.columns, ...stmt.onConflictColumns];
 
   for (const col of referencedColumns) {
     if (!knownColumns.has(col)) {
@@ -316,6 +316,39 @@ function planInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): Re
   );
 }
 
+function planUpsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): ReversalStrategy {
+  if (!tableSchema.historyTable) {
+    throw new Error(
+      `UPSERT (INSERT ... ON CONFLICT DO UPDATE) on demos_app.${stmt.table} cannot be reversed deterministically because demos_app.${stmt.table} has no history trigger in history_triggers.sql`,
+    );
+  }
+  assertHasPrimaryKey(tableSchema);
+  const setColumns = [...new Set(stmt.onConflictSetColumns)];
+  const pkSet = new Set(tableSchema.primaryKey);
+  const modifiedPk = setColumns.filter((col) => pkSet.has(col));
+  if (modifiedPk.length > 0) {
+    throw new Error(
+      `UPSERT on demos_app.${stmt.table} modifies primary key column(s) (${modifiedPk.join(", ")}); ` +
+        "PK changes are not supported by demosdfx generate — use runner: psql instead",
+    );
+  }
+  const historyCols = new Set(tableSchema.historyTable.columns);
+  const unloggedSetCols = setColumns.filter((col) => !historyCols.has(col));
+  if (unloggedSetCols.length > 0) {
+    throw new Error(
+      `UPSERT on demos_app.${stmt.table} modifies column(s) not logged in demos_app.${tableSchema.historyTable.tableName}: ${unloggedSetCols.join(", ")}; use runner: psql instead`,
+    );
+  }
+  return {
+    kind: "history-restore-upsert",
+    schema: stmt.schema,
+    table: stmt.table,
+    historyTable: tableSchema.historyTable.tableName,
+    pkColumns: tableSchema.primaryKey,
+    setColumns,
+  };
+}
+
 function planDelete(
   stmt: AnalyzedDeleteStatement,
   tableSchema: TableSchema,
@@ -360,7 +393,8 @@ function isHistoryStrategy(strategy: ReversalStrategy): strategy is HistoryRever
   return (
     strategy.kind === "history-delete-inserted" ||
     strategy.kind === "history-restore-delete" ||
-    strategy.kind === "history-restore-update"
+    strategy.kind === "history-restore-update" ||
+    strategy.kind === "history-restore-upsert"
   );
 }
 
@@ -396,7 +430,10 @@ function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog
   // Ensure DELETE-based reversals run children-before-parents.
   reorderMatchingSlots(
     reversed,
-    (strategy) => strategy.kind === "fk-ordered-delete" || strategy.kind === "history-delete-inserted",
+    (strategy) =>
+      strategy.kind === "fk-ordered-delete"
+      || strategy.kind === "history-delete-inserted"
+      || strategy.kind === "history-restore-upsert",
     (tables) => sortTablesChildrenFirst(tables, catalog),
   );
 
@@ -434,14 +471,12 @@ export function buildGenerationPlan(
     let strategy: ReversalStrategy;
     if (stmt.operation === "update") {
       strategy = planUpdate(stmt, tableSchema);
-    } else if (stmt.operation === "insert") {
-      strategy = planInsert(stmt, tableSchema);
     } else if (stmt.operation === "delete") {
       strategy = planDelete(stmt, tableSchema, catalog);
+    } else if (stmt.operation === "upsert") {
+      strategy = planUpsert(stmt, tableSchema);
     } else {
-      throw new Error(
-        `${stmt.operation.toUpperCase()} statements are not yet supported; provide INSERT, UPDATE, or DELETE statements`,
-      );
+      strategy = planInsert(stmt, tableSchema);
     }
 
     const tableKey = `${strategy.schema}.${strategy.table}`;
