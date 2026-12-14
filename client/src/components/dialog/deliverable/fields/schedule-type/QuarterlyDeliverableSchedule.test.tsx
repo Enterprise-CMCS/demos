@@ -108,6 +108,7 @@ describe("QuarterlyDeliverableSchedule", () => {
     const options = Array.from(yearSelect.options).map(({ label, value }) => ({ label, value }));
 
     expect(options).toEqual([
+      { label: "Select", value: "" },
       { label: "Year 1", value: "1" },
       { label: "Year 2", value: "2" },
       { label: "Year 3", value: "3" },
