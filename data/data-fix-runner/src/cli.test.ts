@@ -195,6 +195,35 @@ describe("demosdfx CLI", () => {
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("WITH affected AS ("));
   });
 
+  test("should accept --flag=value syntax in generate", async () => {
+    const tmpDir = makeTempDir();
+    const outDir = path.join(tmpDir, "out");
+    const sqlPath = path.join(tmpDir, "central.sql");
+    fs.writeFileSync(
+      sqlPath,
+      "UPDATE demos_app.application SET is_migrated_from_pmda = true WHERE id = '00000000-0000-4000-8000-000000000001' AND is_migrated_from_pmda = false;",
+    );
+
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    process.argv = [
+      "", "", "generate",
+      `--sql=${sqlPath}`,
+      "--ticket=DEMOS-3152",
+      "--slug=eq_syntax",
+      "--date=20261203",
+      "--author=Author",
+      "--data-owner=Owner",
+      "--environments=dev",
+      "--source=Jira",
+      "--expected-rows=1",
+      `--out-dir=${outDir}`,
+      "--dry-run",
+    ];
+
+    expect(await main()).toEqual(0);
+    expect(fs.existsSync(outDir)).toBe(false);
+  });
+
   test.for([
     { name: "missing --sql", args: () => [], expectedError: /--sql <path> is required/ },
     {
@@ -206,6 +235,16 @@ describe("demosdfx CLI", () => {
       name: "invalid --expected-rows",
       args: (sqlPath: string) => ["--sql", sqlPath, "--expected-rows", "abc"],
       expectedError: /--expected-rows must be a non-negative integer/,
+    },
+    {
+      name: "unknown option",
+      args: (sqlPath: string) => ["--sql", sqlPath, "--bogus"],
+      expectedError: /Unknown option '--bogus'/,
+    },
+    {
+      name: "unexpected positional argument",
+      args: (sqlPath: string) => ["--sql", sqlPath, "extra.sql"],
+      expectedError: /Unexpected argument 'extra\.sql'/,
     },
   ])("should reject generate with $name", async ({ args, expectedError }) => {
     const tmpDir = makeTempDir();
