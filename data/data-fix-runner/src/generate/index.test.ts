@@ -209,6 +209,20 @@ describe("generateDataFix", () => {
       error: /not bijective/i,
     },
     {
+      name: "UPDATE modifying primary key column",
+      sql:
+        "UPDATE demos_app.application SET id = '00000000-0000-4000-8000-000000000002' " +
+        "WHERE id = '00000000-0000-4000-8000-000000000001';",
+      error: /primary key.*psql/i,
+    },
+    {
+      name: "UPDATE modifying composite primary key column",
+      sql:
+        "UPDATE demos_app.application_date SET date_type_id = 'NEW_TYPE' " +
+        "WHERE application_id = '00000000-0000-4000-8000-000000000001' AND date_type_id = 'OLD_TYPE';",
+      error: /primary key.*psql/i,
+    },
+    {
       name: "invalid ticket format",
       sql: VALID_UPDATE,
       meta: { ticket: "BAD-123" },

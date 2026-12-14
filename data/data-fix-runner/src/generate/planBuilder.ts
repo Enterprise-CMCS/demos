@@ -108,6 +108,21 @@ function validateTableAndColumns(stmt: AnalyzedStatement, catalog: SchemaCatalog
     }
   }
 
+  if (stmt.operation === "update") {
+    // Reject PK mutations up front: history-based reversal cannot trace OLD.<pk> -> NEW.<pk>,
+    // and PK updates often require FK/trigger coordination via runner: psql.
+    // Narrow static-literal bijective PK swaps could be supported in literal-update-swap later
+    // if needed (by matching the new PK in reverse WHERE and forward evidence).
+    const pkSet = new Set(tableSchema.primaryKey);
+    const modifiedPk = stmt.setColumns.filter((col) => pkSet.has(col));
+    if (modifiedPk.length > 0) {
+      throw new Error(
+        `UPDATE on demos_app.${stmt.table} modifies primary key column(s) (${modifiedPk.join(", ")}); ` +
+          "PK changes are not supported by demosdfx generate — use runner: psql instead",
+      );
+    }
+  }
+
   return tableSchema;
 }
 
