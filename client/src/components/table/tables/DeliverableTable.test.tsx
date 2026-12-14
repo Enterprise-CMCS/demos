@@ -1,11 +1,10 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cmsMockUser, cmsReviewerMockUser, readonlyMockUser } from "mock-data/userMocks";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { DeliverableTable, formatDeliverableStatus } from "./DeliverableTable";
-import { DELIVERABLE_CANT_DELETE } from "./DeliverableActionButtons";
 import { sortDeliverablesByDefault } from "util/sortDeliverables";
 import type { DeliverableTableRow } from "./DeliverableTable";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
@@ -24,7 +23,6 @@ const BASE_DELIVERABLE_ROW = {
   cmsDocuments: [],
   latestSubmissionDate: null,
   resubmissionCount: 0,
-  canBeDeleted: true,
 };
 
 const MOCK_DELIVERABLE_TABLE_ROWS = [
@@ -97,28 +95,23 @@ describe("DeliverableTable", () => {
     });
   });
 
-  it("renders action buttons (edit/remove)", () => {
+  it("renders action button (edit)", () => {
     expect(screen.getByLabelText(/Edit Deliverable/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Remove Deliverable/i)).toBeInTheDocument();
   });
 
-  it("renders action buttons for CMS Reviewer users", () => {
+  it("renders action button for CMS Reviewer users", () => {
     renderComponent(cmsReviewerMockUser, {
       deliverables: MOCK_DELIVERABLE_TABLE_ROWS,
       viewMode: "demos-cms-reviewer-user",
     });
 
     expect(screen.getAllByLabelText(/Edit Deliverable/i)).toHaveLength(2);
-    expect(screen.getAllByLabelText(/Remove Deliverable/i)).toHaveLength(2);
   });
 
-  it("disables Edit and Remove when nothing selected", () => {
+  it("disables Edit when nothing selected", () => {
     const editBtn = screen.getByTestId("edit-deliverable");
-    const removeBtn = screen.getByTestId("remove-deliverable");
 
     expect(editBtn).toBeDisabled();
-    expect(removeBtn).toBeDisabled();
-    expect(removeBtn).toHaveAttribute("title", "Select a Deliverable to Delete");
   });
 
   it("enables Edit for exactly one selected row", async () => {
@@ -138,47 +131,6 @@ describe("DeliverableTable", () => {
 
     const editBtn = screen.getByTestId("edit-deliverable");
     expect(editBtn).toBeDisabled();
-  });
-
-  it("enables Remove when at least one row selected", async () => {
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId(`select-row-${sortedFirstPageIds[0]}`));
-
-    const removeBtn = screen.getByTestId("remove-deliverable");
-    expect(removeBtn).not.toBeDisabled();
-    expect(removeBtn).toHaveAttribute("title", "Delete");
-  });
-
-  it("opens the remove deliverable dialog for selected rows", async () => {
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId(`select-row-${sortedFirstPageIds[0]}`));
-    await user.click(screen.getByTestId("remove-deliverable"));
-
-    expect(showRemoveDeliverableDialog).toHaveBeenCalledWith(
-      [sortedFirstPageIds[0]],
-      expect.any(Function)
-    );
-  });
-
-  it("clears selected rows after selected deliverables are deleted", async () => {
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId(`select-row-${sortedFirstPageIds[0]}`));
-    await user.click(screen.getByTestId("remove-deliverable"));
-
-    const onDeleted = showRemoveDeliverableDialog.mock.calls[0][1];
-    act(() => {
-      onDeleted();
-    });
-
-    expect(screen.getByTestId(`select-row-${sortedFirstPageIds[0]}`)).not.toBeChecked();
-    expect(screen.getByTestId("remove-deliverable")).toBeDisabled();
-
-    await user.click(screen.getByTestId(`select-row-${sortedFirstPageIds[1]}`));
-
-    expect(screen.getByTestId("remove-deliverable")).not.toBeDisabled();
   });
 
   describe("Keyword Search functionality", () => {
@@ -482,183 +434,6 @@ describe("DeliverableTable demos-state-user view mode", () => {
       "Submission Date",
       "Status",
     ]);
-  });
-});
-
-describe("DeliverableTable Remove action", () => {
-  const FINALIZED_ROWS: DeliverableTableRow[] = [
-    { ...BASE_DELIVERABLE_ROW, id: "active", status: "Upcoming" },
-    { ...BASE_DELIVERABLE_ROW, id: "approved", status: "Approved", canBeDeleted: false },
-    { ...BASE_DELIVERABLE_ROW, id: "accepted", status: "Accepted", canBeDeleted: false },
-  ];
-
-  it("disables Remove when the only selected row cannot be deleted", async () => {
-    renderComponent(cmsMockUser, { deliverables: FINALIZED_ROWS, viewMode: "demos-cms-user" });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-approved"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
-  });
-
-  it("disables Remove when any of multiple selected rows cannot be deleted", async () => {
-    renderComponent(cmsMockUser, { deliverables: FINALIZED_ROWS, viewMode: "demos-cms-user" });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-active"));
-    await user.click(screen.getByTestId("select-row-accepted"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
-  });
-
-  it("enables Remove when the selected row can be deleted", async () => {
-    renderComponent(cmsMockUser, { deliverables: FINALIZED_ROWS, viewMode: "demos-cms-user" });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-active"));
-
-    expect(screen.getByTestId("remove-deliverable")).not.toBeDisabled();
-  });
-
-  it("enables Remove when all selected rows are deletable", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        { ...BASE_DELIVERABLE_ROW, id: "upcoming", status: "Upcoming" },
-        { ...BASE_DELIVERABLE_ROW, id: "past-due", status: "Past Due" },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-upcoming"));
-    await user.click(screen.getByTestId("select-row-past-due"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).not.toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
-  });
-
-  it("disables Remove when one of multiple selected rows is non-deletable status", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        { ...BASE_DELIVERABLE_ROW, id: "upcoming", status: "Upcoming" },
-        { ...BASE_DELIVERABLE_ROW, id: "submitted", status: "Submitted", canBeDeleted: false },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-upcoming"));
-    await user.click(screen.getByTestId("select-row-submitted"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
-  });
-
-  it("disables Remove when one of multiple selected rows cannot be deleted", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "delete-ready",
-          status: "Upcoming",
-          canBeDeleted: true,
-        },
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "has-comment",
-          status: "Upcoming",
-          canBeDeleted: false,
-        },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-delete-ready"));
-    await user.click(screen.getByTestId("select-row-has-comment"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
-  });
-
-  it("enables Remove after the selected undeletable row is deselected", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "delete-ready",
-          status: "Upcoming",
-          canBeDeleted: true,
-        },
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "has-file",
-          status: "Upcoming",
-          canBeDeleted: false,
-        },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-delete-ready"));
-    await user.click(screen.getByTestId("select-row-has-file"));
-
-    expect(screen.getByTestId("remove-deliverable")).toBeDisabled();
-
-    await user.click(screen.getByTestId("select-row-has-file"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).not.toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", "Delete");
-  });
-
-  it("disables Remove when multiple selected rows all cannot be deleted", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "has-file",
-          status: "Upcoming",
-          canBeDeleted: false,
-        },
-        {
-          ...BASE_DELIVERABLE_ROW,
-          id: "has-comment",
-          status: "Upcoming",
-          canBeDeleted: false,
-        },
-      ],
-      viewMode: "demos-cms-user",
-    });
-    const user = userEvent.setup();
-
-    await user.click(screen.getByTestId("select-row-has-file"));
-    await user.click(screen.getByTestId("select-row-has-comment"));
-
-    const removeButton = screen.getByTestId("remove-deliverable");
-    expect(removeButton).toBeDisabled();
-    expect(removeButton).toHaveAttribute("title", DELIVERABLE_CANT_DELETE);
-  });
-
-  it("renders the latest submission date in the Submission Date column", async () => {
-    renderComponent(cmsMockUser, {
-      deliverables: [{ ...BASE_DELIVERABLE_ROW, latestSubmissionDate: "2024-02-01" }],
-      viewMode: "demos-cms-user",
-    });
-
-    await waitFor(() => {
-      expect(screen.getByRole("table")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("02/01/2024")).toBeInTheDocument();
   });
 });
 

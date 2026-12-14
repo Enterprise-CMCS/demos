@@ -4,7 +4,7 @@
 -- environments:       dev, test, impl, prod
 -- expected_rows:      4
 -- source:             Customer requested reference material and agreement addition
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20260312131729_prisma_init_baseline
 -- reverse:            20261112_DEMOS-3173_revert_reference_material_insert.sql
 --

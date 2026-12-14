@@ -4,26 +4,11 @@ import type { Table as TanstackTable } from "@tanstack/react-table";
 import { CircleButton } from "components/index";
 import { useDialog } from "components/dialog/DialogContext";
 import { isDeliverableEditable } from "components/dialog/deliverable";
-import { DeleteIcon } from "components/icons/Action/DeleteIcon";
 import { EditIcon } from "components/icons/Navigation/EditIcon";
 
 import { selectionTooltip } from "./actionTooltips";
 import type { FormattedDeliverableTableRow } from "./DeliverableTable";
 
-export const DELIVERABLE_CANT_DELETE =
-  "Only Upcoming/Past Due \ndeliverables w/o comments \nor files can be deleted.";
-
-const getDeleteTooltip = (selectedCount: number, canBeDeleted: boolean): string => {
-  if (selectedCount === 0) return "Select a Deliverable to Delete";
-  if (!canBeDeleted) return DELIVERABLE_CANT_DELETE;
-
-  return selectionTooltip({
-    action: "Delete",
-    nounSingular: "Deliverable",
-    selectedCount,
-    rule: { kind: "atLeast", count: 1 },
-  });
-};
 
 /**
  * Action buttons for Deliverables Table.
@@ -31,17 +16,13 @@ const getDeleteTooltip = (selectedCount: number, canBeDeleted: boolean): string 
 export const DeliverableActionButtons: React.FC<{
   table: TanstackTable<FormattedDeliverableTableRow>;
 }> = ({ table }) => {
-  const { showEditDeliverableDialog, showRemoveDeliverableDialog } = useDialog();
+  const { showEditDeliverableDialog } = useDialog();
   const selectedRows = table.getSelectedRowModel().rows;
   const selectedCount = selectedRows.length;
-  const selectedDeliverables = selectedRows.map((row) => row.original);
-  const canBeDeleted = selectedDeliverables.every((deliverable) => deliverable.canBeDeleted);
-  const deleteEnabled = selectedCount >= 1 && canBeDeleted;
   const oneSelectedDeliverable = selectedCount === 1 ? selectedRows[0].original : null;
   const selectedIsEditable =
     oneSelectedDeliverable === null || isDeliverableEditable(oneSelectedDeliverable.status);
   const editEnabled = selectedCount === 1 && selectedIsEditable;
-  const iconColor = deleteEnabled ? "var(--color-error-dark)" : "var(--color-gray-darker)";
 
   const baseEditTooltip = selectionTooltip({
     action: "Edit",
@@ -51,7 +32,6 @@ export const DeliverableActionButtons: React.FC<{
   });
   const editTooltip =
     selectedCount === 1 && !selectedIsEditable ? "Select a Deliverable to Edit" : baseEditTooltip;
-  const deleteTooltip = getDeleteTooltip(selectedCount, canBeDeleted);
 
   return (
     <div className="flex gap-1 ml-4">
@@ -67,21 +47,6 @@ export const DeliverableActionButtons: React.FC<{
         }}
       >
         <EditIcon />
-      </CircleButton>
-
-      <CircleButton
-        name="remove-deliverable"
-        aria-label="Remove Deliverable"
-        tooltip={deleteTooltip}
-        disabled={!deleteEnabled}
-        onClick={() => {
-          showRemoveDeliverableDialog(
-            selectedDeliverables.map((deliverable) => deliverable.id),
-            () => table.resetRowSelection()
-          );
-        }}
-      >
-        <DeleteIcon fill={iconColor} />
       </CircleButton>
     </div>
   );

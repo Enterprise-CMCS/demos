@@ -73,7 +73,6 @@ export const DELIVERABLES_PAGE_QUERY = gql`
         actionType
         actionTimestamp
       }
-      canBeDeleted
     }
   }
 `;

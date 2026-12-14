@@ -28,6 +28,7 @@ export type DeliverableTableRow = Omit<
   | "privateComments"
   | "createdAt"
   | "updatedAt"
+  | "canBeDeleted"
 > & {
   name: string;
   demonstration: Pick<Deliverable["demonstration"], "id" | "name"> & {
@@ -42,7 +43,6 @@ export type DeliverableTableRow = Omit<
   };
   demonstrationTypes: Tag[];
   extensionRequests: Pick<Deliverable["extensionRequests"][number], "id" | "status">[];
-  canBeDeleted: boolean;
 };
 
 export type FormattedDeliverableTableRow = DeliverableTableRow & {
