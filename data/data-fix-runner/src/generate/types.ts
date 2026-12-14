@@ -30,11 +30,13 @@ export interface TableSchema {
   historyTable?: HistoryTableInfo;
 }
 
+export type TriggerEvent = "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE";
+
 export interface TriggerInfo {
   triggerName: string;
   tableName: string;
   timing: "BEFORE" | "AFTER" | "INSTEAD OF";
-  events: string[];
+  events: TriggerEvent[];
 }
 
 export interface SchemaCatalog {

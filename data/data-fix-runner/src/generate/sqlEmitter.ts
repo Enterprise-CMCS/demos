@@ -80,10 +80,7 @@ function joinOrPredicates(predicates: string[]): string {
 }
 
 const HISTORY_EVIDENCE_METRICS: Record<
-  Extract<
-    ReversalStrategy,
-    { kind: "history-restore-delete" | "history-restore-update" | "history-delete-inserted" }
-  >["kind"],
+  Extract<ReversalStrategy, { historyTable: string }>["kind"],
   Record<"forward" | "reverse", readonly (readonly [revisionType: string, suffix: string])[]>
 > = {
   "history-restore-delete": {
@@ -97,6 +94,16 @@ const HISTORY_EVIDENCE_METRICS: Record<
   "history-delete-inserted": {
     forward: [["I", "inserted_rows"]],
     reverse: [["D", "deleted_rows"]],
+  },
+  "history-restore-upsert": {
+    forward: [
+      ["I", "inserted_rows"],
+      ["U", "updated_rows"],
+    ],
+    reverse: [
+      ["D", "deleted_rows"],
+      ["U", "restored_rows"],
+    ],
   },
 };
 
@@ -156,11 +163,7 @@ function renderEvidenceSelect(
           formatRowPredicates(pkTuple, {}),
         );
       }
-    } else if (
-      strategy.kind === "history-restore-delete" ||
-      strategy.kind === "history-restore-update" ||
-      strategy.kind === "history-delete-inserted"
-    ) {
+    } else {
       for (const [revisionType, suffix] of HISTORY_EVIDENCE_METRICS[strategy.kind][direction]) {
         addMetric(
           `${strategy.schema}.${strategy.historyTable}:${revisionType}:${suffix}`,
@@ -168,42 +171,6 @@ function renderEvidenceSelect(
           strategy.historyTable,
           `${strategy.table}_${suffix}`,
           `count(*) FILTER (WHERE revision_type = '${revisionType}')`,
-          "modified_at = CURRENT_TIMESTAMP",
-        );
-      }
-    } else {
-      if (direction === "forward") {
-        addMetric(
-          `${strategy.schema}.${strategy.historyTable}:I:inserted_rows`,
-          strategy.schema,
-          strategy.historyTable,
-          `${strategy.table}_inserted_rows`,
-          "count(*) FILTER (WHERE revision_type = 'I')",
-          "modified_at = CURRENT_TIMESTAMP",
-        );
-        addMetric(
-          `${strategy.schema}.${strategy.historyTable}:U:updated_rows`,
-          strategy.schema,
-          strategy.historyTable,
-          `${strategy.table}_updated_rows`,
-          "count(*) FILTER (WHERE revision_type = 'U')",
-          "modified_at = CURRENT_TIMESTAMP",
-        );
-      } else {
-        addMetric(
-          `${strategy.schema}.${strategy.historyTable}:D:deleted_rows`,
-          strategy.schema,
-          strategy.historyTable,
-          `${strategy.table}_deleted_rows`,
-          "count(*) FILTER (WHERE revision_type = 'D')",
-          "modified_at = CURRENT_TIMESTAMP",
-        );
-        addMetric(
-          `${strategy.schema}.${strategy.historyTable}:U:restored_rows`,
-          strategy.schema,
-          strategy.historyTable,
-          `${strategy.table}_restored_rows`,
-          "count(*) FILTER (WHERE revision_type = 'U')",
           "modified_at = CURRENT_TIMESTAMP",
         );
       }
@@ -218,15 +185,6 @@ function renderEvidenceSelect(
     whereClause: joinOrPredicates(entry.predicates),
   }));
 
-  if (metrics.length === 1) {
-    const [metric] = metrics;
-    return [
-      `SELECT ${metric.countExpr} AS ${metric.alias}`,
-      `FROM ${formatIdentifier(metric.schema)}.${formatIdentifier(metric.table)}`,
-      `WHERE ${metric.whereClause};`,
-    ].join("\n");
-  }
-
   const [firstMetric] = metrics;
   const shareSingleSource = metrics.every(
     (metric) =>
@@ -235,10 +193,12 @@ function renderEvidenceSelect(
       metric.whereClause === firstMetric.whereClause,
   );
   if (shareSingleSource) {
-    const projections = metrics.map((metric) => `  ${metric.countExpr} AS ${metric.alias}`);
+    const selectClause =
+      metrics.length === 1
+        ? `SELECT ${firstMetric.countExpr} AS ${firstMetric.alias}`
+        : `SELECT\n${metrics.map((metric) => `  ${metric.countExpr} AS ${metric.alias}`).join(",\n")}`;
     return [
-      "SELECT",
-      projections.join(",\n"),
+      selectClause,
       `FROM ${formatIdentifier(firstMetric.schema)}.${formatIdentifier(firstMetric.table)}`,
       `WHERE ${firstMetric.whereClause};`,
     ].join("\n");
