@@ -15,7 +15,7 @@ const headerLines = (overrides: Record<string, string | undefined> = {}) => {
     environments: "dev, test",
     expected_rows: "2",
     source: "Synthetic fixture",
-    runner: "demosctl",
+    runner: "demosdfx",
     requires_migration: MIGRATION,
     reverse: REVERSE,
     ...overrides,
@@ -50,7 +50,7 @@ const REVERSE_SQL = fixFile(VALID_BODY, { reverse: "none", reverses: FIX });
 const lint = (body: string = VALID_BODY, overrides: Record<string, string | undefined> = {}) =>
   lintFile(FIX, fixFile(body, overrides), DIR, [MIGRATION]);
 
-const withStatements = (sql: string) => `${VALID_BODY}\n${sql}\n`;
+const withStatements = (sql: string) => `${VALID_BODY}\n${sql}\nSELECT count(*) FROM demos_app.example;\n`;
 
 // The 1-based line on which a statement appended after `body` starts
 const lineAfter = (body: string) => fixFile(body).split("\n").length + 1;
@@ -62,7 +62,7 @@ const NOT_ALLOWED = expect.stringMatching(/^top-level .+ is not allowed/);
 const SET_IN_DO = "SET/RESET is not allowed in DO blocks; use only SELECT, INSERT, UPDATE, DELETE";
 
 describe("parseHeader", () => {
-  test("should parse a demosctl header", () => {
+  test("should parse a demosdfx header", () => {
     expect(parseHeader(fixFile())).toEqual({
       ticket: "DEMOS-1000",
       author: "Example Author",
@@ -71,7 +71,7 @@ describe("parseHeader", () => {
       expectedRows: 2,
       source: "Synthetic fixture",
       reverse: REVERSE,
-      runner: "demosctl",
+      runner: "demosdfx",
       requiresMigration: MIGRATION,
     });
   });
@@ -100,8 +100,9 @@ describe("parseHeader", () => {
     [{ expected_rows: "five" }, "expected_rows must be a non-negative integer"],
     [{ expected_rows: "-1" }, "expected_rows must be a non-negative integer"],
     [{ environments: " , " }, "environments must list at least one environment"],
-    [{ runner: "bash" }, "runner must be demosctl or psql, not bash"],
-    [{ requires_migration: undefined }, "runner: demosctl files require requires_migration"],
+    [{ runner: "bash" }, "runner must be demosdfx or psql, not bash"],
+    [{ runner: "demosctl" }, "runner must be demosdfx or psql, not demosctl"],
+    [{ requires_migration: undefined }, "runner: demosdfx files require requires_migration"],
     [{ requires_migration: "../migrations" }, "requires_migration must be a migration folder name"],
     [{ reverse: "none" }, "reverse: none requires reverses: <forward fix file>"],
     [{ reverse: "none (this file is the reverse)" }, "reverse must be none or a .sql file name"],
@@ -120,11 +121,11 @@ describe("parseHeader", () => {
 });
 
 describe("lintFile", () => {
-  test("should pass a valid demosctl file with BEGIN ... END inside a DO block", async () => {
+  test("should pass a valid demosdfx file with BEGIN ... END inside a DO block", async () => {
     expect(await lint(`-- commit: just a comment\n${VALID_BODY}`)).toEqual([]);
   });
 
-  test("should pass a valid demosctl file with CRLF line endings", async () => {
+  test("should pass a valid demosdfx file with CRLF line endings", async () => {
     expect(await lintFile(FIX, toCrlf(fixFile()), DIR, [MIGRATION])).toEqual([]);
   });
 
@@ -142,26 +143,108 @@ describe("lintFile", () => {
     expect(await lint(VALID_BODY, { reverse: FIX })).toEqual(["reverse must name a different file"]);
   });
 
-  test("should require a known migration folder for demosctl files", async () => {
+  test("should require a known migration folder for demosdfx files", async () => {
     expect(await lintFile(FIX, fixFile(), DIR, ["20250101000000_other"])).toEqual([
       `requires_migration ${MIGRATION} is not a folder in server/src/model/migrations`,
     ]);
   });
 
-  test("should reject override on demosctl files", async () => {
+  test("should reject override on demosdfx files", async () => {
     expect(await lint(VALID_BODY, { override: "some_trigger" })).toEqual([
-      "override is not supported for runner: demosctl files",
+      "override is not supported for runner: demosdfx files",
     ]);
   });
 
   test("should require the temporary data_fix_result table", async () => {
-    expect(await lint("UPDATE demos_app.example SET status = 'new';")).toEqual([
+    expect(await lint("UPDATE demos_app.example SET status = 'new';\nSELECT count(*) FROM demos_app.example;")).toEqual([
       "missing CREATE TEMPORARY TABLE data_fix_result",
     ]);
-    const problems = await lint("CREATE TABLE data_fix_result (rows_affected int);");
+    const problems = await lint("CREATE TABLE data_fix_result (rows_affected int);\nSELECT count(*) FROM demos_app.example;");
     expect(problems).toHaveLength(2);
     expect(problems).toContainEqual(NOT_ALLOWED);
     expect(problems).toContain("missing CREATE TEMPORARY TABLE data_fix_result");
+  });
+
+  test("should require the body to end with an aggregate evidence SELECT", async () => {
+    const endingWithDo = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;
+DO $$
+BEGIN
+    INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (2);
+END
+$$;`;
+    expect(await lint(endingWithDo)).toEqual(["data fix body must end with an aggregate evidence SELECT"]);
+
+    const endingWithInsert = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;
+INSERT INTO data_fix_result (rows_affected) VALUES (2);`;
+    expect(await lint(endingWithInsert)).toEqual(["data fix body must end with an aggregate evidence SELECT"]);
+
+    expect(await lint("-- comments only")).toEqual([
+      "missing CREATE TEMPORARY TABLE data_fix_result",
+      "data fix body must end with an aggregate evidence SELECT",
+    ]);
+  });
+
+  test.each([
+    [
+      "scalar demos_app aggregate subqueries alongside data_fix_result.rows_affected",
+      "SELECT result.rows_affected, (SELECT count(*) FROM demos_app.example) AS matched FROM pg_temp.data_fix_result AS result;",
+    ],
+    [
+      "GROUP BY column with demos_app aggregate",
+      "SELECT status, count(*) AS row_count FROM demos_app.example GROUP BY status;",
+    ],
+    [
+      "FILTER and casted aggregate expressions",
+      "SELECT count(*)::integer AS total, count(*) FILTER (WHERE status = 'new') AS updated, bool_and(status = 'new') AS ok FROM demos_app.example;",
+    ],
+    [
+      "standalone scalar demos_app aggregate subqueries",
+      "SELECT (SELECT count(*) FROM demos_app.example) AS a, (SELECT count(*) FROM demos_app.other) AS b;",
+    ],
+  ])("should accept aggregate evidence SELECT: %s", async (_label, evidenceSql) => {
+    const body = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;\n${evidenceSql}`;
+    expect(await lint(body)).toEqual([]);
+  });
+
+  test.each([
+    [
+      "pg_temp.data_fix_result only",
+      "SELECT rows_affected FROM pg_temp.data_fix_result;",
+      "aggregate evidence SELECT must query at least one demos_app table",
+    ],
+    [
+      "constant SELECT without demos_app or aggregate",
+      "SELECT 1;",
+      "aggregate evidence SELECT must query at least one demos_app table",
+    ],
+    [
+      "raw unaggregated demos_app columns",
+      "SELECT id, status FROM demos_app.example;",
+      "aggregate evidence SELECT must not return unaggregated columns",
+    ],
+    [
+      "SELECT * from demos_app",
+      "SELECT * FROM demos_app.example;",
+      "aggregate evidence SELECT must not return unaggregated columns",
+    ],
+    [
+      "unaggregated column alongside count(*)",
+      "SELECT id, count(*) FROM demos_app.example;",
+      "aggregate evidence SELECT must not return unaggregated columns",
+    ],
+    [
+      "window function instead of aggregate",
+      "SELECT count(*) OVER () FROM demos_app.example;",
+      "aggregate evidence SELECT must include at least one aggregate expression",
+    ],
+    [
+      "non-aggregate scalar subquery on demos_app",
+      "SELECT (SELECT id FROM demos_app.example LIMIT 1) AS leaked, count(*) FROM demos_app.example;",
+      "aggregate evidence SELECT must not return unaggregated columns",
+    ],
+  ])("should reject invalid evidence SELECT: %s", async (_label, evidenceSql, expectedProblem) => {
+    const body = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;\n${evidenceSql}`;
+    expect(await lint(body)).toContain(expectedProblem);
   });
 
   test("should name the rejected statement and the allowed ones", async () => {

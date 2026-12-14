@@ -4,7 +4,7 @@
 -- environments:       prod
 -- expected_rows:      3
 -- source:             DEMOS-3153 request to clear migrated On-hold demonstration statuses
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20261104004932_add_data_fix_log
 -- reverse:            20261130_DEMOS-3153_revert_on-hold_demo_status.sql
 

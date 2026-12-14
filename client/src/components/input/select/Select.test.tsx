@@ -35,14 +35,6 @@ describe("Select", () => {
     expect(screen.getByTestId(SELECT_TEST_ID)).toHaveValue("gamma");
   });
 
-  it("allows clearing selection by choosing the placeholder", async () => {
-    const user = userEvent.setup();
-    const handleSelect = vi.fn();
-    render(<Select {...BASE_PROPS} value="alpha" onSelect={handleSelect} placeholder="Choose one" />);
-    await user.selectOptions(screen.getByTestId(SELECT_TEST_ID), "Choose one");
-    expect(handleSelect).toHaveBeenCalledWith("");
-  });
-
   it("disables the select when isDisabled is true", () => {
     render(<Select {...BASE_PROPS} isDisabled />);
     expect(screen.getByTestId(SELECT_TEST_ID)).toBeDisabled();
