@@ -83,6 +83,40 @@ function readHeader(sql: string): DataFixHeader {
   }
 }
 
+export function resolveFixFilePath(file: string, baseDir = DEFAULT_FIX_DIR): string {
+  if (path.basename(file) !== file) {
+    const resolved = path.resolve(file);
+    if (fs.existsSync(resolved) || path.isAbsolute(file)) {
+      return resolved;
+    }
+    const relativeCandidate = path.resolve(baseDir, file);
+    const relativeToBase = path.relative(baseDir, relativeCandidate);
+    if (!relativeToBase.startsWith("..") && !path.isAbsolute(relativeToBase) && fs.existsSync(relativeCandidate)) {
+      return relativeCandidate;
+    }
+    return resolved;
+  }
+  const directPath = path.join(baseDir, file);
+  if (fs.existsSync(directPath)) {
+    return directPath;
+  }
+  const matches: string[] = [];
+  for (const entry of listEntries(baseDir)) {
+    if (!entry.isDirectory()) continue;
+    const candidate = path.join(baseDir, entry.name, file);
+    if (fs.existsSync(candidate)) {
+      matches.push(candidate);
+    }
+  }
+  if (matches.length === 1) {
+    return matches[0];
+  }
+  if (matches.length > 1) {
+    throw new DataFixError(`ambiguous data fix file name: ${file}`);
+  }
+  return directPath;
+}
+
 async function validateFix(environment: string, filePath: string) {
   const fileName = path.basename(filePath);
   if (!fileName.endsWith(".sql")) {
@@ -211,7 +245,7 @@ export async function dataFix(environment: string, file: string, opts: DataFixOp
     if (opts.apply && ![opts.approvedBy, opts.appliedBy, opts.gitCommit, opts.buildUrl].every((value) => value?.trim())) {
       throw new DataFixError("apply only runs from Jenkins");
     }
-    const filePath = path.basename(file) === file ? path.join(DEFAULT_FIX_DIR, file) : path.resolve(file);
+    const filePath = resolveFixFilePath(file);
     const { sql, header, checksum } = await validateFix(environment, filePath);
 
     state.phase = "database connection";
