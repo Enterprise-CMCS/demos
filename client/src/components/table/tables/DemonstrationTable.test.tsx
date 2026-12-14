@@ -294,15 +294,19 @@ describe("Demonstrations", () => {
     it("renders table columns correctly", () => {
       const headers = screen.getAllByRole("columnheader");
       expect(headers).toHaveLength(7);
-      expect(screen.getByRole("columnheader", { name: "TitleSort" })).toBeInTheDocument();
+      expect(screen.getByRole("columnheader", { name: "Title Sort" })).toBeInTheDocument();
       expect(
-        screen.getByRole("columnheader", { name: "State/\u200BTerritorySort" })
+        screen.getByRole("columnheader", { name: "State/\u200BTerritory Sort" })
       ).toBeInTheDocument();
       expect(
-        screen.getByRole("columnheader", { name: "Project OfficerSort" })
+        screen.getByRole("columnheader", { name: "Project Officer Sort" })
       ).toBeInTheDocument();
-      expect(screen.getByRole("columnheader", { name: "Applications" })).toBeInTheDocument();
-      expect(screen.getByRole("columnheader", { name: "StatusSort" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("columnheader", { name: "Applications" })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("columnheader", { name: "Status Sort" })
+      ).toBeInTheDocument();
     });
 
     it("renders demonstration data correctly in table cells", () => {
@@ -516,7 +520,9 @@ describe("Demonstrations", () => {
 
     it("sorting applies only to demonstration records, not to nested amendments/renewals", async () => {
       // Click to sort by Title
-      const titleHeader = screen.getByRole("columnheader", { name: "TitleSort" });
+      const titleHeader = screen.getByRole("columnheader", {
+        name: "Title Sort",
+      });
       await user.click(titleHeader);
 
       // Find all demonstration titles in the table
@@ -531,10 +537,11 @@ describe("Demonstrations", () => {
 
       // Filter rows that contain a demonstration title
       const demoRows = allRows.filter((row) =>
-        demoTitles.some((title) => within(row).queryByText(title, { exact: false }))
+        demoTitles.some((title) =>
+          within(row).queryByText(title, { exact: false })
+        )
       );
 
-      // Get the title from the first demonstration row (skip header row with index 0)
       const firstDemoRow = demoRows[0];
       const firstDemoTitle = demoTitles.find((title) =>
         within(firstDemoRow).queryByText(title, { exact: false })
@@ -546,13 +553,15 @@ describe("Demonstrations", () => {
       const expandButton = within(firstDemoRow).queryByRole("button", {
         name: /expand/i,
       });
+
       if (expandButton) {
         await user.click(expandButton);
-        // Check for child rows by their content, e.g. "Amendment" or "Renewal"
-        // Find which demonstration this is and check for the correct amendment
+
         if (firstDemoTitle === "Montana Medicaid Waiver") {
           expect(
-            within(firstDemoRow.parentElement!).queryByText("Amendment 1 - Montana Medicaid Waiver")
+            within(firstDemoRow.parentElement!).queryByText(
+              "Amendment 1 - Montana Medicaid Waiver"
+            )
           ).toBeInTheDocument();
         } else if (firstDemoTitle === "Florida Health Innovation") {
           expect(
