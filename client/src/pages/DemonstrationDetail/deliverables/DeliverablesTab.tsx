@@ -51,7 +51,6 @@ export const DEMONSTRATION_DELIVERABLE_TAB = gql`
         }
         latestSubmissionDate
         resubmissionCount
-        canBeDeleted
       }
     }
   }
