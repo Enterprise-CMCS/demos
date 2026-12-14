@@ -12,6 +12,7 @@ import {
   DATA_FIX_STATEMENT_TIMEOUT_MS,
   dataFix,
   dataFixLint,
+  resolveFixFilePath,
 } from "./dataFix";
 
 vi.mock("pg");
@@ -637,5 +638,51 @@ describe("dataFix", () => {
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("synthetic-password");
     expect(client.removeListener).toHaveBeenCalledWith("notice", noticeHandler);
     expect(client.end).toHaveBeenCalledOnce();
+  });
+});
+
+describe("resolveFixFilePath", () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "data-fix-resolve-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  test("resolves a bare filename from a direct child subfolder", () => {
+    const subfolder = path.join(tempDir, "20260101_DEMOS-1000_example_fix");
+    fs.mkdirSync(subfolder, { recursive: true });
+    const expected = path.join(subfolder, DEMOSDFX_FIX);
+    fs.writeFileSync(expected, "-- fix\n");
+
+    expect(resolveFixFilePath(DEMOSDFX_FIX, tempDir)).toEqual(expected);
+    expect(resolveFixFilePath(`20260101_DEMOS-1000_example_fix/${DEMOSDFX_FIX}`, tempDir)).toEqual(expected);
+  });
+
+  test("prefers a direct top-level file over subfolder matches", () => {
+    const topLevel = path.join(tempDir, DEMOSDFX_FIX);
+    const subfolder = path.join(tempDir, "20260101_DEMOS-1000_example_fix");
+    fs.mkdirSync(subfolder, { recursive: true });
+    fs.writeFileSync(topLevel, "-- top\n");
+    fs.writeFileSync(path.join(subfolder, DEMOSDFX_FIX), "-- nested\n");
+
+    expect(resolveFixFilePath(DEMOSDFX_FIX, tempDir)).toEqual(topLevel);
+  });
+
+  test("throws on ambiguous bare filenames across multiple subfolders", () => {
+    for (const dir of ["20260101_DEMOS-1000_one", "20260101_DEMOS-1000_two"]) {
+      const subfolder = path.join(tempDir, dir);
+      fs.mkdirSync(subfolder, { recursive: true });
+      fs.writeFileSync(path.join(subfolder, DEMOSDFX_FIX), "-- dup\n");
+    }
+
+    expect(() => resolveFixFilePath(DEMOSDFX_FIX, tempDir)).toThrow(/ambiguous data fix file name/);
+  });
+
+  test("falls back to baseDir path when bare filename is missing", () => {
+    expect(resolveFixFilePath(DEMOSDFX_FIX, tempDir)).toEqual(path.join(tempDir, DEMOSDFX_FIX));
   });
 });
