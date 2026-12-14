@@ -4,7 +4,7 @@
 -- environments:       dev, test, impl, prod
 -- expected_rows:      4
 -- source:             Reverse of the DEMOS-3173 reference material fix
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20260312131729_prisma_init_baseline
 -- reverse:            none
 -- reverses:           20261112_DEMOS-3173_reference_material_insert.sql

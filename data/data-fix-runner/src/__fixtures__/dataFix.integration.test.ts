@@ -19,7 +19,6 @@ import {
   type RunScope,
 } from "./dataFix.integrationSupport.js";
 
-// @ts-expect-error tsx runs this file as ESM; deployment's shared TypeScript config is CommonJS.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const MIGRATIONS = join(ROOT, "server", "src/model/migrations");
 const TICKET = "DEMOS-99999";
@@ -31,9 +30,9 @@ const APPLY_OPTIONS = {
   buildUrl: "https://ci.invalid/job/data-fix/1/",
 };
 const CLEANUP_TIMEOUT_MS = 15_000;
-const PAIR_LOCK_QUERY = "SELECT pg_advisory_xact_lock(hashtextextended(current_database() || ':demos-data-fix:' || $1, 0))";
-const PAIR_LOCK_SESSION_QUERY = "SELECT pg_advisory_lock(hashtextextended(current_database() || ':demos-data-fix:' || $1, 0))";
-const PAIR_UNLOCK_SESSION_QUERY = "SELECT pg_advisory_unlock(hashtextextended(current_database() || ':demos-data-fix:' || $1, 0))";
+const PAIR_LOCK_QUERY = "SELECT pg_advisory_xact_lock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
+const PAIR_LOCK_SESSION_QUERY = "SELECT pg_advisory_lock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
+const PAIR_UNLOCK_SESSION_QUERY = "SELECT pg_advisory_unlock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
 const BODY_BARRIER_NAMESPACE = 1_900_000_000;
 
 type DataFixOptions = typeof APPLY_OPTIONS | { apply: false };
@@ -94,7 +93,7 @@ function fixHeader(requiredMigration: string, scope: RunScope, reverse: boolean)
 -- environments: dev
 -- expected_rows: 1
 -- source: local synthetic integration fixture, no external data
--- runner: demosctl
+-- runner: demosdfx
 -- requires_migration: ${requiredMigration}
 -- reverse: ${reverse ? "none" : scope.reverseFileName}
 ${reverse ? `-- reverses: ${scope.forwardFileName}\n` : ""}`;
@@ -179,7 +178,7 @@ async function assertPairLockReleased(database: Client, fileName: string): Promi
   await database.query("BEGIN");
   try {
     const result = await database.query<{ acquired: boolean }>(
-      "SELECT pg_try_advisory_xact_lock(hashtextextended(current_database() || ':demos-data-fix:' || $1, 0)) AS acquired",
+      "SELECT pg_try_advisory_xact_lock(hashtextextended(current_database() || ':demosdfx:' || $1, 0)) AS acquired",
       [fileName],
     );
     assert.equal(result.rows[0]?.acquired, true);
@@ -323,7 +322,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
 
   beforeEach(async () => {
     scope = createRunScope();
-    temporaryDirectory = await mkdtemp(join(tmpdir(), "demos-data-fix-it-"));
+    temporaryDirectory = await mkdtemp(join(tmpdir(), "demosdfx-it-"));
     await seedOwnedGraph(database, scope);
   });
 
@@ -418,7 +417,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
   test("refuses reversal after the forward body rolls back in both modes", async () => {
     const failingBody = `CREATE TEMPORARY TABLE data_fix_result (rows_affected integer);
 INSERT INTO pg_temp.data_fix_result VALUES (1);
-SELECT 1 / 0 AS evidence_count;
+SELECT count(*) / 0 AS evidence_count FROM demos_app.application;
 `;
     const fixtures = await writePair(failingBody, failingBody);
     const before = await integrationState(database, scope);

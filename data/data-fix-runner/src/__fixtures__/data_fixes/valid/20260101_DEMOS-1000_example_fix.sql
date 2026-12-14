@@ -4,7 +4,7 @@
 -- environments:       dev, test
 -- expected_rows:      2
 -- source:             Synthetic fixture for the data-fix lint tests
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20260101000000_example_migration
 -- reverse:            20260101_DEMOS-1000_revert_example_fix.sql
 --

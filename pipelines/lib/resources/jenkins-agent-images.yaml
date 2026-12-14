@@ -48,7 +48,7 @@ spec:
           drop: 
           - ALL
     - name: node
-      image: node:24.22.3-alpine
+      image: node:24.23.0-alpine
       command: 
         - cat
       tty: true
@@ -71,7 +71,7 @@ spec:
           drop: 
           - ALL
     - name: aws-cli
-      image: amazon/aws-cli:2.42.7
+      image: amazon/aws-cli:2.43.3
       command:
         - sleep
         - '99999'
@@ -154,7 +154,7 @@ spec:
           drop: 
           - ALL
     - name: checkov
-      image: bridgecrew/checkov:3.4.11
+      image: bridgecrew/checkov:3.4.14
       command:
       - cat
       tty: true
