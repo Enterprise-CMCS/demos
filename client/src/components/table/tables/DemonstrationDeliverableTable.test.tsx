@@ -31,7 +31,6 @@ const baseDeliverable: Omit<DeliverableTableRow, "id" | "name" | "dueDate" | "st
   extensionRequests: [],
   latestSubmissionDate: null,
   resubmissionCount: 0,
-  canBeDeleted: true,
 };
 
 describe("DemonstrationDeliverableTable", () => {
@@ -179,7 +178,6 @@ describe("DemonstrationDeliverableTable", () => {
     await user.click(screen.getByTestId("select-row-row-action"));
 
     expect(screen.getByLabelText(/Edit Deliverable/i)).not.toBeDisabled();
-    expect(screen.getByLabelText(/Remove Deliverable/i)).not.toBeDisabled();
 
     await user.click(screen.getByLabelText(/Edit Deliverable/i));
     expect(showEditDeliverableDialog).toHaveBeenCalledWith(deliverable);
