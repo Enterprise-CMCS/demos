@@ -22,7 +22,7 @@ import {
 import { DIALOG_CANCEL_BUTTON_NAME } from "components/dialog/BaseDialog";
 import { TestProvider } from "test-utils/TestProvider";
 import { DialogProvider } from "../DialogContext";
-import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/DeliverableDetailsManagementPage";
+import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/useDeliverableDetails";
 
 const mockShowSuccess = vi.fn();
 const mockShowError = vi.fn();

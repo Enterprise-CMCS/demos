@@ -10,7 +10,7 @@ import { Textarea } from "components/input/Textarea";
 import { Notice } from "components/notice/Notice";
 import { useToast } from "components/toast";
 import { DeliverableExtensionReasonCode } from "demos-server";
-import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/DeliverableDetailsManagementPage";
+import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/useDeliverableDetails";
 import { formatDateForDisplay, formatDateForServer } from "util/formatDate";
 import { DELIVERABLE_EXTENSION_REVIEW_SUBMITTED_MESSAGE } from "util/messages";
 
