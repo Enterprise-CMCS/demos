@@ -15,6 +15,7 @@ DECLARE
     affected_rows int;
     total_rows int := 0;
 BEGIN
+    -- This date DOES NOT exist. Inserting.
     INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
     SELECT amendment.id, 'State Requested Approval Date', '2026-07-01 00:00:00-04'::timestamptz, CURRENT_TIMESTAMP
     FROM demos_app.amendment AS amendment
@@ -31,6 +32,7 @@ BEGIN
     END IF;
     total_rows := total_rows + affected_rows;
 
+    -- This date DOES exist. Updating.
     UPDATE demos_app.application_date AS application_date
     SET date_value = '2026-06-15 00:00:00-04'::timestamptz
     WHERE application_date.application_id = '899598ec-0f28-4250-a192-510f8b99f38c'::uuid

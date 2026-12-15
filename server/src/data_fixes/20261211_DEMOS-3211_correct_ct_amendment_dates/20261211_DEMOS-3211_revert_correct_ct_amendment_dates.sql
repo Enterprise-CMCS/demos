@@ -16,6 +16,7 @@ DECLARE
     affected_rows int;
     total_rows int := 0;
 BEGIN
+    -- This date WAS INSERTED so we nuke it.
     DELETE FROM demos_app.application_date AS application_date
     WHERE application_date.application_id = '899598ec-0f28-4250-a192-510f8b99f38c'::uuid
       AND application_date.date_type_id = 'State Requested Approval Date'
@@ -39,7 +40,7 @@ BEGIN
         RAISE EXCEPTION 'expected to remove one unchanged state requested approval date; removed %', affected_rows;
     END IF;
     total_rows := total_rows + affected_rows;
-
+    -- This date WAS UPDATED so we are restoring it.
     UPDATE demos_app.application_date AS application_date
     SET date_value = '2026-06-12 00:00:00-04'::timestamptz
     WHERE application_date.application_id = '899598ec-0f28-4250-a192-510f8b99f38c'::uuid
