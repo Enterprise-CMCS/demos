@@ -2,31 +2,51 @@ import React from "react";
 import { Route, Routes } from "react-router-dom";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApolloError } from "@apollo/client";
+import { DeliverableDetailsManagementPage } from "pages/deliverables/DeliverableDetailsManagementPage";
 import {
-  DeliverableDetailsManagementPage,
-  DELIVERABLE_DETAILS_QUERY,
   type DeliverableDetailsManagementDeliverable,
-} from "./DeliverableDetailsManagementPage";
+  useDeliverableDetails,
+} from "pages/deliverables/useDeliverableDetails";
 import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
 import { TestProvider } from "test-utils/TestProvider";
-import { ADD_COMMENT_BUTTON_NAME, COMMENT_BOX_NAME } from "./sections/comment_box";
+import { ADD_COMMENT_BUTTON_NAME, COMMENT_BOX_NAME } from "pages/deliverables/sections/comment_box";
 import {
   BACK_TO_DELIVERABLES_BUTTON_NAME,
   DELIVERABLE_INFO_FIELDS_NAME,
-} from "./sections/DeliverableInfoFields";
+} from "pages/deliverables/sections/DeliverableInfoFields";
 import {
   FILE_AND_HISTORY_ACTIONS_NAME,
   FILE_AND_HISTORY_TABS_NAME,
-} from "./fileAndHistoryTabs/FileAndHistoryTabs";
-import { STATE_FILES_ADD_BUTTON_NAME } from "./sections/StateFilesTab";
+} from "pages/deliverables/fileAndHistoryTabs/FileAndHistoryTabs";
+import { STATE_FILES_ADD_BUTTON_NAME } from "pages/deliverables/sections/StateFilesTab";
 import { DialogProvider } from "components/dialog/DialogContext";
 import { CurrentUser } from "components/user/UserContext";
 import { developmentMockUser } from "mock-data/userMocks";
 
+vi.mock("pages/deliverables/useDeliverableDetails", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("pages/deliverables/useDeliverableDetails")>();
+  return { ...actual, useDeliverableDetails: vi.fn() };
+});
+
 const buildCurrentUser = (personType: CurrentUser["person"]["personType"]): CurrentUser => ({
   ...developmentMockUser,
   person: { ...developmentMockUser.person, personType },
+});
+
+const mockDeliverableDetails = (
+  deliverable: DeliverableDetailsManagementDeliverable | null = MOCK_DELIVERABLE_1
+) => {
+  vi.mocked(useDeliverableDetails).mockReturnValue({
+    data: { deliverable },
+    loading: false,
+    error: undefined,
+  });
+};
+
+beforeEach(() => {
+  mockDeliverableDetails();
 });
 
 const renderAtRoute = (
@@ -54,16 +74,11 @@ const renderAtRoute = (
 const renderWithDeliverable = (
   deliverable: DeliverableDetailsManagementDeliverable,
   personType: CurrentUser["person"]["personType"] = "demos-cms-user"
-) =>
-  render(
+) => {
+  mockDeliverableDetails(deliverable);
+  return render(
     <TestProvider
       currentUser={buildCurrentUser(personType)}
-      mocks={[
-        {
-          request: { query: DELIVERABLE_DETAILS_QUERY, variables: { id: deliverable.id } },
-          result: { data: { deliverable } },
-        },
-      ]}
       routerEntries={[`/deliverables/${deliverable.id}`]}
     >
       <DialogProvider>
@@ -78,6 +93,7 @@ const renderWithDeliverable = (
       </DialogProvider>
     </TestProvider>
   );
+};
 
 describe("DeliverableDetailsManagementPage", () => {
   it("renders the deliverable name heading", async () => {
@@ -187,13 +203,10 @@ describe("DeliverableDetailsManagementPage", () => {
   });
 
   it("shows not found state", async () => {
-    const notFoundMock = {
-      request: { query: DELIVERABLE_DETAILS_QUERY, variables: { id: "1" } },
-      result: { data: { deliverable: null } },
-    };
+    mockDeliverableDetails(null);
 
     render(
-      <TestProvider mocks={[notFoundMock]} routerEntries={["/deliverables/1"]}>
+      <TestProvider routerEntries={["/deliverables/1"]}>
         <DialogProvider>
           <Routes>
             <Route
@@ -205,17 +218,18 @@ describe("DeliverableDetailsManagementPage", () => {
       </TestProvider>
     );
 
-    await waitFor(() => expect(screen.getByText(/deliverable not found/i)).toBeInTheDocument());
+    expect(screen.getByText(/deliverable not found/i)).toBeInTheDocument();
   });
 
   it("shows error state", async () => {
-    const errorMock = {
-      request: { query: DELIVERABLE_DETAILS_QUERY, variables: { id: "1" } },
-      error: new Error("Something went wrong"),
-    };
+    vi.mocked(useDeliverableDetails).mockReturnValue({
+      data: undefined,
+      loading: false,
+      error: new ApolloError({ errorMessage: "Something went wrong" }),
+    });
 
     render(
-      <TestProvider mocks={[errorMock]} routerEntries={["/deliverables/1"]}>
+      <TestProvider routerEntries={["/deliverables/1"]}>
         <DialogProvider>
           <Routes>
             <Route
@@ -227,6 +241,6 @@ describe("DeliverableDetailsManagementPage", () => {
       </TestProvider>
     );
 
-    await waitFor(() => expect(screen.getByText(/error loading deliverable/i)).toBeInTheDocument());
+    expect(screen.getByText(/error loading deliverable/i)).toBeInTheDocument();
   });
 });

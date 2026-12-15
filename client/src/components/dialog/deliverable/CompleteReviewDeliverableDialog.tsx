@@ -9,7 +9,7 @@ import { useToast } from "components/toast";
 import { FinalDeliverableStatus } from "demos-server";
 import { DELIVERABLE_REVIEW_COMPLETED_MESSAGE } from "util/messages";
 
-import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/DeliverableDetailsManagementPage";
+import { DELIVERABLE_DETAILS_QUERY } from "pages/deliverables/useDeliverableDetails";
 
 export const COMPLETE_REVIEW_DIALOG_TITLE = "Complete Review";
 export const COMPLETE_REVIEW_DIALOG_NAME = "complete-review-dialog";
