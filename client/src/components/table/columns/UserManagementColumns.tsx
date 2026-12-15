@@ -3,7 +3,7 @@ import { Person, State, User, UserType } from "demos-server";
 import { formatDateForDisplay } from "util/formatDate";
 import { highlightCell } from "components/table/search";
 import { createSelectColumnDef } from "./selectColumn";
-import { sortByLastLogin } from "./sortByLastLogin";
+import { sortByDate } from "./sortByDate";
 
 const ALL_STATES = "All States";
 
@@ -73,7 +73,7 @@ export const UserManagementColumns = () => [
   columnHelper.accessor(getLastLogin, {
     id: "lastLogin",
     header: "Last Login",
-    sortingFn: sortByLastLogin,
+    sortingFn: sortByDate((user) => user.lastLogin),
     cell: highlightCell,
   }),
 ];

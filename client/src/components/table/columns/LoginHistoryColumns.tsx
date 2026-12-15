@@ -2,7 +2,7 @@ import { createColumnHelper } from "@tanstack/react-table";
 import { Person, User } from "demos-server";
 import { formatDate } from "date-fns";
 import { highlightCell } from "components/table/search";
-import { sortByLastLogin } from "./sortByLastLogin";
+import { sortByDate } from "./sortByDate";
 
 export type LoginHistoryUserRow = Pick<User, "id" | "lastLogin" | "username"> & {
   person: Pick<Person, "id" | "fullName" | "email">;
@@ -35,7 +35,7 @@ export const LoginHistoryColumns = () => [
   columnHelper.accessor(getLastLogin, {
     id: "lastLogin",
     header: "Last Login",
-    sortingFn: sortByLastLogin,
+    sortingFn: sortByDate((user) => user.lastLogin),
     cell: highlightCell,
   }),
 ];
