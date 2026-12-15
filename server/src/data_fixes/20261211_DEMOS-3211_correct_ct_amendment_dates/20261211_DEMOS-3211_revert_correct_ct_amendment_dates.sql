@@ -20,7 +20,7 @@ BEGIN
     DELETE FROM demos_app.application_date AS application_date
     WHERE application_date.application_id = '899598ec-0f28-4250-a192-510f8b99f38c'::uuid
       AND application_date.date_type_id = 'State Requested Approval Date'
-      AND application_date.date_value = '2026-07-01 00:00:00-04'::timestamptz
+      AND application_date.date_value = TIMESTAMP '2026-07-01 00:00:00-00' AT TIME ZONE 'America/New_York'
       AND EXISTS (
           SELECT 1 FROM demos_app.application_date_history AS history
           JOIN demos_app.data_fix_log AS fix
@@ -42,10 +42,10 @@ BEGIN
     total_rows := total_rows + affected_rows;
     -- This date WAS UPDATED so we are restoring it.
     UPDATE demos_app.application_date AS application_date
-    SET date_value = '2026-06-12 00:00:00-04'::timestamptz
+    SET date_value = TIMESTAMP '2026-06-12 00:00:00-04' AT TIME ZONE 'America/New_York'
     WHERE application_date.application_id = '899598ec-0f28-4250-a192-510f8b99f38c'::uuid
       AND application_date.date_type_id = 'SME Initial Review Date'
-      AND application_date.date_value = '2026-06-15 00:00:00-04'::timestamptz
+      AND application_date.date_value = TIMESTAMP '2026-06-15 00:00:00-04' AT TIME ZONE 'America/New_York'
       AND EXISTS (
           SELECT 1 FROM demos_app.application_date_history AS history
           JOIN demos_app.data_fix_log AS fix

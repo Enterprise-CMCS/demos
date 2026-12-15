@@ -17,7 +17,7 @@ DECLARE
 BEGIN
     -- This date DOES NOT exist. Inserting.
     INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
-    SELECT amendment.id, 'State Requested Approval Date', '2026-07-01 00:00:00-04'::timestamptz, CURRENT_TIMESTAMP
+    SELECT amendment.id, 'State Requested Approval Date', TIMESTAMP '2026-07-01 00:00:00' AT TIME ZONE 'America/New_York', CURRENT_TIMESTAMP
     FROM demos_app.amendment AS amendment
     WHERE amendment.id = '899598ec-0f28-4250-a192-510f8b99f38c'::uuid
       AND amendment.demonstration_id = '2d326167-7d42-4310-afc8-f68b19dd6065'::uuid
@@ -34,7 +34,7 @@ BEGIN
 
     -- This date DOES exist. Updating.
     UPDATE demos_app.application_date AS application_date
-    SET date_value = '2026-06-15 00:00:00-04'::timestamptz
+    SET date_value = TIMESTAMP '2026-06-15 00:00:00' AT TIME ZONE 'America/New_York'
     WHERE application_date.application_id = '899598ec-0f28-4250-a192-510f8b99f38c'::uuid
       AND application_date.date_type_id = 'SME Initial Review Date'
       AND application_date.date_value = '2026-06-12 00:00:00-04'::timestamptz
