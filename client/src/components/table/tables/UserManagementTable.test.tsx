@@ -146,6 +146,26 @@ describe("UserManagementTable", () => {
     ]);
   });
 
+  it("sorts last login chronologically across years", async () => {
+    const user = userEvent.setup();
+    setup([
+      ...TEST_USERS,
+      buildUser("6", "Erin Frost", "demos-cms-user", [], "2025-12-15T12:00:00.000Z"),
+    ]);
+
+    await screen.findByRole("table");
+    await user.click(screen.getByRole("columnheader", { name: /Last Login/ }));
+
+    expect(getColumnValues(1)).toEqual([
+      "Carol Willick",
+      "Erin Frost",
+      "Alice Brown",
+      "Zoe Adams",
+      "Bob Clark",
+      "Dave Evans",
+    ]);
+  });
+
   it("sorts by name when the Name header is clicked", async () => {
     const user = userEvent.setup();
     setup();

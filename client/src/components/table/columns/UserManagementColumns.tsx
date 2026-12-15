@@ -1,8 +1,9 @@
-import { createColumnHelper, SortingFn } from "@tanstack/react-table";
+import { createColumnHelper } from "@tanstack/react-table";
 import { Person, State, User, UserType } from "demos-server";
 import { formatDateForDisplay } from "util/formatDate";
 import { highlightCell } from "components/table/search";
 import { createSelectColumnDef } from "./selectColumn";
+import { sortByLastLogin } from "./sortByLastLogin";
 
 const ALL_STATES = "All States";
 
@@ -43,12 +44,6 @@ export const getAssignedStates = (user: ManagedUser): string => {
 export const getLastLogin = (user: ManagedUser): string =>
   user.lastLogin ? formatDateForDisplay(user.lastLogin) : "-";
 
-// Accessor returns MM/DD/YYYY so search matches the screen; sort on the raw timestamp.
-const sortByLastLoginDate: SortingFn<ManagedUser> = (rowA, rowB) => {
-  const toTime = (user: ManagedUser) => (user.lastLogin ? new Date(user.lastLogin).getTime() : 0);
-  return toTime(rowA.original) - toTime(rowB.original);
-};
-
 const columnHelper = createColumnHelper<ManagedUser>();
 
 export const UserManagementColumns = () => [
@@ -78,7 +73,7 @@ export const UserManagementColumns = () => [
   columnHelper.accessor(getLastLogin, {
     id: "lastLogin",
     header: "Last Login",
-    sortingFn: sortByLastLoginDate,
+    sortingFn: sortByLastLogin,
     cell: highlightCell,
   }),
 ];
