@@ -4,7 +4,7 @@
 -- environments:       prod
 -- expected_rows:      2
 -- source:             DEMOS-3211 request and amendment date preflight
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20261104004932_add_data_fix_log
 -- reverse:            20261211_DEMOS-3211_revert_correct_ct_amendment_dates.sql
 
