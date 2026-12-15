@@ -8,6 +8,7 @@ import { format } from "node:util";
 import { Client } from "pg";
 
 import { DATA_FIX_BODY_TIMEOUT_MS, dataFix } from "../dataFix.js";
+import { generateDataFix } from "../generate/index.js";
 import {
   assertLedgerAccessPolicy,
   createRunScope,
@@ -493,5 +494,55 @@ SELECT count(*)::integer AS evidence_count FROM demos_app.demonstration WHERE id
     assert.match(result.output, /data fix failed during deferred constraints/);
     assert.deepEqual(await integrationState(database, scope), before);
     assert.deepEqual(await primaryOfficerState(database, scope), officerBefore);
+  });
+
+  test("generates a bijective UPDATE pair, applies it, and reverses it to exact original state", async () => {
+    const applicationIdLiteral = quoteFixtureUuid(scope.applicationId);
+    const centralSql = `-- Toggle synthetic application PMDA flag
+UPDATE demos_app.application
+SET is_migrated_from_pmda = true
+WHERE id = ${applicationIdLiteral}
+  AND is_migrated_from_pmda = false;
+`;
+    const uniqueSlug = `gen_bijective_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
+    const generated = await generateDataFix({
+      sql: centralSql,
+      meta: {
+        ticket: TICKET,
+        slug: uniqueSlug,
+        datePrefix: "20261203",
+        author: "synthetic-integration-author",
+        dataOwner: "synthetic-integration-owner",
+        environments: "dev",
+        source: "local synthetic generator integration test",
+        expectedRows: 1,
+        requiresMigration: requiredMigration,
+      },
+      outDir: temporaryDirectory,
+    });
+
+    const before = await integrationState(database, scope);
+
+    const dryRun = await runFix(generated.forwardPath, config, { apply: false });
+    assert.equal(dryRun.code, 0, dryRun.output);
+    assert.match(dryRun.output, /dry run rolled back:/);
+    assert.match(dryRun.output, /application_matching_rows/);
+    assert.deepEqual(await integrationState(database, scope), before);
+
+    const applied = await runFix(generated.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(applied.code, 0, applied.output);
+    assert.match(applied.output, /applied:/);
+    assert.match(applied.output, /application_matching_rows/);
+    const committed = await integrationState(database, scope);
+    assert.equal(committed.application?.is_migrated_from_pmda, true);
+    assertApplicationHistoryDelta(before, committed, true);
+
+    const reversedRun = await runFix(generated.reversePath, config, APPLY_OPTIONS);
+    assert.equal(reversedRun.code, 0, reversedRun.output);
+    assert.match(reversedRun.output, /applied:/);
+    assert.match(reversedRun.output, /application_matching_rows/);
+    const reversed = await integrationState(database, scope);
+    assert.equal(reversed.application?.is_migrated_from_pmda, false);
+    assertApplicationHistoryDelta(committed, reversed, false);
   });
 });

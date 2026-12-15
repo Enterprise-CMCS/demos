@@ -1,24 +1,15 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { gql, useQuery } from "@apollo/client";
-import {
-  Deliverable,
-  DeliverableAction,
-  DeliverableExtension,
-  Demonstration,
-  DocumentType,
-  PersonType,
-  Tag,
-} from "demos-server";
+import type { PersonType } from "demos-server";
 import { Loading } from "components/loading/Loading";
 import { getCurrentUser } from "components/user/UserContext";
-import { CommentBox } from "./sections/comment_box";
-import { DeliverableInfoFields } from "./sections/DeliverableInfoFields";
-import { ExtensionRequestedNotice } from "./sections/ExtensionRequestedNotice";
-import { FileAndHistoryTabs } from "./fileAndHistoryTabs/FileAndHistoryTabs";
-import { PendingReviewNotice } from "./sections/PendingReviewNotice";
-import { DeliverableManagementButtons } from "./sections/DeliverableManagementButtons";
-import type { DeliverableFileRow } from "./sections/DeliverableFileTypes";
+import { useDeliverableDetails } from "pages/deliverables/useDeliverableDetails";
+import { CommentBox } from "pages/deliverables/sections/comment_box";
+import { DeliverableInfoFields } from "pages/deliverables/sections/DeliverableInfoFields";
+import { ExtensionRequestedNotice } from "pages/deliverables/sections/ExtensionRequestedNotice";
+import { FileAndHistoryTabs } from "pages/deliverables/fileAndHistoryTabs/FileAndHistoryTabs";
+import { PendingReviewNotice } from "pages/deliverables/sections/PendingReviewNotice";
+import { DeliverableManagementButtons } from "pages/deliverables/sections/DeliverableManagementButtons";
 
 // Restricted CMS users reach deliverables from the demonstration detail page, so Back returns there.
 const DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES: ReadonlySet<PersonType> = new Set([
@@ -28,140 +19,13 @@ const DEMONSTRATION_DELIVERABLES_BACK_PERSON_TYPES: ReadonlySet<PersonType> = ne
   "demos-restricted-cms-user",
 ]);
 
-export const GET_DELIVERABLE_DETAILS_QUERY_NAME = "GetDeliverableDetails";
-export const DELIVERABLE_DETAILS_QUERY = gql`
-  query ${GET_DELIVERABLE_DETAILS_QUERY_NAME}($id: ID!) {
-    deliverable(id: $id) {
-      id
-      name
-      deliverableType
-      allowedDocumentTypes
-      dueDate
-      status
-      demonstration {
-        id
-        name
-        expirationPlainDate
-        state {
-          id
-        }
-        demonstrationTypes {
-          demonstrationTypeName
-          approvalStatus
-        }
-      }
-      cmsOwner {
-        id
-        person {
-          id
-          fullName
-        }
-      }
-      demonstrationTypes {
-        tagName
-        approvalStatus
-      }
-      stateDocuments {
-        id
-        name
-        description
-        documentType
-        createdAt
-        owner {
-          person {
-            fullName
-          }
-        }
-        deliverableSubmissionAction {
-          actionTimestamp
-        }
-      }
-      cmsDocuments {
-        id
-        name
-        description
-        documentType
-        createdAt
-        owner {
-          person {
-            fullName
-          }
-        }
-        deliverableSubmissionAction {
-          actionTimestamp
-        }
-      }
-      latestSubmissionDate
-      resubmissionCount
-      deliverableActions {
-        id
-        actionType
-        actionTimestamp
-        userFullName
-        details
-      }
-      extensionRequests {
-        id
-        status
-        reasonCode
-        reasonDetails
-        initialDueDateAtRequest
-        originalDateRequested
-        createdAt
-      }
-    }
-  }
-`;
-
-export type DeliverableDetailsManagementDeliverable = Pick<
-  Deliverable,
-  | "id"
-  | "deliverableType"
-  | "dueDate"
-  | "status"
-  | "name"
-  | "latestSubmissionDate"
-  | "resubmissionCount"
-> & {
-  allowedDocumentTypes: DocumentType[];
-  demonstration: Pick<Demonstration, "id" | "name" | "expirationPlainDate"> & {
-    state: { id: string; name: string };
-    demonstrationTypes: {
-      demonstrationTypeName: string;
-      approvalStatus: "Approved" | "Unapproved";
-    }[];
-  };
-  cmsOwner: { id: string; person: { id: string; fullName: string } };
-  demonstrationTypes: Tag[];
-  stateDocuments: DeliverableFileRow[];
-  cmsDocuments: DeliverableFileRow[];
-  deliverableActions: Pick<
-    DeliverableAction,
-    "id" | "actionType" | "actionTimestamp" | "userFullName" | "details"
-  >[];
-  extensionRequests: Pick<
-    DeliverableExtension,
-    | "id"
-    | "status"
-    | "reasonCode"
-    | "reasonDetails"
-    | "initialDueDateAtRequest"
-    | "originalDateRequested"
-    | "createdAt"
-  >[];
-};
-
 export const DeliverableDetailsManagementPage: React.FC<{
   deliverableId: string;
 }> = ({ deliverableId }) => {
   const { currentUser } = getCurrentUser();
   const navigate = useNavigate();
 
-  const { data, loading, error } = useQuery<{
-    deliverable: DeliverableDetailsManagementDeliverable;
-  }>(DELIVERABLE_DETAILS_QUERY, {
-    variables: { id: deliverableId },
-  });
+  const { data, loading, error } = useDeliverableDetails(deliverableId);
 
   if (loading) {
     return <Loading />;

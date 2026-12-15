@@ -7,7 +7,7 @@ import { CmsFilesTab } from "../sections/CmsFilesTab";
 import {
   DELIVERABLE_DETAILS_QUERY,
   type DeliverableDetailsManagementDeliverable,
-} from "../DeliverableDetailsManagementPage";
+} from "pages/deliverables/useDeliverableDetails";
 import type { DeliverableFileRow } from "../sections/DeliverableFileTypes";
 import { HistoryTab, type DeliverableHistoryRow } from "../sections/HistoryTab";
 import { STATE_FILES_SUBMIT_BUTTON_NAME, StateFilesTab } from "../sections/StateFilesTab";
