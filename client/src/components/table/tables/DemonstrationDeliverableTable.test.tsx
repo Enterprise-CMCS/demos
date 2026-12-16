@@ -178,7 +178,7 @@ describe("DemonstrationDeliverableTable", () => {
     expect(screen.getByLabelText(/Edit Deliverable/i)).not.toBeDisabled();
 
     await user.click(screen.getByLabelText(/Edit Deliverable/i));
-    expect(showEditDeliverableDialog).toHaveBeenCalledWith(deliverable);
+    expect(showEditDeliverableDialog).toHaveBeenCalledWith(deliverable.id);
   });
 
   it("uses multiselect filter inputs for configured categorical fields", async () => {
