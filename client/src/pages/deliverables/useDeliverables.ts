@@ -33,6 +33,8 @@ const DELIVERABLE_TABLE_FIELDS_FRAGMENT = gql`
     deliverableType
     status
     dueDate
+    latestSubmissionDate
+    resubmissionCount
   }
 `;
 
@@ -55,23 +57,10 @@ export const DELIVERABLES_PAGE_QUERY = gql`
           id
           name
         }
-        demonstrationTypes {
-          demonstrationTypeName
-          approvalStatus
-        }
-      }
-      demonstrationTypes {
-        tagName
-        approvalStatus
       }
       extensionRequests {
         id
         status
-      }
-      deliverableActions {
-        id
-        actionType
-        actionTimestamp
       }
     }
   }
@@ -94,15 +83,14 @@ export const STATE_USER_DELIVERABLES_PAGE_QUERY = gql`
               demonstration {
                 id
                 name
+                state {
+                  id
+                  name
+                }
               }
               extensionRequests {
                 id
                 status
-              }
-              deliverableActions {
-                id
-                actionType
-                actionTimestamp
               }
             }
           }

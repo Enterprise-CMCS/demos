@@ -33,7 +33,7 @@ export const MOCK_DELIVERABLE_1: DeliverableDetailsManagementDeliverable = {
   demonstrationTypes: [],
   dueDate: new Date("2024-08-15"),
   status: "Upcoming",
-  latestSubmissionDate: null,
+  latestSubmissionDate: "2000-01-01",
   resubmissionCount: 1,
   stateDocuments: [
     {

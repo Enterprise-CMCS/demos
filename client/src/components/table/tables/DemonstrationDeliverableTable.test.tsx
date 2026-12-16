@@ -17,7 +17,6 @@ const baseDeliverable: Omit<DeliverableTableRow, "id" | "name" | "dueDate" | "st
     id: "demo-1",
     name: "Demo 1",
     state: { id: "NY", name: "New York" },
-    demonstrationTypes: [],
   },
   deliverableType: "Monitoring Protocol",
   cmsOwner: {
@@ -27,7 +26,6 @@ const baseDeliverable: Omit<DeliverableTableRow, "id" | "name" | "dueDate" | "st
       fullName: "CMS A",
     },
   },
-  demonstrationTypes: [],
   extensionRequests: [],
   latestSubmissionDate: null,
   resubmissionCount: 0,

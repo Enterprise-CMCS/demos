@@ -78,7 +78,6 @@ type EditDeliverableDialogSource = Pick<
   | "deliverableType"
   | "dueDate"
   | "cmsOwner"
-  | "demonstrationTypes"
   | "demonstration"
 >;
 
@@ -419,14 +418,9 @@ export const useDialog = () => {
       deliverableType: deliverable.deliverableType,
       dueDate: deliverable.dueDate,
       cmsOwner: { id: deliverable.cmsOwner.id },
-      demonstrationTypes: deliverable.demonstrationTypes,
+      demonstrationTypes: [],
     };
-    const demonstrationTypeTags: Tag[] = deliverable.demonstration.demonstrationTypes.map(
-      (dt: { demonstrationTypeName: string; approvalStatus: "Approved" | "Unapproved" }) => ({
-        tagName: dt.demonstrationTypeName,
-        approvalStatus: dt.approvalStatus,
-      })
-    );
+    const demonstrationTypeTags: Tag[] = [];
 
     context.showDialog(
       <EditDeliverableDialog

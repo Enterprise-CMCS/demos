@@ -1,5 +1,5 @@
 import React from "react";
-import type { Deliverable, Person, State, Tag, UserType } from "demos-server";
+import type { Deliverable, Person, State, UserType } from "demos-server";
 
 import { DeliverableColumns } from "../columns/DeliverableColumns";
 import { Table, type TableProps } from "../Table";
@@ -11,37 +11,22 @@ import { getDeliverableFilterOptions } from "./DeliverablesFilterOptions";
 import { DeliverableActionButtons } from "./DeliverableActionButtons";
 import { getCurrentUser, isReadonly } from "components/user/UserContext";
 
-export type DeliverableTableRow = Omit<
+export type DeliverableTableRow = Pick<
   Deliverable,
-  | "demonstration"
-  | "cmsOwner"
-  | "demonstrationTypes"
-  | "cmsDocuments"
-  | "stateDocuments"
-  | "allowedDocumentTypes"
-  | "name"
-  | "dueDateType"
-  | "expectedToBeSubmitted"
-  | "deliverableActions"
-  | "extensionRequests"
-  | "publicComments"
-  | "privateComments"
-  | "createdAt"
-  | "updatedAt"
-  | "canBeDeleted"
+  | "id"
+  | "deliverableType"
+  | "status"
+  | "dueDate"
+  | "latestSubmissionDate"
+  | "resubmissionCount"
 > & {
   name: string;
   demonstration: Pick<Deliverable["demonstration"], "id" | "name"> & {
     state: Pick<State, "id" | "name">;
-    demonstrationTypes: {
-      demonstrationTypeName: string;
-      approvalStatus: "Approved" | "Unapproved";
-    }[];
   };
   cmsOwner: Pick<Deliverable["cmsOwner"], "id"> & {
     person: Pick<Person, "fullName" | "id">;
   };
-  demonstrationTypes: Tag[];
   extensionRequests: Pick<Deliverable["extensionRequests"][number], "id" | "status">[];
 };
 
