@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import {
+  EDIT_DELIVERABLE_DIALOG_QUERY,
   EDIT_DELIVERABLE_DIALOG_TITLE,
   DELIVERABLE_UPDATE_FAILED_MESSAGE,
   EDIT_DELIVERABLE_REASON_FIELD_NAME,
@@ -24,6 +25,7 @@ import { TestProvider } from "test-utils/TestProvider";
 import { personMocks } from "mock-data/personMocks";
 import { Tag } from "demos-server";
 import { DELIVERABLE_UPDATED_MESSAGE } from "util/messages";
+import type { MockedResponse } from "@apollo/client/testing";
 
 const mockShowSuccess = vi.fn();
 const mockShowError = vi.fn();
@@ -60,28 +62,47 @@ const MOCK_TAGS: Tag[] = [
   { tagName: "Annual Limits", approvalStatus: "Approved" },
 ];
 
+const buildEditDeliverableMock = (): MockedResponse => ({
+  request: {
+    query: EDIT_DELIVERABLE_DIALOG_QUERY,
+    variables: { id: TEST_DELIVERABLE.id },
+  },
+  result: {
+    data: {
+      deliverable: {
+        ...TEST_DELIVERABLE,
+        cmsOwner: { id: TEST_DELIVERABLE.cmsOwner.id },
+        demonstration: {
+          demonstrationTypes: MOCK_TAGS.map((tag) => ({
+            demonstrationTypeName: tag.tagName,
+            approvalStatus: tag.approvalStatus,
+          })),
+        },
+      },
+    },
+  },
+});
+
 type OnSaveFn = (input: EditDeliverableInput, reasonForChange?: string) => Promise<void> | void;
 
-const setup = (overrides?: {
-  deliverable?: Partial<EditDeliverableDialogDeliverable>;
+const setup = async (overrides?: {
   onSave?: OnSaveFn;
   mocks?: React.ComponentProps<typeof TestProvider>["mocks"];
 }) => {
   const onClose = vi.fn();
   const onSave = overrides?.onSave;
-  const deliverable = { ...TEST_DELIVERABLE, ...overrides?.deliverable };
 
   render(
-    <TestProvider mocks={overrides?.mocks ?? personMocks}>
+    <TestProvider mocks={overrides?.mocks ?? [...personMocks, buildEditDeliverableMock()]}>
       <EditDeliverableDialog
-        deliverable={deliverable}
-        demonstrationTypeTags={MOCK_TAGS}
+        deliverableId={TEST_DELIVERABLE.id}
         onClose={onClose}
         onSave={onSave}
       />
     </TestProvider>
   );
 
+  await screen.findByText(EDIT_DELIVERABLE_DIALOG_TITLE);
   return { onClose, onSave };
 };
 
@@ -91,29 +112,29 @@ describe("EditDeliverableDialog", () => {
     mockMutation.mockResolvedValue({});
   });
 
-  it("renders with the correct title", () => {
-    setup();
+  it("renders with the correct title", async () => {
+    await setup();
     expect(screen.getByText(EDIT_DELIVERABLE_DIALOG_TITLE)).toBeInTheDocument();
   });
 
-  it("disables the deliverable type field", () => {
-    setup();
+  it("disables the deliverable type field", async () => {
+    await setup();
     expect(screen.getByTestId(DELIVERABLE_TYPE_SELECT_NAME)).toBeDisabled();
   });
 
-  it("pre-fills the existing deliverable name and due date", () => {
-    setup();
+  it("pre-fills the existing deliverable name and due date", async () => {
+    await setup();
     expect(screen.getByTestId(DELIVERABLE_NAME_FIELD_ID)).toHaveValue("Quarterly Report");
     expect(screen.getByTestId(SINGLE_DELIVERABLE_DUE_DATE_NAME)).toHaveValue("2026-06-15");
   });
 
-  it("does not show the Reason for Change field by default", () => {
-    setup();
+  it("does not show the Reason for Change field by default", async () => {
+    await setup();
     expect(screen.queryByTestId(EDIT_DELIVERABLE_REASON_FIELD_NAME)).not.toBeInTheDocument();
   });
 
-  it("shows the Reason for Change field when due date is modified", () => {
-    setup();
+  it("shows the Reason for Change field when due date is modified", async () => {
+    await setup();
     fireEvent.change(screen.getByTestId(SINGLE_DELIVERABLE_DUE_DATE_NAME), {
       target: { value: FUTURE_DUE_DATE },
     });
@@ -122,7 +143,7 @@ describe("EditDeliverableDialog", () => {
 
   it("disables Save until required fields are present", async () => {
     const user = userEvent.setup();
-    setup();
+    await setup();
 
     expect(screen.getByTestId(EDIT_DELIVERABLE_SAVE_BUTTON_NAME)).toBeDisabled();
 
@@ -139,7 +160,7 @@ describe("EditDeliverableDialog", () => {
 
   it("requires Reason for Change to enable Save when due date is modified", async () => {
     const user = userEvent.setup();
-    setup();
+    await setup();
 
     await waitFor(() =>
       expect(screen.getByTestId("select-demonstration-type")).toBeInTheDocument()
@@ -166,7 +187,7 @@ describe("EditDeliverableDialog", () => {
   it("calls onSave with the reason and shows a success toast", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn().mockResolvedValue(undefined);
-    const { onClose } = setup({ onSave });
+    const { onClose } = await setup({ onSave });
 
     await waitFor(() =>
       expect(screen.getByTestId("select-demonstration-type")).toBeInTheDocument()
@@ -197,7 +218,7 @@ describe("EditDeliverableDialog", () => {
 
   it("persists changes with the updateDeliverable mutation", async () => {
     const user = userEvent.setup();
-    const { onClose } = setup();
+    const { onClose } = await setup();
 
     await waitFor(() =>
       expect(screen.getByTestId("select-demonstration-type")).toBeInTheDocument()
@@ -227,7 +248,7 @@ describe("EditDeliverableDialog", () => {
   it("keeps the modal open and shows an error when updateDeliverable fails", async () => {
     const user = userEvent.setup();
     mockMutation.mockRejectedValueOnce(new Error("Update failed"));
-    const { onClose } = setup();
+    const { onClose } = await setup();
 
     await waitFor(() =>
       expect(screen.getByTestId("select-demonstration-type")).toBeInTheDocument()
@@ -248,7 +269,7 @@ describe("EditDeliverableDialog", () => {
   it("does not pass a reason to onSave when the due date was not modified", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn().mockResolvedValue(undefined);
-    setup({ onSave });
+    await setup({ onSave });
 
     await waitFor(() =>
       expect(screen.getByTestId("select-demonstration-type")).toBeInTheDocument()

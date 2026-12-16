@@ -45,13 +45,9 @@ import {
   RequestExtensionDeliverableDialog,
   RequestExtensionDeliverableDialogDeliverable,
 } from "./deliverable/RequestExtensionDeliverableDialog";
-import type {
-  EditDeliverableDialogDeliverable,
-  EditDeliverableInput,
-} from "./deliverable/EditDeliverableDialog";
+import type { EditDeliverableInput } from "./deliverable/EditDeliverableDialog";
 import { WorkflowApplicationType } from "components/application";
 import { AddDeliverableSlotDemonstration } from "./deliverable/AddDeliverableSlotDialog";
-import type { DeliverableTableRow } from "components/table/tables/DeliverableTable";
 import {
   RequestResubmissionDeliverableDialog,
   RequestResubmissionDeliverableDialogDeliverable,
@@ -70,17 +66,6 @@ import { EditTypeTagDialog } from "./typeTag/EditTypeTagDialog";
 import { ApproveTypeTagDialog } from "./typeTag/ApproveTypeTagDialog";
 import { DeleteTypeTagDialog } from "./typeTag/DeleteTypeTagDialog";
 import { ConfirmSuggestedSparklyTagDialog } from "./ConfirmSuggestedSparklyTagDialog";
-
-type EditDeliverableDialogSource = Pick<
-  DeliverableTableRow,
-  | "id"
-  | "name"
-  | "deliverableType"
-  | "dueDate"
-  | "cmsOwner"
-  | "demonstrationTypes"
-  | "demonstration"
->;
 
 type DialogContextType = {
   content: React.ReactNode | null;
@@ -410,29 +395,13 @@ export const useDialog = () => {
   };
 
   const showEditDeliverableDialog = (
-    deliverable: EditDeliverableDialogSource,
+    deliverableId: string,
     onSave?: (input: EditDeliverableInput, reasonForChange?: string) => Promise<void> | void
   ) => {
-    const dialogDeliverable: EditDeliverableDialogDeliverable = {
-      id: deliverable.id,
-      name: deliverable.name,
-      deliverableType: deliverable.deliverableType,
-      dueDate: deliverable.dueDate,
-      cmsOwner: { id: deliverable.cmsOwner.id },
-      demonstrationTypes: deliverable.demonstrationTypes,
-    };
-    const demonstrationTypeTags: Tag[] = deliverable.demonstration.demonstrationTypes.map(
-      (dt: { demonstrationTypeName: string; approvalStatus: "Approved" | "Unapproved" }) => ({
-        tagName: dt.demonstrationTypeName,
-        approvalStatus: dt.approvalStatus,
-      })
-    );
-
     context.showDialog(
       <EditDeliverableDialog
         onClose={context.hideDialog}
-        deliverable={dialogDeliverable}
-        demonstrationTypeTags={demonstrationTypeTags}
+        deliverableId={deliverableId}
         onSave={onSave}
       />
     );

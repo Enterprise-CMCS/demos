@@ -13,7 +13,10 @@ import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
 import type { DeliverableDetailsManagementDeliverable } from "pages/deliverables/useDeliverableDetails";
 import { TestProvider } from "test-utils/TestProvider";
 import { DialogProvider } from "components/dialog/DialogContext";
-import { EDIT_DELIVERABLE_DIALOG_TITLE } from "components/dialog/deliverable/EditDeliverableDialog";
+import {
+  EDIT_DELIVERABLE_DIALOG_QUERY,
+  EDIT_DELIVERABLE_DIALOG_TITLE,
+} from "components/dialog/deliverable/EditDeliverableDialog";
 import {
   REQUEST_EXTENSION_DIALOG_NAME,
   REQUEST_EXTENSION_DIALOG_TITLE,
@@ -52,6 +55,13 @@ const renderButtons = (
             variables: { id: deliverable.id },
           },
           result: { data: { deliverable: { id: deliverable.id, canBeDeleted } } },
+        },
+        {
+          request: {
+            query: EDIT_DELIVERABLE_DIALOG_QUERY,
+            variables: { id: deliverable.id },
+          },
+          result: { data: { deliverable } },
         },
         ...personMocks,
       ]}
