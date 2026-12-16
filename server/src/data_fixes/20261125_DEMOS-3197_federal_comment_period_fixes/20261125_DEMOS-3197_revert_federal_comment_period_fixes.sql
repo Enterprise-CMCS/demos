@@ -4,7 +4,7 @@
 -- environments:       prod
 -- expected_rows:      8
 -- source:             Revert Michigan, Utah, Nebraska, and Washington federal comment period corrections
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20260312131729_prisma_init_baseline
 -- reverse:            none
 -- reverses:           20261125_DEMOS-3197_federal_comment_period_fixes.sql

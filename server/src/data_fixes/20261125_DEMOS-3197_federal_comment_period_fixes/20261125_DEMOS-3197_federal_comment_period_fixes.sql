@@ -4,14 +4,14 @@
 -- environments:       prod
 -- expected_rows:      8
 -- source:             State application federal comment period corrections for Michigan, Utah, Nebraska, and Washington
--- runner:             demosctl
+-- runner:             demosdfx
 -- requires_migration: 20260312131729_prisma_init_baseline
 -- reverse:            20261125_DEMOS-3197_revert_federal_comment_period_fixes.sql
 
 -- INFO
 -- Correct known federal comment periods:
 -- Flint Michigan: 01/06/2026-02/05/2026 - NO DATES
--- Utah Traditional Healing: 12/03/2024-01/01/2025 - HAS DATES
+-- Utah Traditional Healing: 12/03/2024-01/01/2025 - NO DATES
 -- Nebraska SUD: 11/14/2025-12/14/2025
 -- Washington Traditional Health Care Practices: 10/06/2026-11/05/2026
 -- Inserted rows are marked as manual; Washington's existing migration flags are preserved.
