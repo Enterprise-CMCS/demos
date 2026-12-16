@@ -35,10 +35,6 @@ export type FormattedDeliverableTableRow = DeliverableTableRow & {
   combinedStatusFilter: string;
 };
 
-export type DeliverablesQueryResult = {
-  deliverables: DeliverableTableRow[];
-};
-
 const EMPTY_ROWS_MESSAGE = "There are no assigned Deliverables at this time";
 const NO_RESULTS_FOUND = "No deliverables match your search.";
 
