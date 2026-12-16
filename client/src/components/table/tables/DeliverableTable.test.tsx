@@ -17,12 +17,15 @@ vi.mock("components/dialog/DialogContext", () => ({
   useDialog: () => ({ showEditDeliverableDialog, showRemoveDeliverableDialog }),
 }));
 
-const BASE_DELIVERABLE_ROW = {
+const BASE_DELIVERABLE_ROW: DeliverableTableRow = {
   ...MOCK_DELIVERABLE_1,
-  stateDocuments: [],
-  cmsDocuments: [],
-  latestSubmissionDate: null,
   resubmissionCount: 0,
+  demonstration: {
+    id: MOCK_DELIVERABLE_1.demonstration.id,
+    name: MOCK_DELIVERABLE_1.demonstration.name,
+    state: MOCK_DELIVERABLE_1.demonstration.state,
+  },
+  extensionRequests: [],
 };
 
 const MOCK_DELIVERABLE_TABLE_ROWS = [
