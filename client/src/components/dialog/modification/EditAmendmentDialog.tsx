@@ -48,12 +48,14 @@ export const useUpdateAmendment = (amendmentId: string, refetchQueries: string[]
   });
 
   const save = async (input: ModificationFormData) => {
-    const { effectiveDate, ...rest } = input;
+    const { name, description, signatureLevel, effectiveDate } = input;
     await updateAmendment({
       variables: {
         id: amendmentId,
         input: {
-          ...rest,
+          name,
+          description,
+          signatureLevel,
           effectivePlainDate: effectiveDate ? assertIsLocalDate(effectiveDate) : null,
         },
       },

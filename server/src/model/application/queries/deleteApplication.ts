@@ -1,10 +1,6 @@
 import { PrismaTransactionClient } from "../../../prismaClient";
 import { ApplicationType } from "../../../types";
-import {
-  Demonstration as PrismaDemonstration,
-  Amendment as PrismaAmendment,
-  Extension as PrismaExtension,
-} from "@prisma/client";
+import { Demonstration as PrismaDemonstration, Extension as PrismaExtension } from "@prisma/client";
 import { handlePrismaError } from "../../../errors/handlePrismaError";
 import { PrismaApplication } from "..";
 
@@ -16,19 +12,13 @@ export async function deleteApplication(
 
 export async function deleteApplication(
   applicationId: string,
-  applicationTypeId: "Amendment",
-  tx: PrismaTransactionClient
-): Promise<PrismaAmendment>;
-
-export async function deleteApplication(
-  applicationId: string,
   applicationTypeId: "Extension",
   tx: PrismaTransactionClient
 ): Promise<PrismaExtension>;
 
 export async function deleteApplication(
   applicationId: string,
-  applicationTypeId: ApplicationType,
+  applicationTypeId: Exclude<ApplicationType, "Amendment">,
   tx: PrismaTransactionClient
 ): Promise<PrismaApplication> {
   try {
@@ -41,12 +31,6 @@ export async function deleteApplication(
     switch (applicationTypeId) {
       case "Demonstration":
         return await tx.demonstration.delete({
-          where: {
-            id: applicationId,
-          },
-        });
-      case "Amendment":
-        return await tx.amendment.delete({
           where: {
             id: applicationId,
           },
