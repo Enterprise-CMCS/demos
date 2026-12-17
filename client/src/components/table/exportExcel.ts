@@ -1,37 +1,14 @@
-import { Workbook, Worksheet, Row, type CellValue } from "documonster/excel";
+import {
+  buildCsvString,
+  buildExcelBuffer,
+  type ExportColumn,
+  type ExportDataType,
+} from "demos-shared-library/export";
 
-export type ExcelColumn<T> = {
-  header: string;
-  value: (row: T) => CellValue;
-};
+export type { ExportColumn, ExportDataType };
 
-export const downloadExcel = async <T>({
-  filename,
-  sheetName,
-  rows,
-  columns,
-}: {
-  filename: string;
-  sheetName: string;
-  rows: T[];
-  columns: ExcelColumn<T>[];
-}) => {
-  const workbook = Workbook.create();
-  const worksheet = Workbook.addWorksheet(workbook, sheetName);
-  Worksheet.addRows(worksheet, [
-    columns.map((column) => column.header),
-    ...rows.map((row) => columns.map((column) => column.value(row))),
-  ]);
-  // Basic formatting for header row
-  Row.setFont(worksheet, 1, { bold: true, size: 14 });
-  Worksheet.autoFitColumns(worksheet);
-
-  const buffer = await Workbook.toBuffer(workbook);
-  const url = URL.createObjectURL(
-    new Blob([new Uint8Array(buffer)], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    })
-  );
+const triggerBlobDownload = (blob: Blob, filename: string): void => {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
@@ -42,4 +19,53 @@ export const downloadExcel = async <T>({
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+};
+
+export const downloadExcel = async <T>({
+  filename,
+  sheetName,
+  rows,
+  columns,
+}: {
+  filename: string;
+  sheetName: string;
+  rows: readonly T[];
+  columns: readonly ExportColumn<T>[];
+}): Promise<void> => {
+  const bytes = await buildExcelBuffer({
+    sheet: {
+      name: sheetName,
+      rows,
+      columns,
+      headerFontSize: 14,
+    },
+  });
+  triggerBlobDownload(
+    new Blob([bytes as Uint8Array<ArrayBuffer>], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    filename
+  );
+};
+
+export const downloadCsv = <T>({
+  filename,
+  rows,
+  columns,
+  bom,
+  escapeFormulae,
+}: {
+  filename: string;
+  rows: readonly T[];
+  columns: readonly ExportColumn<T>[];
+  bom?: boolean;
+  escapeFormulae?: boolean;
+}): void => {
+  const csv = buildCsvString({
+    rows,
+    columns,
+    bom,
+    escapeFormulae,
+  });
+  triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename);
 };
