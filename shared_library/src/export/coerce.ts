@@ -1,15 +1,17 @@
+import { TZDateMini, tzOffset } from "@date-fns/tz";
 import type { DateParts, DateTimeParts, ExcelCoercedCell, ExportDataType } from "./types.js";
 
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const US_DATE_RE = /^(\d{2})\/(\d{2})\/(\d{4})$/;
 const ISO_DATETIME_RE =
-  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/i;
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})?$/i;
 const INTEGER_RE = /^-?\d+$/;
 
 const DEFAULT_DATE_NUM_FMT = "mm/dd/yyyy";
 const DEFAULT_DATETIME_NUM_FMT = "yyyy-mm-dd hh:mm:ss";
 const DEFAULT_INTEGER_NUM_FMT = "0";
 const TEXT_NUM_FMT = "@";
+const DEFAULT_TIMESTAMP_TIME_ZONE = "America/New_York";
 
 function isValidCalendarDate(year: number, month: number, day: number): boolean {
   if (month < 1 || month > 12 || day < 1 || day > 31) {
@@ -21,6 +23,59 @@ function isValidCalendarDate(year: number, month: number, day: number): boolean 
     date.getUTCMonth() === month - 1 &&
     date.getUTCDate() === day
   );
+}
+
+function parseIsoTimestamp(trimmed: string): Date | null {
+  const match = ISO_DATETIME_RE.exec(trimmed);
+  if (!match) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] !== undefined ? Number(match[6]) : 0;
+  const ms = match[7] !== undefined ? Number(match[7].slice(0, 3).padEnd(3, "0")) : 0;
+  const tz = match[8];
+
+  if (
+    !isValidCalendarDate(year, month, day) ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  ) {
+    return null;
+  }
+
+  if (tz !== undefined) {
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  // Interpret timezone-less timestamps in America/New_York via @date-fns/tz.
+  // Starting from Date.UTC avoids host-timezone drift on DST fall-back folds;
+  // wall-clock round-trip via TZDate rejects nonexistent spring-forward gaps.
+  const utcGuessMs = Date.UTC(year, month - 1, day, hour, minute, second, ms);
+  const offset1Min = tzOffset(DEFAULT_TIMESTAMP_TIME_ZONE, new Date(utcGuessMs));
+  let resolvedMs = utcGuessMs - offset1Min * 60_000;
+  const offset2Min = tzOffset(DEFAULT_TIMESTAMP_TIME_ZONE, new Date(resolvedMs));
+  if (offset2Min !== offset1Min) {
+    resolvedMs = utcGuessMs - offset2Min * 60_000;
+  }
+  const tzDate = new TZDateMini(resolvedMs, DEFAULT_TIMESTAMP_TIME_ZONE);
+  if (
+    tzDate.getFullYear() !== year ||
+    tzDate.getMonth() !== month - 1 ||
+    tzDate.getDate() !== day ||
+    tzDate.getHours() !== hour ||
+    tzDate.getMinutes() !== minute ||
+    tzDate.getSeconds() !== second
+  ) {
+    return null;
+  }
+  return new Date(resolvedMs);
 }
 
 export function parseDateParts(raw: unknown): DateParts | null {
@@ -60,18 +115,8 @@ export function parseDateParts(raw: unknown): DateParts | null {
     return isValidCalendarDate(year, month, day) ? { year, month, day } : null;
   }
 
-  const isoDateTimeMatch = ISO_DATETIME_RE.exec(trimmed);
-  if (isoDateTimeMatch) {
-    const year = Number(isoDateTimeMatch[1]);
-    const month = Number(isoDateTimeMatch[2]);
-    const day = Number(isoDateTimeMatch[3]);
-    if (!isValidCalendarDate(year, month, day)) {
-      return null;
-    }
-    const parsed = new Date(trimmed);
-    if (Number.isNaN(parsed.getTime())) {
-      return null;
-    }
+  const parsed = parseIsoTimestamp(trimmed);
+  if (parsed !== null) {
     return {
       year: parsed.getUTCFullYear(),
       month: parsed.getUTCMonth() + 1,
@@ -107,20 +152,8 @@ export function parseDateTimeParts(raw: unknown): DateTimeParts | null {
     return null;
   }
 
-  const match = ISO_DATETIME_RE.exec(trimmed);
-  if (!match) {
-    return null;
-  }
-
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (!isValidCalendarDate(year, month, day)) {
-    return null;
-  }
-
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
+  const parsed = parseIsoTimestamp(trimmed);
+  if (parsed === null) {
     return null;
   }
 
@@ -255,7 +288,10 @@ export function coerceForExcel(
   }
 }
 
-export function coerceForCsv(raw: unknown, dataType: ExportDataType = "text"): string {
+export function coerceCsvCellValue(
+  raw: unknown,
+  dataType: ExportDataType = "text"
+): string | number {
   if (raw === null || raw === undefined || raw === "") {
     return "";
   }
@@ -285,15 +321,19 @@ export function coerceForCsv(raw: unknown, dataType: ExportDataType = "text"): s
     }
     case "integer": {
       const n = parseSafeInteger(raw);
-      return n !== null ? String(n) : String(raw);
+      return n !== null ? n : String(raw);
     }
     case "number": {
       const n = parseFiniteNumber(raw);
-      return n !== null ? String(n) : String(raw);
+      return n !== null ? n : String(raw);
     }
     case "boolean": {
       const b = parseBoolean(raw);
       return b !== null ? String(b) : String(raw);
     }
   }
+}
+
+export function coerceForCsv(raw: unknown, dataType: ExportDataType = "text"): string {
+  return String(coerceCsvCellValue(raw, dataType));
 }

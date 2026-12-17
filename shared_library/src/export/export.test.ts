@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Cell, Column, Row, Workbook } from "documonster/excel";
+import { Cell, Column, Row, Workbook, Worksheet } from "documonster/excel";
 import {
   buildCsvString,
   buildExcelBuffer,
@@ -38,6 +38,7 @@ describe("date parsers", () => {
     expect(parseDateParts("2025-03-09")).toEqual({ year: 2025, month: 3, day: 9 });
     expect(parseDateParts("03/09/2025")).toEqual({ year: 2025, month: 3, day: 9 });
     expect(parseDateParts("2025-03-09T14:30:00Z")).toEqual({ year: 2025, month: 3, day: 9 });
+    expect(parseDateParts("2025-01-15T22:00:00")).toEqual({ year: 2025, month: 1, day: 16 });
     expect(parseDateParts("2025-02-30")).toBeNull();
     expect(parseDateParts("02/30/2025")).toBeNull();
     expect(parseDateParts("2025-02-30T00:00:00Z")).toBeNull();
@@ -54,6 +55,45 @@ describe("date parsers", () => {
       minutes: 30,
       seconds: 45,
       iso: "2025-03-09T14:30:45.000Z",
+    });
+    // Timezone-less timestamps are interpreted in America/New_York (EST -05:00 / EDT -04:00)
+    expect(parseDateTimeParts("2025-01-15T14:30:00")).toEqual({
+      year: 2025,
+      month: 1,
+      day: 15,
+      hours: 19,
+      minutes: 30,
+      seconds: 0,
+      iso: "2025-01-15T19:30:00.000Z",
+    });
+    expect(parseDateTimeParts("2025-07-04T14:30:00")).toEqual({
+      year: 2025,
+      month: 7,
+      day: 4,
+      hours: 18,
+      minutes: 30,
+      seconds: 0,
+      iso: "2025-07-04T18:30:00.000Z",
+    });
+    // Nonexistent spring-forward DST gap time is rejected; fall-back fold picks EDT (-04:00)
+    expect(parseDateTimeParts("2025-03-09T02:30:00")).toBeNull();
+    expect(parseDateTimeParts("2025-11-02T01:30:00")).toEqual({
+      year: 2025,
+      month: 11,
+      day: 2,
+      hours: 5,
+      minutes: 30,
+      seconds: 0,
+      iso: "2025-11-02T05:30:00.000Z",
+    });
+    expect(parseDateTimeParts("2025-03-09T14:30:00-05:00")).toEqual({
+      year: 2025,
+      month: 3,
+      day: 9,
+      hours: 19,
+      minutes: 30,
+      seconds: 0,
+      iso: "2025-03-09T19:30:00.000Z",
     });
     expect(parseDateTimeParts("2025-03-09")).toBeNull();
     expect(parseDateTimeParts("not-a-date")).toBeNull();
@@ -198,15 +238,42 @@ describe("buildExcelBuffer", () => {
     expect(Cell.getAlignment(metaSheet!, "B1")?.horizontal).toBe("right");
     expect(Cell.getDateParts(metaSheet!, "B2")).toMatchObject({ year: 2025, month: 7, day: 4 });
   });
+
+  it("preserves all-empty rows including trailing empty rows when row formatting is disabled", async () => {
+    const bytes = await buildExcelBuffer({
+      sheet: {
+        name: "Sparse",
+        rows: [
+          { a: null, b: "" },
+          { a: "x", b: 1 },
+          { a: undefined, b: null },
+        ],
+        columns: [
+          { header: "A", value: (row) => row.a, dataType: "text" },
+          { header: "B", value: (row) => row.b, dataType: "integer" },
+        ],
+      },
+    });
+
+    const workbook = Workbook.create();
+    await Workbook.read(workbook, bytes);
+    const sheet = Workbook.getWorksheet(workbook, "Sparse");
+    expect(sheet).toBeDefined();
+    expect(Worksheet.rowCount(sheet!)).toBe(4);
+    expect(Cell.getValue(sheet!, "A2")).toBeNull();
+    expect(Cell.getValue(sheet!, "A3")).toBe("x");
+    expect(Cell.getValue(sheet!, "B3")).toBe(1);
+    expect(Cell.getValue(sheet!, "A4")).toBeNull();
+  });
 });
 
 describe("buildCsvString", () => {
-  it("emits normalized ISO dates, integers, leading-zero IDs, formula escaping, and optional BOM", () => {
+  it("emits normalized ISO dates, integers, negative numbers, leading-zero IDs, formula escaping, and optional BOM", () => {
     const rows: SampleRow[] = [
       {
         id: "00123",
-        count: 7,
-        amount: 99.5,
+        count: -7,
+        amount: -99.5,
         active: true,
         effectiveDate: "07/04/2025",
         updatedAt: "2025-07-04T15:20:30Z",
@@ -225,7 +292,7 @@ describe("buildCsvString", () => {
     const lines = csv.trim().split(/\r?\n/);
     expect(lines).toEqual([
       "ID,Count,Amount,Active,Effective Date,Updated At",
-      "00123,7,99.5,true,2025-07-04,2025-07-04T15:20:30.000Z",
+      "00123,-7,-99.5,true,2025-07-04,2025-07-04T15:20:30.000Z",
       "'=CMD(),'-,,false,'-,invalid",
     ]);
 

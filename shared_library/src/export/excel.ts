@@ -60,7 +60,8 @@ export async function buildExcelBuffer<T>(options: BuildExcelOptions<T>): Promis
 
   for (let i = 0; i < sheet.rows.length; i++) {
     const rowData = sheet.rows[i] as T;
-    const rowIdx = i + 2;
+    const rowIdx = Row.add(ws, []);
+    let wroteCell = false;
     for (let j = 0; j < sheet.columns.length; j++) {
       const column = sheet.columns[j];
       if (!column) {
@@ -71,6 +72,9 @@ export async function buildExcelBuffer<T>(options: BuildExcelOptions<T>): Promis
         column.dataType ?? "text",
         column.numFmt
       );
+      if (coerced.kind !== "empty") {
+        wroteCell = true;
+      }
       writeCoercedCell(ws, rowIdx, j + 1, coerced);
     }
     if (sheet.wrapText) {
@@ -78,6 +82,8 @@ export async function buildExcelBuffer<T>(options: BuildExcelOptions<T>): Promis
     }
     if (sheet.rowHeight !== undefined) {
       Row.setHeight(ws, rowIdx, sheet.rowHeight);
+    } else if (!wroteCell && !sheet.wrapText) {
+      Row.setHeight(ws, rowIdx, 0);
     }
   }
 
