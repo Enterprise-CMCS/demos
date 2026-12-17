@@ -10,17 +10,7 @@ export interface GenerateMeta {
   requiresMigration?: string;
 }
 
-export interface ResolvedGenerateMeta {
-  ticket: string;
-  slug: string;
-  datePrefix: string;
-  author: string;
-  dataOwner: string;
-  environments: string;
-  source: string;
-  expectedRows: number;
-  requiresMigration: string;
-}
+export type ResolvedGenerateMeta = Required<GenerateMeta>;
 
 export interface ForeignKeyEdge {
   columns: string[];
@@ -76,7 +66,6 @@ export interface AnalyzedInsertStatement {
   columns: string[];
   valuesRows: Record<string, string | null>[] | null;
   hasOnConflictNothing: boolean;
-  hasWithClause: boolean;
   hasReturning: boolean;
 }
 
@@ -86,7 +75,6 @@ export interface AnalyzedDeleteStatement {
   table: string;
   rawSql: string;
   whereColumns: string[];
-  hasWithClause: boolean;
   hasReturning: boolean;
 }
 
@@ -105,10 +93,10 @@ export type ReversalStrategy =
     restoreSet: Record<string, string>;
     matchCurrent: Record<string, string>;
   }
-  | { kind: "history-delete-inserted"; schema: string; table: string; pkColumns: string[] }
-  | { kind: "history-restore-delete"; schema: string; table: string; columns: string[] }
-  | { kind: "history-restore-update"; schema: string; table: string; pkColumns: string[]; columns: string[] }
-  | { kind: "history-restore-upsert"; schema: string; table: string; pkColumns: string[]; columns: string[] };
+  | { kind: "history-delete-inserted"; schema: string; table: string; historyTable: string; pkColumns: string[] }
+  | { kind: "history-restore-delete"; schema: string; table: string; historyTable: string; columns: string[] }
+  | { kind: "history-restore-update"; schema: string; table: string; historyTable: string; pkColumns: string[]; columns: string[] }
+  | { kind: "history-restore-upsert"; schema: string; table: string; historyTable: string; pkColumns: string[]; columns: string[] };
 
 export interface GenerationPlan {
   forwardFileName: string;
@@ -131,6 +119,7 @@ export interface GenerateOptions {
   meta: GenerateMeta;
   outDir?: string;
   modelsDir?: string;
+  historyTriggersPath?: string;
   migrationsDir?: string;
   dryRun?: boolean;
   force?: boolean;
