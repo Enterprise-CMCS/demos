@@ -1,0 +1,11 @@
+model DocumentExportDocument {
+  documentExportId String   @map("document_export_id") @db.Uuid
+  documentId       String   @map("document_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  documentExport DocumentExport @relation(fields: [documentExportId], references: [id])
+  document       Document       @relation(fields: [documentId], references: [id])
+
+  @@id([documentExportId, documentId])
+  @@map("document_export_document")
+}

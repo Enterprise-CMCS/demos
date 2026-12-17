@@ -126,6 +126,9 @@ erDiagram
   document_type ||--|{ deliverable_type_document_type : "FK092"
   deliverable_type_document_type }|--|| deliverable_type : "FK091"
   document }|--|| deliverable : "FK093"
+  document ||--|{ document_export_document : "FK184"
+  document_export ||--|{ document_export_document : "FK183"
+  document_export }|--|| users : "FK185"
   document_infected }|--|| deliverable : "FK094"
   document_pending_upload }|--|| deliverable : "FK095"
   document }|--|| deliverable_type_document_type : "FK096"
@@ -750,6 +753,19 @@ erDiagram
     HAS_HISTORY true
   }
 
+  document_export:::dataTable {
+    uuid id PK
+    text name
+    text s3_path
+    uuid owner_user_id FK "FK185: owner_user_id ∈ users.id"
+    timestamptz created_at
+    timestamptz updated_at
+    CONSTRAINT_CHECK check_non_empty_name "Validate that the name is not empty or only whitespace."
+    CONSTRAINT_CHECK check_non_empty_s3_path "Validate that the S3 path is not empty or only whitespace."
+    TRIGGER_BEFORE_INSERT_OR_UPDATE trim_input_text_fields "Trim input text fields."
+    HAS_HISTORY true
+  }
+
   document_infected:::dataTable {
     uuid id PK
     text name
@@ -1063,6 +1079,13 @@ erDiagram
     text person_type_id FK "FK047: (role_id, person_type_id) ∈ role_person_type.(role_id, person_type_id)<br>FK048: (person_id, person_type_id) ∈ person.(id, person_type_id)"
     text grant_level_id FK "FK046: grant_level_id ∈ demonstration_grant_level_limit.id<br>FK049: (role_id, grant_level_id) ∈ role.(id, grant_level_id)"
     TRIGGER_BEFORE_UPDATE _disable_redundant_updates "Disable redundant database updates."
+    HAS_HISTORY true
+  }
+
+  document_export_document:::associativeTable {
+    uuid document_export_id PK, FK "FK183: document_export_id ∈ document_export.id"
+    uuid document_id PK, FK "FK184: document_id ∈ document.id"
+    timestamptz created_at
     HAS_HISTORY true
   }
 
