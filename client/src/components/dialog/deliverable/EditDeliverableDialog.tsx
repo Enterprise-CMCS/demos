@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { gql, useMutation } from "@apollo/client";
+import { gql, useMutation, useQuery } from "@apollo/client";
 
 import { Button } from "components/button";
 import { BaseDialog } from "components/dialog/BaseDialog";
 import { TextInput } from "components/input";
+import { Loading } from "components/loading/Loading";
 import { useToast } from "components/toast";
 import { DeliverableType, DeliverableStatus, Tag, UpdateDeliverableInput } from "demos-server";
 import { format, isBefore, parseISO } from "date-fns";
@@ -47,6 +48,30 @@ export const UPDATE_DELIVERABLE_MUTATION = gql`
         actionTimestamp
         userFullName
         details
+      }
+    }
+  }
+`;
+
+export const EDIT_DELIVERABLE_DIALOG_QUERY = gql`
+  query EditDeliverableDialog($id: ID!) {
+    deliverable(id: $id) {
+      id
+      name
+      deliverableType
+      dueDate
+      cmsOwner {
+        id
+      }
+      demonstrationTypes {
+        tagName
+        approvalStatus
+      }
+      demonstration {
+        demonstrationTypes {
+          demonstrationTypeName
+          approvalStatus
+        }
       }
     }
   }
@@ -136,10 +161,20 @@ export const formHasChanges = (
 
 export interface EditDeliverableDialogProps {
   onClose: () => void;
-  deliverable: EditDeliverableDialogDeliverable;
-  demonstrationTypeTags: Tag[];
+  deliverableId: string;
   onSave?: (input: EditDeliverableInput, reasonForChange?: string) => Promise<void> | void;
 }
+
+type EditDeliverableDialogQueryResult = {
+  deliverable: EditDeliverableDialogDeliverable & {
+    demonstration: {
+      demonstrationTypes: {
+        demonstrationTypeName: string;
+        approvalStatus: "Approved" | "Unapproved";
+      }[];
+    };
+  };
+};
 
 const buildUpdateDeliverableInput = (
   input: EditDeliverableInput,
@@ -158,12 +193,12 @@ const buildUpdateDeliverableInput = (
     : {}),
 });
 
-export const EditDeliverableDialog: React.FC<EditDeliverableDialogProps> = ({
-  onClose,
-  deliverable,
-  demonstrationTypeTags,
-  onSave,
-}) => {
+const EditDeliverableForm: React.FC<{
+  onClose: () => void;
+  deliverable: EditDeliverableDialogDeliverable;
+  demonstrationTypeTags: Tag[];
+  onSave?: (input: EditDeliverableInput, reasonForChange?: string) => Promise<void> | void;
+}> = ({ onClose, deliverable, demonstrationTypeTags, onSave }) => {
   const { showSuccess, showError } = useToast();
   const [updateDeliverable, { loading: isSaving }] = useMutation(UPDATE_DELIVERABLE_MUTATION);
 
@@ -280,5 +315,37 @@ export const EditDeliverableDialog: React.FC<EditDeliverableDialogProps> = ({
         )}
       </div>
     </BaseDialog>
+  );
+};
+
+export const EditDeliverableDialog: React.FC<EditDeliverableDialogProps> = ({
+  onClose,
+  deliverableId,
+  onSave,
+}) => {
+  const { data, loading, error } = useQuery<EditDeliverableDialogQueryResult>(
+    EDIT_DELIVERABLE_DIALOG_QUERY,
+    { variables: { id: deliverableId } }
+  );
+  const deliverable = data?.deliverable;
+
+  return (
+    <>
+      {loading && <Loading />}
+      {error && <div>Error loading deliverable data.</div>}
+      {deliverable && (
+        <EditDeliverableForm
+          onClose={onClose}
+          deliverable={deliverable}
+          demonstrationTypeTags={deliverable.demonstration.demonstrationTypes.map(
+            (demonstrationType) => ({
+              tagName: demonstrationType.demonstrationTypeName,
+              approvalStatus: demonstrationType.approvalStatus,
+            })
+          )}
+          onSave={onSave}
+        />
+      )}
+    </>
   );
 };

@@ -206,7 +206,7 @@ const EditDeliverableButton = ({
       type="button"
       name="Edit deliverable"
       data-testid="edit-deliverable-button"
-      onClick={() => showEditDeliverableDialog(deliverable)}
+      onClick={() => showEditDeliverableDialog(deliverable.id)}
       disabled={isFinalized}
       className="inline-flex cursor-pointer items-center justify-center text-action hover:opacity-80 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:opacity-40"
     >

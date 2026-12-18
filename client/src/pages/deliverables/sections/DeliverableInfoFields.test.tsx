@@ -23,9 +23,16 @@ describe("DeliverableInfoFields", () => {
     expect(screen.getByTestId("deliverable-Status")).toHaveTextContent(MOCK_DELIVERABLE_1.status);
   });
 
-  it("renders the submission date placeholder", () => {
-    render(<DeliverableInfoFields deliverable={MOCK_DELIVERABLE_1} />);
+  it("renders the submission date placeholder when null", () => {
+    render(
+      <DeliverableInfoFields deliverable={{ ...MOCK_DELIVERABLE_1, latestSubmissionDate: null }} />
+    );
     expect(screen.getByTestId("deliverable-Submission Date")).toHaveTextContent("—");
+  });
+
+  it("renders the submission date when available", () => {
+    render(<DeliverableInfoFields deliverable={{ ...MOCK_DELIVERABLE_1 }} />);
+    expect(screen.getByTestId("deliverable-Submission Date")).toHaveTextContent("01/01/2000");
   });
 
   it("hides additional details until the toggle is clicked", async () => {

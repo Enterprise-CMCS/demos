@@ -1,12 +1,11 @@
 import { gql, useQuery } from "@apollo/client";
 import type { Role } from "demos-server";
 import { getCurrentUser } from "components/user/UserContext";
-import type {
-  DeliverableTableRow,
-  DeliverablesQueryResult,
-} from "components/table/tables/DeliverableTable";
+import type { DeliverableTableRow } from "components/table/tables/DeliverableTable";
 
-// Deliverables Hooks
+export type DeliverablesQueryResult = {
+  deliverables: DeliverableTableRow[];
+};
 
 type StateUserDeliverablesQueryResult = {
   currentUser?: {
@@ -24,8 +23,6 @@ type StateUserDeliverablesQueryResult = {
 
 type DeliverablesPageQueryResult = DeliverablesQueryResult | StateUserDeliverablesQueryResult;
 
-const STATE_POINT_OF_CONTACT_ROLE = "State Point of Contact";
-
 const DELIVERABLE_TABLE_FIELDS_FRAGMENT = gql`
   fragment DeliverableTableFields on Deliverable {
     id
@@ -33,6 +30,8 @@ const DELIVERABLE_TABLE_FIELDS_FRAGMENT = gql`
     deliverableType
     status
     dueDate
+    latestSubmissionDate
+    resubmissionCount
   }
 `;
 
@@ -55,23 +54,10 @@ export const DELIVERABLES_PAGE_QUERY = gql`
           id
           name
         }
-        demonstrationTypes {
-          demonstrationTypeName
-          approvalStatus
-        }
-      }
-      demonstrationTypes {
-        tagName
-        approvalStatus
       }
       extensionRequests {
         id
         status
-      }
-      deliverableActions {
-        id
-        actionType
-        actionTimestamp
       }
     }
   }
@@ -94,15 +80,14 @@ export const STATE_USER_DELIVERABLES_PAGE_QUERY = gql`
               demonstration {
                 id
                 name
+                state {
+                  id
+                  name
+                }
               }
               extensionRequests {
                 id
                 status
-              }
-              deliverableActions {
-                id
-                actionType
-                actionTimestamp
               }
             }
           }
@@ -125,7 +110,7 @@ const getStateUserDeliverables = (
 
   const deliverables =
     data.currentUser?.person.roles
-      .filter((roleAssignment) => roleAssignment.role === STATE_POINT_OF_CONTACT_ROLE)
+      .filter((roleAssignment) => roleAssignment.role === "State Point of Contact")
       .flatMap((roleAssignment) => roleAssignment.demonstration.deliverables) ?? [];
 
   return Array.from(

@@ -7,7 +7,7 @@ import { AddDeliverableSlotDemonstration } from "components/dialog/deliverable/A
 import { DemonstrationDeliverableTable } from "components/table/tables/DemonstrationDeliverableTable";
 import { getCurrentUser, isReadonly } from "components/user/UserContext";
 import type { UserType } from "demos-server";
-import { type DeliverablesQueryResult } from "components/table/tables/DeliverableTable";
+import { type DeliverablesQueryResult } from "pages/deliverables/useDeliverables";
 import { gql, useQuery } from "@apollo/client";
 import { useNavigate } from "react-router-dom";
 

@@ -1,7 +1,4 @@
-import {
-  DeliverableTable,
-  DeliverablesQueryResult,
-} from "components/table/tables/DeliverableTable";
+import { DeliverableTable } from "components/table/tables/DeliverableTable";
 import { getCurrentUser } from "components/user/UserContext";
 import { HorizontalSectionTabs, Tab } from "layout/Tabs";
 import React from "react";
@@ -9,7 +6,7 @@ import type { UserType } from "demos-server";
 import { useSessionStorage } from "hooks";
 import { Card } from "components/card/Card";
 import { Loading } from "components/loading/Loading";
-import { useDeliverables } from "./useDeliverables";
+import { useDeliverables, type DeliverablesQueryResult } from "./useDeliverables";
 
 const ASSIGNED_DELIVERABLES_EMPTY_ROWS_MESSAGE = "There are no assigned Deliverables at this time";
 const MY_DELIVERABLES_EMPTY_ROWS_MESSAGE = "You have no assigned Deliverables at this time";
