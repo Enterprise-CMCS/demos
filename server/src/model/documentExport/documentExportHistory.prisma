@@ -5,7 +5,7 @@ model DocumentExportHistory {
   id           String       @db.Uuid
   statusId     String       @map("status_id")
   name         String
-  s3Path       String       @map("s3_path")
+  s3Path       String?      @map("s3_path")
   ownerUserId  String       @map("owner_user_id") @db.Uuid
   createdAt    DateTime     @map("created_at") @db.Timestamptz
   updatedAt    DateTime     @map("updated_at") @db.Timestamptz

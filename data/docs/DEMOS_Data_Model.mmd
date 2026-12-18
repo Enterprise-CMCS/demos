@@ -768,12 +768,13 @@ erDiagram
     uuid id PK, UK "UK: (id, status_id)"
     text status_id FK, UK "FK186: status_id ∈ document_export_status.id<br>UK: (id, status_id)"
     text name
-    text s3_path
+    text s3_path "NULLABLE"
     uuid owner_user_id FK "FK185: owner_user_id ∈ users.id"
     timestamptz created_at
     timestamptz updated_at
     CONSTRAINT_CHECK check_non_empty_name "Validate that the name is not empty or only whitespace."
-    CONSTRAINT_CHECK check_non_empty_s3_path "Validate that the S3 path is not empty or only whitespace."
+    CONSTRAINT_CHECK check_non_empty_s3_path "Validate that a provided S3 path is not empty or only whitespace."
+    CONSTRAINT_CHECK check_document_export_s3_path_matches_status "Validate that s3_path is non-null for Succeeded exports and NULL for Pending or Failed exports."
     TRIGGER_BEFORE_INSERT_OR_UPDATE trim_input_text_fields "Trim input text fields."
     HAS_HISTORY true
   }
@@ -1099,7 +1100,6 @@ erDiagram
     text document_export_status_id, FK "FK183: (document_export_id, document_export_status_id) ∈ document_export.(id, status_id)<br>FK188: ∈ document_export_status_id_succeeded_limit.id"
     uuid document_id PK, FK "FK184: document_id ∈ document.id"
     timestamptz created_at
-    CONSTRAINT_CHECK check_document_export_status_is_succeeded "Validate that document_export_status_id is Succeeded."
     HAS_HISTORY true
   }
 

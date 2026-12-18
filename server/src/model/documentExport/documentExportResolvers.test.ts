@@ -1,12 +1,20 @@
 import { Deliverable as PrismaDeliverable, Document as PrismaDocument } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getS3Adapter } from "../../adapters";
 import { ContextUser, GraphQLContext } from "../../auth";
 import { createLoaders } from "../../loaders";
+import { prisma } from "../../prismaClient";
 import { enqueueDocumentExport } from "../../services/documentExportQueue";
 import { selectManyDeliverables } from "../deliverable/queries/selectManyDeliverables";
 import { selectManyDocuments } from "../document/queries/selectManyDocuments";
 import { documentExportResolvers } from "./documentExportResolvers";
 
+vi.mock("../../prismaClient", () => ({
+  prisma: vi.fn(),
+}));
+vi.mock("../../adapters", () => ({
+  getS3Adapter: vi.fn(),
+}));
 vi.mock("../deliverable/queries/selectManyDeliverables", () => ({
   selectManyDeliverables: vi.fn(),
 }));
@@ -30,6 +38,17 @@ const user: ContextUser = {
 
 const context: GraphQLContext = { user, loaders: createLoaders(user) };
 const timestamp = new Date("2026-12-17T00:00:00Z");
+const documentExportId = "00000000-0000-4000-8000-000000000001";
+const mockS3Adapter = {
+  getPresignedDownloadUrl: vi.fn(),
+};
+const mockPrismaClient = {
+  documentExport: {
+    create: vi.fn(),
+    update: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
+  },
+};
 const deliverable: PrismaDeliverable = {
   id: "deliverable-1",
   name: "Deliverable",
@@ -64,17 +83,27 @@ const document: PrismaDocument = {
   isMigratedFromPmda: false,
 };
 
-const generateDocumentExport = documentExportResolvers.Mutation.generateDocumentExport;
+const exportDocuments = documentExportResolvers.Mutation.exportDocuments;
+const getDocumentExport = documentExportResolvers.Query.documentExport;
+const getPresignedDownloadUrl =
+  documentExportResolvers.DocumentExport.presignedDownloadUrl;
 
-describe("generateDocumentExport", () => {
+describe("exportDocuments", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(prisma).mockReturnValue(mockPrismaClient as never);
+    vi.mocked(getS3Adapter).mockReturnValue(mockS3Adapter as never);
+    mockS3Adapter.getPresignedDownloadUrl.mockResolvedValue("https://presigned-download-url");
+    mockPrismaClient.documentExport.create.mockResolvedValue(
+      { id: documentExportId, statusId: "Pending" } as never
+    );
+    mockPrismaClient.documentExport.update.mockResolvedValue({ id: documentExportId } as never);
     vi.mocked(selectManyDeliverables).mockResolvedValue([deliverable]);
     vi.mocked(selectManyDocuments).mockResolvedValue([document]);
     vi.mocked(enqueueDocumentExport).mockResolvedValue("message-1");
   });
 
-  it("queues all accessible documents, trims the name, deduplicates IDs, and returns the archive UUID", async () => {
+  it("creates a pending export, queues accessible documents, and returns its initial result", async () => {
     vi.mocked(selectManyDeliverables).mockResolvedValue([
       deliverable,
       { ...deliverable, id: "deliverable-2" },
@@ -91,147 +120,191 @@ describe("generateDocumentExport", () => {
       document,
     ]);
 
-    const id = await generateDocumentExport(
+    const result = await exportDocuments(
       undefined,
       {
-        name: "  Selected deliverables  ",
+        fileName: "  export_2026-12-18T08-00-00-0500.zip  ",
         deliverableIds: [deliverable.id, "deliverable-2", deliverable.id],
       },
       context
     );
 
-    expect(id).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-    );
+    const fileName = "export_2026-12-18T08-00-00-0500.zip";
+    expect(result).toEqual({
+      id: documentExportId,
+      presignedDownloadUrl: null,
+      statusId: "Pending",
+    });
+    expect(mockPrismaClient.documentExport.create).toHaveBeenCalledExactlyOnceWith({
+      data: {
+        name: fileName,
+        s3Path: null,
+        ownerUserId: user.id,
+        statusId: "Pending",
+      },
+    });
     expect(enqueueDocumentExport).toHaveBeenCalledExactlyOnceWith({
-      documentExportId: id,
-      name: "Selected deliverables",
+      documentExportId: result.id,
+      name: fileName,
       ownerUserId: user.id,
       documentIds: ["document-1", "cms-document", "prior-submission-document"],
     });
+    expect(mockPrismaClient.documentExport.create.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(enqueueDocumentExport).mock.invocationCallOrder[0]
+    );
     expect(selectManyDeliverables).toHaveBeenCalledExactlyOnceWith(
-      {
-        AND: [
-          { id: { in: [deliverable.id, "deliverable-2"] } },
-          {
-            OR: [
-              {
-                demonstration: {
-                  demonstrationRoleAssignments: {
-                    some: {
-                      personId: user.id,
-                      roleId: "State Point of Contact",
-                    },
-                  },
-                },
-              },
-            ],
-          },
-        ],
-      },
-      undefined
+      { id: { in: [deliverable.id, "deliverable-2"] } }
     );
     expect(selectManyDocuments).toHaveBeenCalledExactlyOnceWith(
-      {
-        AND: [
-          { deliverableId: { in: [deliverable.id, "deliverable-2"] } },
-          {
-            OR: [
-              {
-                deliverable: {
-                  demonstration: {
-                    demonstrationRoleAssignments: {
-                      some: {
-                        personId: user.id,
-                        roleId: "State Point of Contact",
-                      },
-                    },
-                  },
-                },
-              },
-            ],
-          },
-        ],
-      },
-      undefined
+      { deliverableId: { in: [deliverable.id, "deliverable-2"] } }
     );
   });
 
   it.each([
-    { name: " \t ", deliverableIds: [deliverable.id] },
-    { name: "Archive", deliverableIds: [] },
+    { fileName: " \t ", deliverableIds: [deliverable.id] },
+    { fileName: "Archive.zip", deliverableIds: [] },
   ])("rejects empty input before looking up documents: %j", async (args) => {
-    await expect(generateDocumentExport(undefined, args, context)).rejects.toThrow();
+    await expect(exportDocuments(undefined, args, context)).rejects.toThrow();
     expect(selectManyDeliverables).not.toHaveBeenCalled();
     expect(selectManyDocuments).not.toHaveBeenCalled();
+    expect(mockPrismaClient.documentExport.create).not.toHaveBeenCalled();
     expect(enqueueDocumentExport).not.toHaveBeenCalled();
   });
 
-  it("rejects the entire request when any deliverable is missing or unauthorized", async () => {
+  it("rejects the entire request when any deliverable is missing or deleted", async () => {
     await expect(
-      generateDocumentExport(
+      exportDocuments(
         undefined,
         {
-          name: "Archive",
+          fileName: "Archive.zip",
           deliverableIds: [deliverable.id, "unavailable-deliverable"],
         },
         context
       )
-    ).rejects.toThrow("Requested Deliverable not found or User does not have Permission");
+    ).rejects.toThrow("Requested Deliverable not found");
     expect(selectManyDocuments).not.toHaveBeenCalled();
+    expect(mockPrismaClient.documentExport.create).not.toHaveBeenCalled();
     expect(enqueueDocumentExport).not.toHaveBeenCalled();
   });
 
-  it("rejects a user without deliverable access without querying unfiltered deliverables", async () => {
-    await expect(
-      generateDocumentExport(
-        undefined,
-        { name: "Archive", deliverableIds: [deliverable.id] },
-        { ...context, user: { ...user, permissions: ["Read Deliverables"] } }
-      )
-    ).rejects.toThrow("Requested Deliverable not found or User does not have Permission");
-    expect(selectManyDeliverables).not.toHaveBeenCalled();
-    expect(enqueueDocumentExport).not.toHaveBeenCalled();
-  });
-
-  it("rejects an empty accessible document list", async () => {
+  it("rejects a documentless deliverable list", async () => {
     vi.mocked(selectManyDocuments).mockResolvedValue([]);
     await expect(
-      generateDocumentExport(
+      exportDocuments(
         undefined,
-        { name: "Archive", deliverableIds: [deliverable.id] },
+        { fileName: "Archive.zip", deliverableIds: [deliverable.id] },
         context
       )
-    ).rejects.toThrow("No accessible documents");
+    ).rejects.toThrow("No documents were found");
+    expect(mockPrismaClient.documentExport.create).not.toHaveBeenCalled();
     expect(enqueueDocumentExport).not.toHaveBeenCalled();
   });
 
-  it("does not bypass document permissions when the user can view the deliverable", async () => {
-    await expect(
-      generateDocumentExport(
-        undefined,
-        { name: "Archive", deliverableIds: [deliverable.id] },
-        {
-          ...context,
-          user: {
-            ...user,
-            permissions: ["Read Deliverables", "View All Deliverables"],
-          },
-        }
-      )
-    ).rejects.toThrow("No accessible documents");
-    expect(selectManyDocuments).not.toHaveBeenCalled();
-    expect(enqueueDocumentExport).not.toHaveBeenCalled();
+  it("does not apply authorization filters before exporting requested records", async () => {
+    const contextWithoutPermissions = {
+      ...context,
+      user: { ...user, permissions: [] },
+    };
+
+    await exportDocuments(
+      undefined,
+      { fileName: "Archive.zip", deliverableIds: [deliverable.id] },
+      contextWithoutPermissions
+    );
+
+    expect(selectManyDeliverables).toHaveBeenCalledExactlyOnceWith({
+      id: { in: [deliverable.id] },
+    });
+    expect(selectManyDocuments).toHaveBeenCalledExactlyOnceWith({
+      deliverableId: { in: [deliverable.id] },
+    });
+    expect(enqueueDocumentExport).toHaveBeenCalledTimes(1);
   });
 
-  it("propagates queue failures rather than returning an archive ID", async () => {
+  it("marks the export failed and propagates queue failures", async () => {
     vi.mocked(enqueueDocumentExport).mockRejectedValue(new Error("Queue unavailable"));
     await expect(
-      generateDocumentExport(
+      exportDocuments(
         undefined,
-        { name: "Archive", deliverableIds: [deliverable.id] },
+        { fileName: "Archive.zip", deliverableIds: [deliverable.id] },
         context
       )
     ).rejects.toThrow("Queue unavailable");
+    const [[queueMessage]] = vi.mocked(enqueueDocumentExport).mock.calls;
+    expect(mockPrismaClient.documentExport.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: queueMessage.documentExportId },
+      data: { statusId: "Failed" },
+    });
+  });
+
+  describe("documentExport", () => {
+    beforeEach(() => {
+      vi.resetAllMocks();
+      vi.mocked(prisma).mockReturnValue(mockPrismaClient as never);
+      vi.mocked(getS3Adapter).mockReturnValue(mockS3Adapter as never);
+      mockS3Adapter.getPresignedDownloadUrl.mockResolvedValue("https://presigned-download-url");
+    });
+
+    it("looks up an export by id", async () => {
+      const documentExport = {
+        id: documentExportId,
+        statusId: "Pending",
+        name: "Archive.zip",
+        s3Path: null,
+      };
+      mockPrismaClient.documentExport.findUniqueOrThrow.mockResolvedValue(documentExport as never);
+
+      await expect(getDocumentExport(undefined, { id: documentExportId })).resolves.toBe(
+        documentExport
+      );
+      expect(mockPrismaClient.documentExport.findUniqueOrThrow).toHaveBeenCalledExactlyOnceWith({
+        where: { id: documentExportId },
+      });
+    });
+
+    it.each(["Pending", "Failed"])(
+      "does not generate a download URL for %s exports",
+      async (statusId) => {
+        await expect(
+          getPresignedDownloadUrl(
+            { id: documentExportId, statusId, s3Path: null },
+            undefined,
+            context
+          )
+        ).resolves.toBeNull();
+        expect(getS3Adapter).not.toHaveBeenCalled();
+      }
+    );
+
+    it("generates an attachment URL for succeeded exports", async () => {
+      await expect(
+        getPresignedDownloadUrl(
+          {
+            id: documentExportId,
+            statusId: "Succeeded",
+            name: "Archive.zip",
+            s3Path: `exports/${documentExportId}`,
+          },
+          undefined,
+          context
+        )
+      ).resolves.toBe("https://presigned-download-url");
+      expect(mockS3Adapter.getPresignedDownloadUrl).toHaveBeenCalledExactlyOnceWith(
+        `exports/${documentExportId}`,
+        "Archive.zip",
+        { disposition: "attachment" }
+      );
+    });
+
+    it("surfaces succeeded exports missing their S3 path", () => {
+      expect(() =>
+        getPresignedDownloadUrl(
+          { id: documentExportId, statusId: "Succeeded", name: "Archive.zip", s3Path: null },
+          undefined,
+          context
+        )
+      ).toThrow("Succeeded document export is missing its S3 path or file name");
+      expect(getS3Adapter).not.toHaveBeenCalled();
+    });
   });
 });

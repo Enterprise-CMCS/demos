@@ -1,8 +1,20 @@
 import { gql } from "graphql-tag";
 
 export const documentExportSchema = gql`
+  type DocumentExport {
+    id: ID!
+    presignedDownloadUrl: String
+    statusId: DocumentExportStatus!
+  }
+
   type Mutation {
-    generateDocumentExport(name: NonEmptyString!, deliverableIds: [ID!]!): ID!
-      @auth(requires: ["Read Deliverables"])
+    exportDocuments(
+      fileName: NonEmptyString!
+      deliverableIds: [ID!]!
+    ): DocumentExport!
+  }
+
+  type Query {
+    documentExport(id: ID!): DocumentExport!
   }
 `;

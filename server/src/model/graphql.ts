@@ -74,6 +74,9 @@ import { documentResolvers } from "./document/documentResolvers.js";
 import { documentExportSchema } from "./documentExport/documentExportSchema.js";
 import { documentExportResolvers } from "./documentExport/documentExportResolvers.js";
 
+import { documentExportStatusSchema } from "./documentExportStatus/documentExportStatusSchema.js";
+import { documentExportStatusResolvers } from "./documentExportStatus/documentExportStatusResolvers.js";
+
 import { documentPendingUploadSchema } from "./documentPendingUpload/documentPendingUploadSchema.js";
 import { documentPendingUploadResolvers } from "./documentPendingUpload/documentPendingUploadResolvers.js";
 
@@ -190,6 +193,7 @@ export const typeDefs = [
   demonstrationTypeTagAssignmentSchema,
   directivesSchema,
   documentExportSchema,
+  documentExportStatusSchema,
   documentPendingUploadSchema,
   documentSchema,
   documentTypeSchema,
@@ -243,6 +247,7 @@ export const resolvers = [
   demonstrationRoleAssigmentResolvers,
   demonstrationTypeTagAssignmentResolvers,
   documentExportResolvers,
+  documentExportStatusResolvers,
   documentPendingUploadResolvers,
   documentResolvers,
   documentTypeResolvers,

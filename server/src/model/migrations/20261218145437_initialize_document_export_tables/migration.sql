@@ -5,7 +5,7 @@ CREATE TABLE "document_export" (
     "id" UUID NOT NULL,
     "status_id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
-    "s3_path" TEXT NOT NULL,
+    "s3_path" TEXT,
     "owner_user_id" UUID NOT NULL,
     "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMPTZ NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE "document_export_history" (
     "id" UUID NOT NULL,
     "status_id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
-    "s3_path" TEXT NOT NULL,
+    "s3_path" TEXT,
     "owner_user_id" UUID NOT NULL,
     "created_at" TIMESTAMPTZ NOT NULL,
     "updated_at" TIMESTAMPTZ NOT NULL,
@@ -100,15 +100,16 @@ ALTER TABLE
 ADD CONSTRAINT
     check_non_empty_s3_path
 CHECK (
-    trim(s3_path) != ''
+    s3_path IS NULL OR trim(s3_path) != ''
 );
 
 ALTER TABLE
-    demos_app.document_export_document
+    demos_app.document_export
 ADD CONSTRAINT
-    check_document_export_status_is_succeeded
+    check_document_export_s3_path_matches_status
 CHECK (
-    document_export_status_id = 'Succeeded'
+    (status_id = 'Succeeded' AND s3_path IS NOT NULL)
+    OR (status_id IN ('Pending', 'Failed') AND s3_path IS NULL)
 );
 
 INSERT INTO demos_app.document_export_status ("id")
