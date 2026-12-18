@@ -261,9 +261,11 @@ describe("buildExcelBuffer", () => {
     expect(sheet).toBeDefined();
     expect(Worksheet.rowCount(sheet!)).toBe(4);
     expect(Cell.getValue(sheet!, "A2")).toBeNull();
+    expect(Row.getHeight(sheet!, 2)).toBeUndefined();
     expect(Cell.getValue(sheet!, "A3")).toBe("x");
     expect(Cell.getValue(sheet!, "B3")).toBe(1);
     expect(Cell.getValue(sheet!, "A4")).toBeNull();
+    expect(Row.getHeight(sheet!, 4)).toBeUndefined();
   });
 });
 

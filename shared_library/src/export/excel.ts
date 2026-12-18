@@ -82,8 +82,8 @@ export async function buildExcelBuffer<T>(options: BuildExcelOptions<T>): Promis
     }
     if (sheet.rowHeight !== undefined) {
       Row.setHeight(ws, rowIdx, sheet.rowHeight);
-    } else if (!wroteCell && !sheet.wrapText) {
-      Row.setHeight(ws, rowIdx, 0);
+    } else if (!wroteCell && !sheet.wrapText && sheet.columns.length > 0) {
+      Cell.setNumFmt(ws, { row: rowIdx, col: 1 }, "@");
     }
   }
 
