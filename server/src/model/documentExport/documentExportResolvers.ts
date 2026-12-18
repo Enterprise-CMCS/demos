@@ -63,8 +63,12 @@ export const documentExportResolvers = {
         const documents = await selectManyDocuments({
           deliverableId: { in: deliverableIds },
         });
-        const documentIds = [...new Set(documents.map((document) => document.id))];
-        if (documentIds.length === 0) {
+        const documentsToExport = Array.from(
+          new Map(
+            documents.map(({ id, s3Path }) => [id, { id, s3Path }])
+          ).values()
+        );
+        if (documentsToExport.length === 0) {
           throw new Error(
             "No documents were found for the requested deliverables."
           );
@@ -79,13 +83,13 @@ export const documentExportResolvers = {
           },
         });
         const documentExportId = documentExport.id;
+        const s3Path = `exports/${documentExportId}`;
 
         try {
           await enqueueDocumentExport({
             documentExportId,
-            name: fileName,
-            ownerUserId: context.user.id,
-            documentIds,
+            s3Path,
+            documents: documentsToExport,
           });
         } catch (error) {
           try {

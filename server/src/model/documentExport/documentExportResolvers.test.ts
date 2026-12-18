@@ -110,10 +110,16 @@ describe("exportDocuments", () => {
     ]);
     vi.mocked(selectManyDocuments).mockResolvedValue([
       document,
-      { ...document, id: "cms-document", deliverableIsCmsAttachedFile: true },
+      {
+        ...document,
+        id: "cms-document",
+        s3Path: "documents/cms-document",
+        deliverableIsCmsAttachedFile: true,
+      },
       {
         ...document,
         id: "prior-submission-document",
+        s3Path: "documents/prior-submission-document",
         deliverableId: "deliverable-2",
         deliverableSubmissionActionId: "prior-submission",
       },
@@ -145,9 +151,15 @@ describe("exportDocuments", () => {
     });
     expect(enqueueDocumentExport).toHaveBeenCalledExactlyOnceWith({
       documentExportId: result.id,
-      name: fileName,
-      ownerUserId: user.id,
-      documentIds: ["document-1", "cms-document", "prior-submission-document"],
+      s3Path: `exports/${result.id}`,
+      documents: [
+        { id: "document-1", s3Path: "documents/document-1" },
+        { id: "cms-document", s3Path: "documents/cms-document" },
+        {
+          id: "prior-submission-document",
+          s3Path: "documents/prior-submission-document",
+        },
+      ],
     });
     expect(mockPrismaClient.documentExport.create.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(enqueueDocumentExport).mock.invocationCallOrder[0]

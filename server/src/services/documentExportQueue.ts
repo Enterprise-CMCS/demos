@@ -4,9 +4,8 @@ import { log } from "../log";
 
 export type DocumentExportQueueMessage = {
   documentExportId: string;
-  name: string;
-  ownerUserId: string;
-  documentIds: string[];
+  s3Path: string;
+  documents: { id: string; s3Path: string }[];
 };
 
 const sqsClient = new SQSClient({
@@ -35,9 +34,7 @@ async function getQueueUrl(): Promise<string> {
   return cachedQueueUrl;
 }
 
-export async function enqueueDocumentExport(
-  message: DocumentExportQueueMessage
-): Promise<string> {
+export async function enqueueDocumentExport(message: DocumentExportQueueMessage): Promise<string> {
   const queueUrl = await getQueueUrl();
   const response = await sqsClient.send(
     new SendMessageCommand({

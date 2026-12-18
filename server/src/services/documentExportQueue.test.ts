@@ -14,9 +14,11 @@ vi.mock("@aws-sdk/client-sqs", async (importOriginal) => {
 
 const message = {
   documentExportId: "archive-1",
-  name: "Archive",
-  ownerUserId: "user-1",
-  documentIds: ["document-1", "document-2"],
+  s3Path: "exports/archive-1",
+  documents: [
+    { id: "document-1", s3Path: "documents/document-1" },
+    { id: "document-2", s3Path: "documents/document-2" },
+  ],
 };
 
 describe("enqueueDocumentExport", () => {
