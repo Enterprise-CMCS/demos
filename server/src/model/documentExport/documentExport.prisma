@@ -1,5 +1,6 @@
 model DocumentExport {
   id          String   @id @default(uuid()) @db.Uuid
+  statusId    String   @map("status_id")
   name        String
   s3Path      String   @map("s3_path")
   ownerUserId String   @map("owner_user_id") @db.Uuid
@@ -7,7 +8,9 @@ model DocumentExport {
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   owner     User                     @relation(fields: [ownerUserId], references: [id])
+  status    DocumentExportStatus     @relation(fields: [statusId], references: [id])
   documents DocumentExportDocument[]
 
+  @@unique([id, statusId])
   @@map("document_export")
 }

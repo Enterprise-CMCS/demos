@@ -1,10 +1,12 @@
 model DocumentExportDocument {
-  documentExportId String   @map("document_export_id") @db.Uuid
-  documentId       String   @map("document_id") @db.Uuid
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  documentExportId       String   @map("document_export_id") @db.Uuid
+  documentExportStatusId String   @map("document_export_status_id")
+  documentId             String   @map("document_id") @db.Uuid
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  documentExport DocumentExport @relation(fields: [documentExportId], references: [id])
-  document       Document       @relation(fields: [documentId], references: [id])
+  documentExport                       DocumentExport                       @relation(fields: [documentExportId, documentExportStatusId], references: [id, statusId])
+  documentExportStatusIdSucceededLimit DocumentExportStatusIdSucceededLimit @relation(fields: [documentExportStatusId], references: [id])
+  document                             Document                             @relation(fields: [documentId], references: [id])
 
   @@id([documentExportId, documentId])
   @@map("document_export_document")

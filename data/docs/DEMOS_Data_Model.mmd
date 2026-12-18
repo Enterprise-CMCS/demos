@@ -129,6 +129,9 @@ erDiagram
   document ||--|{ document_export_document : "FK184"
   document_export ||--|{ document_export_document : "FK183"
   document_export }|--|| users : "FK185"
+  document_export }|--|| document_export_status : "FK186"
+  document_export_status_id_succeeded_limit }|--|| document_export_status : "FK187"
+  document_export_document }|--|| document_export_status_id_succeeded_limit : "FK188"
   document_infected }|--|| deliverable : "FK094"
   document_pending_upload }|--|| deliverable : "FK095"
   document }|--|| deliverable_type_document_type : "FK096"
@@ -261,6 +264,10 @@ erDiagram
   }
 
   deliverable_type:::staticConstraint {
+    text id PK
+  }
+
+  document_export_status:::staticConstraint {
     text id PK
   }
 
@@ -401,6 +408,10 @@ erDiagram
 
   demonstration_type_tag_type_limit:::typeLimiter {
     text id PK, FK "FK078: id ∈ tag_type.id"
+  }
+
+  document_export_status_id_succeeded_limit:::typeLimiter {
+    text id PK, FK "FK187: id ∈ document_export_status.id"
   }
 
   extension_application_type_limit:::typeLimiter {
@@ -754,7 +765,8 @@ erDiagram
   }
 
   document_export:::dataTable {
-    uuid id PK
+    uuid id PK, UK "UK: (id, status_id)"
+    text status_id FK, UK "FK186: status_id ∈ document_export_status.id<br>UK: (id, status_id)"
     text name
     text s3_path
     uuid owner_user_id FK "FK185: owner_user_id ∈ users.id"
@@ -1083,9 +1095,11 @@ erDiagram
   }
 
   document_export_document:::associativeTable {
-    uuid document_export_id PK, FK "FK183: document_export_id ∈ document_export.id"
+    uuid document_export_id PK, FK "FK183: (document_export_id, document_export_status_id) ∈ document_export.(id, status_id)"
+    text document_export_status_id, FK "FK183: (document_export_id, document_export_status_id) ∈ document_export.(id, status_id)<br>FK188: ∈ document_export_status_id_succeeded_limit.id"
     uuid document_id PK, FK "FK184: document_id ∈ document.id"
     timestamptz created_at
+    CONSTRAINT_CHECK check_document_export_status_is_succeeded "Validate that document_export_status_id is Succeeded."
     HAS_HISTORY true
   }
 

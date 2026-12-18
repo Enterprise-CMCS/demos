@@ -1,0 +1,10 @@
+// Flags: TYPE_LIMITER
+model DocumentExportStatusIdSucceededLimit {
+  id String
+
+  documentExportStatus    DocumentExportStatus     @relation(fields: [id], references: [id])
+  documentExportDocuments DocumentExportDocument[]
+
+  @@id([id])
+  @@map("document_export_status_id_succeeded_limit")
+}

@@ -1226,6 +1226,7 @@ BEGIN
         INSERT INTO demos_app.document_export_history (
             revision_type,
             id,
+            status_id,
             name,
             s3_path,
             owner_user_id,
@@ -1238,6 +1239,7 @@ BEGIN
                 WHEN 'UPDATE' THEN 'U'::demos_app.revision_type_enum
             END,
             NEW.id,
+            NEW.status_id,
             NEW.name,
             NEW.s3_path,
             NEW.owner_user_id,
@@ -1249,6 +1251,7 @@ BEGIN
         INSERT INTO demos_app.document_export_history (
             revision_type,
             id,
+            status_id,
             name,
             s3_path,
             owner_user_id,
@@ -1258,6 +1261,7 @@ BEGIN
         VALUES (
             'D'::demos_app.revision_type_enum,
             OLD.id,
+            OLD.status_id,
             OLD.name,
             OLD.s3_path,
             OLD.owner_user_id,
@@ -1281,6 +1285,7 @@ BEGIN
         INSERT INTO demos_app.document_export_document_history (
             revision_type,
             document_export_id,
+            document_export_status_id,
             document_id,
             created_at
         )
@@ -1290,6 +1295,7 @@ BEGIN
                 WHEN 'UPDATE' THEN 'U'::demos_app.revision_type_enum
             END,
             NEW.document_export_id,
+            NEW.document_export_status_id,
             NEW.document_id,
             NEW.created_at
         );
@@ -1298,12 +1304,14 @@ BEGIN
         INSERT INTO demos_app.document_export_document_history (
             revision_type,
             document_export_id,
+            document_export_status_id,
             document_id,
             created_at
         )
         VALUES (
             'D'::demos_app.revision_type_enum,
             OLD.document_export_id,
+            OLD.document_export_status_id,
             OLD.document_id,
             OLD.created_at
         );
