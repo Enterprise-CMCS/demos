@@ -1219,6 +1219,112 @@ CREATE TRIGGER log_changes_document
 AFTER INSERT OR UPDATE OR DELETE ON demos_app.document
 FOR EACH ROW EXECUTE FUNCTION demos_app.log_changes_document();
 
+CREATE FUNCTION demos_app.log_changes_document_export()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP IN ('INSERT', 'UPDATE') THEN
+        INSERT INTO demos_app.document_export_history (
+            revision_type,
+            id,
+            status_id,
+            name,
+            s3_path,
+            owner_user_id,
+            created_at,
+            updated_at
+        )
+        VALUES (
+            CASE TG_OP
+                WHEN 'INSERT' THEN 'I'::demos_app.revision_type_enum
+                WHEN 'UPDATE' THEN 'U'::demos_app.revision_type_enum
+            END,
+            NEW.id,
+            NEW.status_id,
+            NEW.name,
+            NEW.s3_path,
+            NEW.owner_user_id,
+            NEW.created_at,
+            NEW.updated_at
+        );
+        RETURN NEW;
+    ELSIF TG_OP = 'DELETE' THEN
+        INSERT INTO demos_app.document_export_history (
+            revision_type,
+            id,
+            status_id,
+            name,
+            s3_path,
+            owner_user_id,
+            created_at,
+            updated_at
+        )
+        VALUES (
+            'D'::demos_app.revision_type_enum,
+            OLD.id,
+            OLD.status_id,
+            OLD.name,
+            OLD.s3_path,
+            OLD.owner_user_id,
+            OLD.created_at,
+            OLD.updated_at
+        );
+        RETURN OLD;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER log_changes_document_export
+AFTER INSERT OR UPDATE OR DELETE ON demos_app.document_export
+FOR EACH ROW EXECUTE FUNCTION demos_app.log_changes_document_export();
+
+CREATE FUNCTION demos_app.log_changes_document_export_document()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP IN ('INSERT', 'UPDATE') THEN
+        INSERT INTO demos_app.document_export_document_history (
+            revision_type,
+            document_export_id,
+            document_export_status_id,
+            document_id,
+            created_at
+        )
+        VALUES (
+            CASE TG_OP
+                WHEN 'INSERT' THEN 'I'::demos_app.revision_type_enum
+                WHEN 'UPDATE' THEN 'U'::demos_app.revision_type_enum
+            END,
+            NEW.document_export_id,
+            NEW.document_export_status_id,
+            NEW.document_id,
+            NEW.created_at
+        );
+        RETURN NEW;
+    ELSIF TG_OP = 'DELETE' THEN
+        INSERT INTO demos_app.document_export_document_history (
+            revision_type,
+            document_export_id,
+            document_export_status_id,
+            document_id,
+            created_at
+        )
+        VALUES (
+            'D'::demos_app.revision_type_enum,
+            OLD.document_export_id,
+            OLD.document_export_status_id,
+            OLD.document_id,
+            OLD.created_at
+        );
+        RETURN OLD;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER log_changes_document_export_document
+AFTER INSERT OR UPDATE OR DELETE ON demos_app.document_export_document
+FOR EACH ROW EXECUTE FUNCTION demos_app.log_changes_document_export_document();
+
 CREATE FUNCTION demos_app.log_changes_document_infected()
 RETURNS TRIGGER AS $$
 BEGIN
