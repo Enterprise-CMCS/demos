@@ -11,7 +11,6 @@ import { selectManyDocuments } from "../document/queries/selectManyDocuments";
 
 type DocumentExportParent = {
   id: string;
-  statusId: string;
   name?: string;
   s3Path?: string | null;
 };
@@ -119,19 +118,14 @@ export const documentExportResolvers = {
       args: unknown,
       context: GraphQLContext
     ): Promise<string | null> => {
-      if (parent.statusId !== "Succeeded") {
+      if (!parent.s3Path) {
         return Promise.resolve(null);
-      }
-
-      if (!parent.s3Path || !parent.name) {
-        throw new Error("Succeeded document export is missing its S3 path or file name.");
       }
 
       log.info(
         {
           userId: context.user.id,
           documentExportId: parent.id,
-          name: parent.name,
           s3Path: parent.s3Path,
           type: "documentExport.download.presigned",
         },

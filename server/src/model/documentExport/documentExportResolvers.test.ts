@@ -262,26 +262,18 @@ describe("exportDocuments", () => {
       });
     });
 
-    it.each(["Pending", "Failed"])(
-      "does not generate a download URL for %s exports",
-      async (statusId) => {
-        await expect(
-          getPresignedDownloadUrl(
-            { id: documentExportId, statusId, s3Path: null },
-            undefined,
-            context
-          )
-        ).resolves.toBeNull();
-        expect(getS3Adapter).not.toHaveBeenCalled();
-      }
-    );
+    it("does not generate a download URL when there is no S3 path", async () => {
+      await expect(
+        getPresignedDownloadUrl({ id: documentExportId, s3Path: null }, undefined, context)
+      ).resolves.toBeNull();
+      expect(getS3Adapter).not.toHaveBeenCalled();
+    });
 
     it("generates an attachment URL for succeeded exports", async () => {
       await expect(
         getPresignedDownloadUrl(
           {
             id: documentExportId,
-            statusId: "Succeeded",
             name: "Archive.zip",
             s3Path: `exports/${documentExportId}`,
           },
@@ -296,15 +288,19 @@ describe("exportDocuments", () => {
       );
     });
 
-    it("surfaces succeeded exports missing their S3 path", () => {
-      expect(() =>
+    it("generates a URL whenever an S3 path exists, without requiring status or name", async () => {
+      await expect(
         getPresignedDownloadUrl(
-          { id: documentExportId, statusId: "Succeeded", name: "Archive.zip", s3Path: null },
+          { id: documentExportId, s3Path: `exports/${documentExportId}` },
           undefined,
           context
         )
-      ).toThrow("Succeeded document export is missing its S3 path or file name");
-      expect(getS3Adapter).not.toHaveBeenCalled();
+      ).resolves.toBe("https://presigned-download-url");
+      expect(mockS3Adapter.getPresignedDownloadUrl).toHaveBeenCalledExactlyOnceWith(
+        `exports/${documentExportId}`,
+        undefined,
+        { disposition: "attachment" }
+      );
     });
   });
 });
