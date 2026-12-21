@@ -400,19 +400,7 @@ function reorderMatchingSlots(
 }
 
 function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog): ReversalStrategy[] {
-  const reversed: ReversalStrategy[] = [];
-  const seenHistoryKeys = new Set<string>();
-
-  for (const strategy of [...rawReversals].reverse()) {
-    if (isHistoryStrategy(strategy)) {
-      const key = `${strategy.kind}:${strategy.schema}.${strategy.table}`;
-      if (seenHistoryKeys.has(key)) {
-        continue;
-      }
-      seenHistoryKeys.add(key);
-    }
-    reversed.push(strategy);
-  }
+  const reversed = [...rawReversals].reverse();
 
   // Ensure DELETE-based reversals run children-before-parents.
   reorderMatchingSlots(
@@ -444,7 +432,7 @@ export function buildGenerationPlan(
   const resolvedMeta = resolveGenerateMeta(meta, defaultMigration);
   const rawReversals: ReversalStrategy[] = [];
   const forwardStatements: ForwardStatement[] = [];
-  const seenHistoryUpdateTables = new Set<string>();
+  const tableUsage = new Map<string, { count: number; hasHistory: boolean }>();
 
   for (const stmt of statements) {
     if (stmt.hasReturning) {
@@ -465,16 +453,17 @@ export function buildGenerationPlan(
       );
     }
 
-    if (strategy.kind === "history-restore-update") {
-      const tableKey = `${strategy.schema}.${strategy.table}`;
-      if (seenHistoryUpdateTables.has(tableKey)) {
-        throw new Error(
-          `multiple non-bijective UPDATE statements on ${tableKey} are not supported by demosdfx generate ` +
-            "because overlapping updates cannot be counted deterministically on reversal; combine them into a single UPDATE or use runner: psql instead",
-        );
-      }
-      seenHistoryUpdateTables.add(tableKey);
+    const tableKey = `${strategy.schema}.${strategy.table}`;
+    const usage = tableUsage.get(tableKey) ?? { count: 0, hasHistory: false };
+    usage.count += 1;
+    usage.hasHistory = usage.hasHistory || isHistoryStrategy(strategy);
+    if (usage.hasHistory && usage.count > 1) {
+      throw new Error(
+        `multiple statements on ${tableKey} cannot be combined when any statement uses history-based reversal ` +
+          "because history queries match all table revisions at CURRENT_TIMESTAMP; combine them into a single statement or use runner: psql instead",
+      );
     }
+    tableUsage.set(tableKey, usage);
 
     forwardStatements.push({
       sql: stmt.rawSql,

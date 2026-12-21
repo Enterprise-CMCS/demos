@@ -604,7 +604,7 @@ VALUES (${refConfigIdLit}, ${refIdLit}, '${statusId}');
     assert.deepEqual(await countInserted(), { ref: 0, cfg: 0 });
   });
 
-  test("generates a history-tracked DELETE pair and restores the deleted row on reverse", async () => {
+  test("reverses history-tracked DELETE and restores row", async () => {
     const dateTypes = await database.query<{ id: string }>(
       "SELECT id FROM demos_app.date_type ORDER BY id LIMIT 1",
     );

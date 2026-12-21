@@ -206,7 +206,7 @@ describe("generateDataFix", () => {
     }
   });
 
-  test("generates history-guarded forward and history-restoring reverse SQL for history-tracked DELETE", async () => {
+  test("reverses history-tracked DELETE from history table", async () => {
     const sql =
       "DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001';";
 
@@ -233,7 +233,7 @@ describe("generateDataFix", () => {
     expect(reverseEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
   });
 
-  test("generates history-based reversal for non-bijective UPDATE on a history-tracked table", async () => {
+  test("reverses non-bijective UPDATE from history table", async () => {
     const sql =
       "UPDATE demos_app.amendment SET description = 'Updated note' " +
       "WHERE id = '00000000-0000-4000-8000-000000000001';";
@@ -262,7 +262,7 @@ describe("generateDataFix", () => {
     }
   });
 
-  test("generates history-based reverse DELETE for dynamic-PK INSERT on a history-tracked table", async () => {
+  test("reverses dynamic-PK INSERT from history table", async () => {
     const sql =
       "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at) " +
       "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001', " +
@@ -305,7 +305,7 @@ describe("generateDataFix", () => {
     expect(result.reverseSql).toContain("AND target.content IS NOT DISTINCT FROM changed.content");
   });
 
-  test("gates each forward history guard on v_rows > 0 immediately after its statement", async () => {
+  test("gates each history guard on v_rows > 0 after its statement", async () => {
     const sql = [
       "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
       "VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002',",
@@ -536,13 +536,56 @@ describe("generateDataFix", () => {
       error: /ON DELETE CASCADE.*budget_neutrality_workbook_spending_limit/i,
     },
     {
-      name: "multiple non-bijective UPDATE statements on the same table",
+      name: "multiple non-bijective UPDATEs on one table",
       sql: [
         "UPDATE demos_app.amendment SET description = 'First' WHERE id = '00000000-0000-4000-8000-000000000001';",
         "UPDATE demos_app.amendment SET description = 'Second' WHERE id = '00000000-0000-4000-8000-000000000002';",
       ].join("\n"),
       meta: { expectedRows: 2 },
-      error: /multiple non-bijective UPDATE statements on demos_app\.amendment/i,
+      error: /multiple statements on demos_app\.amendment.*history-based reversal/i,
+    },
+    {
+      name: "mixed bijective and history-backed UPDATE on one table",
+      sql: [
+        "UPDATE demos_app.amendment SET description = 'First' WHERE id = '00000000-0000-4000-8000-000000000001' AND description = 'Old';",
+        "UPDATE demos_app.amendment SET description = 'Second' WHERE id = '00000000-0000-4000-8000-000000000002';",
+      ].join("\n"),
+      meta: { expectedRows: 2 },
+      error: /multiple statements on demos_app\.amendment.*history-based reversal/i,
+    },
+    {
+      name: "interleaved dynamic INSERT, UPDATE, and dynamic INSERT on one table",
+      sql: [
+        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
+        "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'A', CURRENT_TIMESTAMP);",
+        "UPDATE demos_app.public_comment SET content = 'A2' WHERE content = 'A';",
+        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
+        "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'B', CURRENT_TIMESTAMP);",
+      ].join("\n"),
+      meta: { expectedRows: 3 },
+      error: /multiple statements on demos_app\.public_comment.*history-based reversal/i,
+    },
+    {
+      name: "interleaved DELETE, INSERT, and DELETE on one table",
+      sql: [
+        "DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001';",
+        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
+        "VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Reinserted', CURRENT_TIMESTAMP);",
+        "DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001';",
+      ].join("\n"),
+      meta: { expectedRows: 3 },
+      error: /multiple statements on demos_app\.public_comment.*history-based reversal/i,
+    },
+    {
+      name: "mixed static-PK and dynamic-PK INSERT on one table",
+      sql: [
+        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
+        "VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Static', CURRENT_TIMESTAMP);",
+        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
+        "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Dynamic', CURRENT_TIMESTAMP);",
+      ].join("\n"),
+      meta: { expectedRows: 2 },
+      error: /multiple statements on demos_app\.public_comment.*history-based reversal/i,
     },
     {
       name: "invalid ticket format",
