@@ -11,12 +11,12 @@ import { format, isBefore, parseISO } from "date-fns";
 import { DELIVERABLE_UPDATED_MESSAGE } from "util/messages";
 import { formatDateForServer, getTodayEst } from "util/formatDate";
 
-import { CMSOwnerField } from "./fields/CMSOwnerField";
-import { DeliverableNameField } from "./fields/DeliverableNameField";
-import { DeliverableTypeField } from "./fields/DeliverableTypeField";
-import { DemonstrationTypeField } from "./fields/DemonstrationTypeField";
-import { SingleDeliverableScheduleType } from "./fields/schedule-type/SingleDeliverableScheduleType";
-import { requiresDemonstrationTypes } from "./AddDeliverableSlotDialog";
+import { CMSOwnerField } from "components/dialog/deliverable/fields/CMSOwnerField";
+import { DeliverableNameField } from "components/dialog/deliverable/fields/DeliverableNameField";
+import { DeliverableTypeField } from "components/dialog/deliverable/fields/DeliverableTypeField";
+import { DemonstrationTypeField } from "components/dialog/deliverable/fields/DemonstrationTypeField";
+import { SingleDeliverableScheduleType } from "components/dialog/deliverable/fields/schedule-type/SingleDeliverableScheduleType";
+import { requiresDemonstrationTypes } from "components/dialog/deliverable/AddDeliverableSlotDialog";
 
 export const EDIT_DELIVERABLE_DIALOG_TITLE = "Edit Deliverable";
 export const EDIT_DELIVERABLE_DIALOG_NAME = "edit-deliverable-dialog";
@@ -77,7 +77,7 @@ export const EDIT_DELIVERABLE_DIALOG_QUERY = gql`
   }
 `;
 
-export const NON_EDITABLE_DELIVERABLE_STATUSES: ReadonlySet<DeliverableStatus> = new Set([
+export const NON_EDITABLE_DELIVERABLE_STATUSES = new Set([
   "Accepted",
   "Approved",
   "Received and Filed",
@@ -85,16 +85,6 @@ export const NON_EDITABLE_DELIVERABLE_STATUSES: ReadonlySet<DeliverableStatus> =
 
 export const isDeliverableEditable = (status: DeliverableStatus): boolean =>
   !NON_EDITABLE_DELIVERABLE_STATUSES.has(status);
-
-export interface EditDeliverableInput {
-  id: string;
-  name: string;
-  deliverableType: DeliverableType;
-  cmsOwnerUserId: string;
-  dueDate: string;
-  demonstrationTypes: string[];
-}
-
 export interface EditDeliverableDialogDeliverable {
   id: string;
   name: string;
@@ -104,22 +94,26 @@ export interface EditDeliverableDialogDeliverable {
   demonstrationTypes: Tag[];
 }
 
-export interface EditDeliverableFormData {
+type EditableDeliverableFields = {
   name: string;
   cmsOwnerUserId: string;
   dueDate: string;
   demonstrationTypes: string[];
+};
+
+export interface EditDeliverableFormData extends EditableDeliverableFields {
   reasonForChange: string;
 }
 
-const toIsoDate = (date: Date): string => format(date, "yyyy-MM-dd");
+export type EditDeliverableInput = EditableDeliverableFields &
+  Pick<EditDeliverableDialogDeliverable, "id" | "deliverableType">;
 
 export const buildInitialFormData = (
   deliverable: EditDeliverableDialogDeliverable
 ): EditDeliverableFormData => ({
   name: deliverable.name,
   cmsOwnerUserId: deliverable.cmsOwner.id,
-  dueDate: toIsoDate(deliverable.dueDate),
+  dueDate: format(deliverable.dueDate, "yyyy-MM-dd"),
   demonstrationTypes: deliverable.demonstrationTypes.map((tag) => tag.tagName),
   reasonForChange: "",
 });
@@ -159,12 +153,6 @@ export const formHasChanges = (
   initial.demonstrationTypes.some((type, i) => current.demonstrationTypes[i] !== type) ||
   current.reasonForChange.trim().length > 0;
 
-export interface EditDeliverableDialogProps {
-  onClose: () => void;
-  deliverableId: string;
-  onSave?: (input: EditDeliverableInput, reasonForChange?: string) => Promise<void> | void;
-}
-
 type EditDeliverableDialogQueryResult = {
   deliverable: EditDeliverableDialogDeliverable & {
     demonstration: {
@@ -179,26 +167,32 @@ type EditDeliverableDialogQueryResult = {
 const buildUpdateDeliverableInput = (
   input: EditDeliverableInput,
   reasonForChange?: string
-): UpdateDeliverableInput => ({
-  name: input.name,
-  cmsOwnerUserId: input.cmsOwnerUserId,
-  demonstrationTypes: input.demonstrationTypes,
-  ...(reasonForChange
-    ? {
-      dueDate: {
-        newDueDate: formatDateForServer(parseISO(input.dueDate)),
-        dateChangeNote: reasonForChange,
-      },
-    }
-    : {}),
-});
+): UpdateDeliverableInput => {
+  const result: UpdateDeliverableInput = {
+    name: input.name,
+    cmsOwnerUserId: input.cmsOwnerUserId,
+    demonstrationTypes: input.demonstrationTypes,
+  };
 
-const EditDeliverableForm: React.FC<{
+  if (reasonForChange) {
+    result.dueDate = {
+      newDueDate: formatDateForServer(parseISO(input.dueDate)),
+      dateChangeNote: reasonForChange,
+    };
+  }
+
+  return result;
+};
+
+const EditDeliverableForm = ({
+  onClose,
+  deliverable,
+  demonstrationTypeTags,
+}: {
   onClose: () => void;
   deliverable: EditDeliverableDialogDeliverable;
   demonstrationTypeTags: Tag[];
-  onSave?: (input: EditDeliverableInput, reasonForChange?: string) => Promise<void> | void;
-}> = ({ onClose, deliverable, demonstrationTypeTags, onSave }) => {
+}) => {
   const { showSuccess, showError } = useToast();
   const [updateDeliverable, { loading: isSaving }] = useMutation(UPDATE_DELIVERABLE_MUTATION);
 
@@ -218,7 +212,7 @@ const EditDeliverableForm: React.FC<{
     setAttemptedSubmit(true);
     if (!isFormValid || isSaving) return;
 
-    const input = {
+    const input: EditDeliverableInput = {
       id: deliverable.id,
       name: formData.name.trim(),
       deliverableType: deliverable.deliverableType,
@@ -229,16 +223,12 @@ const EditDeliverableForm: React.FC<{
     const reasonForChange = dueDateWasChanged ? formData.reasonForChange.trim() : undefined;
 
     try {
-      if (onSave) {
-        await onSave(input, reasonForChange);
-      } else {
-        await updateDeliverable({
-          variables: {
-            id: input.id,
-            input: buildUpdateDeliverableInput(input, reasonForChange),
-          },
-        });
-      }
+      await updateDeliverable({
+        variables: {
+          id: input.id,
+          input: buildUpdateDeliverableInput(input, reasonForChange),
+        },
+      });
 
       showSuccess(DELIVERABLE_UPDATED_MESSAGE);
       onClose();
@@ -318,34 +308,31 @@ const EditDeliverableForm: React.FC<{
   );
 };
 
-export const EditDeliverableDialog: React.FC<EditDeliverableDialogProps> = ({
+export const EditDeliverableDialog = ({
   onClose,
   deliverableId,
-  onSave,
+}: {
+  onClose: () => void;
+  deliverableId: string;
 }) => {
   const { data, loading, error } = useQuery<EditDeliverableDialogQueryResult>(
     EDIT_DELIVERABLE_DIALOG_QUERY,
     { variables: { id: deliverableId } }
   );
-  const deliverable = data?.deliverable;
+
+  if (loading) return <Loading />;
+  if (error || !data?.deliverable) return <div>Error loading deliverable data.</div>;
 
   return (
-    <>
-      {loading && <Loading />}
-      {error && <div>Error loading deliverable data.</div>}
-      {deliverable && (
-        <EditDeliverableForm
-          onClose={onClose}
-          deliverable={deliverable}
-          demonstrationTypeTags={deliverable.demonstration.demonstrationTypes.map(
-            (demonstrationType) => ({
-              tagName: demonstrationType.demonstrationTypeName,
-              approvalStatus: demonstrationType.approvalStatus,
-            })
-          )}
-          onSave={onSave}
-        />
+    <EditDeliverableForm
+      onClose={onClose}
+      deliverable={data.deliverable}
+      demonstrationTypeTags={data.deliverable.demonstration.demonstrationTypes.map(
+        (demonstrationType) => ({
+          tagName: demonstrationType.demonstrationTypeName,
+          approvalStatus: demonstrationType.approvalStatus,
+        })
       )}
-    </>
+    />
   );
 };

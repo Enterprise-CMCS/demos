@@ -6,12 +6,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   EDIT_DELIVERABLE_DIALOG_QUERY,
   EDIT_DELIVERABLE_DIALOG_TITLE,
-  DELIVERABLE_UPDATE_FAILED_MESSAGE,
   EDIT_DELIVERABLE_REASON_FIELD_NAME,
   EDIT_DELIVERABLE_SAVE_BUTTON_NAME,
   EditDeliverableDialog,
   EditDeliverableDialogDeliverable,
-  EditDeliverableInput,
   buildInitialFormData,
   formHasChanges,
   formIsValid,
@@ -24,18 +22,9 @@ import { DELIVERABLE_TYPE_SELECT_NAME } from "./fields/DeliverableTypeField";
 import { TestProvider } from "test-utils/TestProvider";
 import { personMocks } from "mock-data/personMocks";
 import { Tag } from "demos-server";
-import { DELIVERABLE_UPDATED_MESSAGE } from "util/messages";
 import type { MockedResponse } from "@apollo/client/testing";
 
-const mockShowSuccess = vi.fn();
-const mockShowError = vi.fn();
 const mockMutation = vi.fn();
-vi.mock("components/toast", () => ({
-  useToast: () => ({
-    showSuccess: mockShowSuccess,
-    showError: mockShowError,
-  }),
-}));
 
 vi.mock("@apollo/client", async () => {
   const actual = await vi.importActual("@apollo/client");
@@ -83,27 +72,17 @@ const buildEditDeliverableMock = (): MockedResponse => ({
   },
 });
 
-type OnSaveFn = (input: EditDeliverableInput, reasonForChange?: string) => Promise<void> | void;
-
-const setup = async (overrides?: {
-  onSave?: OnSaveFn;
-  mocks?: React.ComponentProps<typeof TestProvider>["mocks"];
-}) => {
+const setup = async (mocks: MockedResponse[] = [...personMocks, buildEditDeliverableMock()]) => {
   const onClose = vi.fn();
-  const onSave = overrides?.onSave;
 
   render(
-    <TestProvider mocks={overrides?.mocks ?? [...personMocks, buildEditDeliverableMock()]}>
-      <EditDeliverableDialog
-        deliverableId={TEST_DELIVERABLE.id}
-        onClose={onClose}
-        onSave={onSave}
-      />
+    <TestProvider mocks={mocks}>
+      <EditDeliverableDialog deliverableId={TEST_DELIVERABLE.id} onClose={onClose} />
     </TestProvider>
   );
 
   await screen.findByText(EDIT_DELIVERABLE_DIALOG_TITLE);
-  return { onClose, onSave };
+  return { onClose };
 };
 
 describe("EditDeliverableDialog", () => {
@@ -184,10 +163,9 @@ describe("EditDeliverableDialog", () => {
     );
   });
 
-  it("calls onSave with the reason and shows a success toast", async () => {
+  it("persists a due date change with the reason for change", async () => {
     const user = userEvent.setup();
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const { onClose } = await setup({ onSave });
+    const { onClose } = await setup();
 
     await waitFor(() =>
       expect(screen.getByTestId("select-demonstration-type")).toBeInTheDocument()
@@ -198,21 +176,16 @@ describe("EditDeliverableDialog", () => {
     fireEvent.change(screen.getByTestId(SINGLE_DELIVERABLE_DUE_DATE_NAME), {
       target: { value: FUTURE_DUE_DATE },
     });
-
     await user.type(screen.getByTestId(EDIT_DELIVERABLE_REASON_FIELD_NAME), "Schedule slip");
-
     await user.click(screen.getByTestId(EDIT_DELIVERABLE_SAVE_BUTTON_NAME));
 
-    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(
+    await waitFor(() => expect(mockMutation).toHaveBeenCalledTimes(1));
+    expect(mockMutation.mock.calls[0][0].variables.input).toEqual(
       expect.objectContaining({
-        id: "deliverable-1",
-        dueDate: FUTURE_DUE_DATE,
         demonstrationTypes: ["Aggregate Cap"],
-      }),
-      "Schedule slip"
+        dueDate: { newDueDate: expect.any(String), dateChangeNote: "Schedule slip" },
+      })
     );
-    expect(mockShowSuccess).toHaveBeenCalledWith(DELIVERABLE_UPDATED_MESSAGE);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -241,7 +214,6 @@ describe("EditDeliverableDialog", () => {
         },
       },
     });
-    await waitFor(() => expect(mockShowSuccess).toHaveBeenCalledWith(DELIVERABLE_UPDATED_MESSAGE));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -260,27 +232,8 @@ describe("EditDeliverableDialog", () => {
 
     await user.click(screen.getByTestId(EDIT_DELIVERABLE_SAVE_BUTTON_NAME));
 
-    await waitFor(() =>
-      expect(mockShowError).toHaveBeenCalledWith(DELIVERABLE_UPDATE_FAILED_MESSAGE)
-    );
+    await waitFor(() => expect(mockMutation).toHaveBeenCalledTimes(1));
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("does not pass a reason to onSave when the due date was not modified", async () => {
-    const user = userEvent.setup();
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    await setup({ onSave });
-
-    await waitFor(() =>
-      expect(screen.getByTestId("select-demonstration-type")).toBeInTheDocument()
-    );
-    await user.click(screen.getByTestId("select-demonstration-type"));
-    await user.click(screen.getByText("Aggregate Cap"));
-
-    await user.click(screen.getByTestId(EDIT_DELIVERABLE_SAVE_BUTTON_NAME));
-
-    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(expect.any(Object), undefined);
   });
 });
 

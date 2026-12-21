@@ -45,7 +45,6 @@ import {
   RequestExtensionDeliverableDialog,
   RequestExtensionDeliverableDialogDeliverable,
 } from "./deliverable/RequestExtensionDeliverableDialog";
-import type { EditDeliverableInput } from "./deliverable/EditDeliverableDialog";
 import { WorkflowApplicationType } from "components/application";
 import { AddDeliverableSlotDemonstration } from "./deliverable/AddDeliverableSlotDialog";
 import {
@@ -394,16 +393,9 @@ export const useDialog = () => {
     );
   };
 
-  const showEditDeliverableDialog = (
-    deliverableId: string,
-    onSave?: (input: EditDeliverableInput, reasonForChange?: string) => Promise<void> | void
-  ) => {
+  const showEditDeliverableDialog = (deliverableId: string) => {
     context.showDialog(
-      <EditDeliverableDialog
-        onClose={context.hideDialog}
-        deliverableId={deliverableId}
-        onSave={onSave}
-      />
+      <EditDeliverableDialog onClose={context.hideDialog} deliverableId={deliverableId} />
     );
   };
 
