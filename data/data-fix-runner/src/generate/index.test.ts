@@ -3,7 +3,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { generateDataFix, listMigrations } from "./index";
-import type { GenerateMeta } from "./types";
+import { emitSqlPair } from "./sqlEmitter";
+import type { GenerateMeta, ReversalStrategy } from "./types";
 
 const BASE_META: GenerateMeta = {
   ticket: "DEMOS-3152",
@@ -613,5 +614,24 @@ describe("generateDataFix", () => {
         dryRun: true,
       }),
     ).rejects.toThrow(error);
+  });
+
+  it("reports the strategy kind when emitSqlPair receives an unsupported strategy", () => {
+    const bogusStrategy = { kind: "bogus-strategy" } as unknown as ReversalStrategy;
+    expect(() =>
+      emitSqlPair({
+        forwardFileName: "20261203_DEMOS-3152_fix_amendment.sql",
+        reverseFileName: "20261203_DEMOS-3152_fix_amendment.reverse.sql",
+        folderName: "20261203_DEMOS-3152_fix_amendment",
+        meta: {
+          ...BASE_META,
+          datePrefix: "20261203",
+          requiresMigration: "20260101000000_init",
+        },
+        forwardStatements: [{ sql: VALID_UPDATE }],
+        reversals: [bogusStrategy],
+        warnings: [],
+      }),
+    ).toThrow(/unsupported reversal strategy: bogus-strategy/);
   });
 });

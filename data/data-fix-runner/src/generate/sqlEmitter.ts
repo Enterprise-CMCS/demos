@@ -1,4 +1,11 @@
-import type { EmittedSqlPair, ForwardStatement, GenerationPlan, ReversalStrategy } from "./types";
+import { formatSqlString } from "./sqlAnalyzer";
+import type {
+  EmittedSqlPair,
+  ForwardStatement,
+  GenerationPlan,
+  HistoryReversalStrategy,
+  ReversalStrategy,
+} from "./types";
 
 function formatHeader(entries: [string, string][]): string {
   const maxKeyLen = Math.max(...entries.map(([key]) => key.length));
@@ -79,24 +86,28 @@ function joinOrPredicates(predicates: string[]): string {
   return predicates.map((predicate) => `(${predicate})`).join(" OR ");
 }
 
-const HISTORY_EVIDENCE_METRICS: Record<
-  Extract<
-    ReversalStrategy,
-    { kind: "history-restore-delete" | "history-restore-update" | "history-delete-inserted" }
-  >["kind"],
-  Record<"forward" | "reverse", readonly (readonly [revisionType: string, suffix: string])[]>
+function assertNeverStrategy(strategy: never): never {
+  const kind = (strategy as { kind?: unknown } | null | undefined)?.kind;
+  throw new Error(`unsupported reversal strategy: ${String(kind ?? strategy)}`);
+}
+
+type HistoryRevisionType = "I" | "U" | "D";
+
+const HISTORY_STRATEGY_SPECS: Record<
+  HistoryReversalStrategy["kind"],
+  Record<"forward" | "reverse", { revisionType: HistoryRevisionType; suffix: string }>
 > = {
   "history-restore-delete": {
-    forward: [["D", "deleted_rows"]],
-    reverse: [["I", "restored_rows"]],
+    forward: { revisionType: "D", suffix: "deleted_rows" },
+    reverse: { revisionType: "I", suffix: "restored_rows" },
   },
   "history-restore-update": {
-    forward: [["U", "updated_rows"]],
-    reverse: [["U", "restored_rows"]],
+    forward: { revisionType: "U", suffix: "updated_rows" },
+    reverse: { revisionType: "U", suffix: "restored_rows" },
   },
   "history-delete-inserted": {
-    forward: [["I", "inserted_rows"]],
-    reverse: [["D", "deleted_rows"]],
+    forward: { revisionType: "I", suffix: "inserted_rows" },
+    reverse: { revisionType: "D", suffix: "deleted_rows" },
   },
 };
 
@@ -134,34 +145,37 @@ function renderEvidenceSelect(
   };
 
   for (const strategy of reversals) {
-    if (strategy.kind === "literal-update-swap") {
-      const expectedValues =
-        direction === "forward" ? strategy.matchCurrent : strategy.restoreSet;
-      addMetric(
-        `${strategy.schema}.${strategy.table}:matching_rows`,
-        strategy.schema,
-        strategy.table,
-        `${strategy.table}_matching_rows`,
-        "count(*)",
-        formatRowPredicates(strategy.pkPredicates, expectedValues),
-      );
-    } else if (strategy.kind === "fk-ordered-delete") {
-      for (const pkTuple of strategy.pkTuples) {
+    switch (strategy.kind) {
+      case "literal-update-swap": {
+        const expectedValues =
+          direction === "forward" ? strategy.matchCurrent : strategy.restoreSet;
         addMetric(
-          `${strategy.schema}.${strategy.table}:present_rows`,
+          `${strategy.schema}.${strategy.table}:matching_rows`,
           strategy.schema,
           strategy.table,
-          `${strategy.table}_present_rows`,
+          `${strategy.table}_matching_rows`,
           "count(*)",
-          formatRowPredicates(pkTuple, {}),
+          formatRowPredicates(strategy.pkPredicates, expectedValues),
         );
+        break;
       }
-    } else if (
-      strategy.kind === "history-restore-delete" ||
-      strategy.kind === "history-restore-update" ||
-      strategy.kind === "history-delete-inserted"
-    ) {
-      for (const [revisionType, suffix] of HISTORY_EVIDENCE_METRICS[strategy.kind][direction]) {
+      case "fk-ordered-delete": {
+        for (const pkTuple of strategy.pkTuples) {
+          addMetric(
+            `${strategy.schema}.${strategy.table}:present_rows`,
+            strategy.schema,
+            strategy.table,
+            `${strategy.table}_present_rows`,
+            "count(*)",
+            formatRowPredicates(pkTuple, {}),
+          );
+        }
+        break;
+      }
+      case "history-restore-delete":
+      case "history-restore-update":
+      case "history-delete-inserted": {
+        const { revisionType, suffix } = HISTORY_STRATEGY_SPECS[strategy.kind][direction];
         addMetric(
           `${strategy.schema}.${strategy.historyTable}:${revisionType}:${suffix}`,
           strategy.schema,
@@ -170,9 +184,10 @@ function renderEvidenceSelect(
           `count(*) FILTER (WHERE revision_type = '${revisionType}')`,
           "modified_at = CURRENT_TIMESTAMP",
         );
+        break;
       }
-    } else {
-      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
+      default:
+        assertNeverStrategy(strategy);
     }
   }
 
@@ -226,10 +241,6 @@ function renderFkOrderedDelete(
   });
 }
 
-function formatSqlString(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
 function renderHistoryRestoreDelete(
   strategy: Extract<ReversalStrategy, { kind: "history-restore-delete" }>,
 ): string {
@@ -244,7 +255,7 @@ function renderHistoryRestoreDelete(
     `SELECT ${selectList}`,
     `FROM ${schema}.${historyTable} AS history`,
     "WHERE history.modified_at = v_applied_at",
-    "  AND history.revision_type = 'D'",
+    `  AND history.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward.revisionType}'`,
   ].join("\n");
 }
 
@@ -294,7 +305,7 @@ function renderHistoryRestoreUpdate(
     `    ${changedSelectCols}`,
     `  FROM ${schema}.${historyTable} AS cur`,
     "  WHERE cur.modified_at = v_applied_at",
-    "    AND cur.revision_type = 'U'",
+    `    AND cur.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward.revisionType}'`,
     `  ORDER BY ${curPkCols}, cur.revision_id ASC`,
     ") AS changed",
     "CROSS JOIN LATERAL (",
@@ -325,7 +336,7 @@ function renderHistoryDeleteInserted(
     `  SELECT DISTINCT ${hPkCols}`,
     `  FROM ${schema}.${historyTable} AS h`,
     "  WHERE h.modified_at = v_applied_at",
-    "    AND h.revision_type = 'I'",
+    `    AND h.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward.revisionType}'`,
     ") AS inserted",
     `WHERE ${targetPkMatch}`,
   ].join("\n");
@@ -334,18 +345,24 @@ function renderHistoryDeleteInserted(
 function renderReversalStatements(reversals: ReversalStrategy[]): string[] {
   const statements: string[] = [];
   for (const strategy of reversals) {
-    if (strategy.kind === "literal-update-swap") {
-      statements.push(renderLiteralUpdateSwap(strategy));
-    } else if (strategy.kind === "fk-ordered-delete") {
-      statements.push(...renderFkOrderedDelete(strategy));
-    } else if (strategy.kind === "history-restore-delete") {
-      statements.push(renderHistoryRestoreDelete(strategy));
-    } else if (strategy.kind === "history-restore-update") {
-      statements.push(renderHistoryRestoreUpdate(strategy));
-    } else if (strategy.kind === "history-delete-inserted") {
-      statements.push(renderHistoryDeleteInserted(strategy));
-    } else {
-      throw new Error(`reversal strategy "${strategy.kind}" is not yet supported by emitSqlPair`);
+    switch (strategy.kind) {
+      case "literal-update-swap":
+        statements.push(renderLiteralUpdateSwap(strategy));
+        break;
+      case "fk-ordered-delete":
+        statements.push(...renderFkOrderedDelete(strategy));
+        break;
+      case "history-restore-delete":
+        statements.push(renderHistoryRestoreDelete(strategy));
+        break;
+      case "history-restore-update":
+        statements.push(renderHistoryRestoreUpdate(strategy));
+        break;
+      case "history-delete-inserted":
+        statements.push(renderHistoryDeleteInserted(strategy));
+        break;
+      default:
+        assertNeverStrategy(strategy);
     }
   }
   return statements;

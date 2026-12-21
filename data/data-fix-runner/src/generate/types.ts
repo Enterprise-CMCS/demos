@@ -96,8 +96,17 @@ export type ReversalStrategy =
   }
   | { kind: "history-delete-inserted"; schema: string; table: string; historyTable: string; pkColumns: string[] }
   | { kind: "history-restore-delete"; schema: string; table: string; historyTable: string; columns: string[] }
-  | { kind: "history-restore-update"; schema: string; table: string; historyTable: string; pkColumns: string[]; setColumns: string[] }
-  | { kind: "history-restore-upsert"; schema: string; table: string; historyTable: string; pkColumns: string[]; columns: string[] };
+  | { kind: "history-restore-update"; schema: string; table: string; historyTable: string; pkColumns: string[]; setColumns: string[] };
+
+export type HistoryReversalStrategy = Extract<
+  ReversalStrategy,
+  {
+    kind:
+      | "history-delete-inserted"
+      | "history-restore-delete"
+      | "history-restore-update";
+  }
+>;
 
 export interface ForwardStatement {
   sql: string;

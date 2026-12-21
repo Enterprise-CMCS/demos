@@ -8,6 +8,7 @@ import type {
   ForwardStatement,
   GenerateMeta,
   GenerationPlan,
+  HistoryReversalStrategy,
   ResolvedGenerateMeta,
   ReversalStrategy,
   SchemaCatalog,
@@ -129,11 +130,14 @@ function validateTableAndColumns(stmt: AnalyzedStatement, catalog: SchemaCatalog
   return tableSchema;
 }
 
-type BijectiveResult =
-  | { ok: true; strategy: Extract<ReversalStrategy, { kind: "literal-update-swap" }> }
+type StrategyAttempt<K extends ReversalStrategy["kind"]> =
+  | { ok: true; strategy: Extract<ReversalStrategy, { kind: K }> }
   | { ok: false; reason: string };
 
-function tryPlanBijectiveUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSchema): BijectiveResult {
+function tryPlanBijectiveUpdate(
+  stmt: AnalyzedUpdateStatement,
+  tableSchema: TableSchema,
+): StrategyAttempt<"literal-update-swap"> {
   if (stmt.hasWithClause || stmt.hasFromClause) {
     return {
       ok: false,
@@ -239,11 +243,10 @@ function planUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSchema): Re
   );
 }
 
-type StaticPkInsertResult =
-  | { ok: true; strategy: Extract<ReversalStrategy, { kind: "fk-ordered-delete" }> }
-  | { ok: false; reason: string };
-
-function tryPlanStaticPkInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): StaticPkInsertResult {
+function tryPlanStaticPkInsert(
+  stmt: AnalyzedInsertStatement,
+  tableSchema: TableSchema,
+): StrategyAttempt<"fk-ordered-delete"> {
   if (stmt.hasOnConflictNothing) {
     return {
       ok: false,
@@ -331,13 +334,14 @@ function planDelete(
         `because history omits column(s): ${missingCols.join(", ")}; use runner: psql instead`,
     );
   }
-  const cascadingChildren = [...catalog.tables.values()]
-    .filter((candidate) =>
-      candidate.foreignKeys.some((fk) => fk.referencesTable === stmt.table && fk.onDeleteCascade),
-    )
-    .map((candidate) => candidate.tableName)
-    .sort();
+  const cascadingChildren: string[] = [];
+  for (const candidate of catalog.tables.values()) {
+    if (candidate.foreignKeys.some((fk) => fk.referencesTable === stmt.table && fk.onDeleteCascade)) {
+      cascadingChildren.push(candidate.tableName);
+    }
+  }
   if (cascadingChildren.length > 0) {
+    cascadingChildren.sort();
     throw new Error(
       `DELETE on demos_app.${stmt.table} triggers ON DELETE CASCADE into ${cascadingChildren.join(", ")}, ` +
         "which demosdfx generate cannot restore; use runner: psql instead",
@@ -352,19 +356,12 @@ function planDelete(
   };
 }
 
-function isHistoryStrategy(
-  strategy: ReversalStrategy,
-): strategy is Extract<
-  ReversalStrategy,
-  {
-    kind:
-      | "history-delete-inserted"
-      | "history-restore-delete"
-      | "history-restore-update"
-      | "history-restore-upsert";
-  }
-> {
-  return strategy.kind.startsWith("history-");
+function isHistoryStrategy(strategy: ReversalStrategy): strategy is HistoryReversalStrategy {
+  return (
+    strategy.kind === "history-delete-inserted" ||
+    strategy.kind === "history-restore-delete" ||
+    strategy.kind === "history-restore-update"
+  );
 }
 
 function reorderMatchingSlots(

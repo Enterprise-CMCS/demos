@@ -95,13 +95,16 @@ function renderTypeName(typeName: TypeName): string | null {
   return baseType;
 }
 
+export function formatSqlString(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
 function renderAConst(aConst: A_Const): string | null {
   if (aConst.isnull) {
     return "NULL";
   }
   if (aConst.sval !== undefined) {
-    const escaped = (aConst.sval.sval ?? "").replaceAll("'", "''");
-    return `'${escaped}'`;
+    return formatSqlString(aConst.sval.sval ?? "");
   }
   if (aConst.ival !== undefined) {
     return String(aConst.ival.ival ?? 0);
@@ -284,8 +287,15 @@ function containsDataModifyingStmt(node: unknown): boolean {
   if (!node || typeof node !== "object") {
     return false;
   }
-  for (const [key, value] of Object.entries(node)) {
-    if (Object.hasOwn(DATA_MODIFYING_STMT_KEYS, key) || containsDataModifyingStmt(value)) {
+  for (const key in node) {
+    if (!Object.hasOwn(node, key)) {
+      continue;
+    }
+    if (Object.hasOwn(DATA_MODIFYING_STMT_KEYS, key)) {
+      return true;
+    }
+    const value = (node as Record<string, unknown>)[key];
+    if (value !== null && typeof value === "object" && containsDataModifyingStmt(value)) {
       return true;
     }
   }
