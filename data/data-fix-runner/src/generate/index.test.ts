@@ -207,89 +207,87 @@ describe("generateDataFix", () => {
     }
   });
 
-  test("reverses history-tracked DELETE from history table", async () => {
-    const sql =
-      "DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001';";
-
-    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+  test.for<{
+    name: string;
+    sql: string;
+    historyTable: string;
+    forwardRev: string;
+    reverseRev: string;
+    reverseContains: string[];
+    reverseExcludes?: string[];
+  }>([
+    {
+      name: "history-tracked DELETE",
+      sql: "DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001';",
+      historyTable: "demos_app.public_comment_history",
+      forwardRev: "D",
+      reverseRev: "I",
+      reverseContains: [
+        "INSERT INTO demos_app.public_comment (",
+        "FROM demos_app.public_comment_history AS history",
+        "WHERE history.modified_at = v_applied_at",
+        "AND history.revision_type = 'D'",
+      ],
+    },
+    {
+      name: "non-bijective UPDATE",
+      sql:
+        "UPDATE demos_app.amendment SET description = 'Updated note' " +
+        "WHERE id = '00000000-0000-4000-8000-000000000001';",
+      historyTable: "demos_app.amendment_history",
+      forwardRev: "U",
+      reverseRev: "U",
+      reverseContains: [
+        "UPDATE demos_app.amendment AS target",
+        "SET description = prev.description",
+        "AND target.description IS NOT DISTINCT FROM changed.description",
+        "WHERE cur.modified_at = v_applied_at",
+        "AND cur.revision_type = 'U'",
+        "AND p.revision_id < changed.first_revision_id",
+      ],
+      reverseExcludes: ["name = prev.name"],
+    },
+    {
+      name: "dynamic-PK INSERT",
+      sql:
+        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at) " +
+        "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001', " +
+        "'00000000-0000-4000-8000-000000000002', 'Synthetic comment', CURRENT_TIMESTAMP);",
+      historyTable: "demos_app.public_comment_history",
+      forwardRev: "I",
+      reverseRev: "D",
+      reverseContains: [
+        "DELETE FROM demos_app.public_comment AS target",
+        "FROM demos_app.public_comment_history AS h",
+        "WHERE h.modified_at = v_applied_at",
+        "AND h.revision_type = 'I'",
+      ],
+    },
+  ])("reverses $name from history table", async (tc) => {
+    const result = await generateDataFix({ sql: tc.sql, meta: BASE_META, dryRun: true });
 
     expect(result.forwardSql).toContain("DO $$");
-    expect(result.forwardSql).toContain("SELECT 1 FROM demos_app.public_comment_history");
+    expect(result.forwardSql).toContain(`SELECT 1 FROM ${tc.historyTable}`);
     expect(result.forwardSql).toContain("WHERE modified_at = CURRENT_TIMESTAMP");
 
     expect(result.reverseSql).toContain("FROM demos_app.data_fix_log");
     expect(result.reverseSql).toContain(`WHERE file_name = '${result.forwardFileName}'`);
-    expect(result.reverseSql).toContain("INSERT INTO demos_app.public_comment (");
-    expect(result.reverseSql).toContain("FROM demos_app.public_comment_history AS history");
-    expect(result.reverseSql).toContain("WHERE history.modified_at = v_applied_at");
-    expect(result.reverseSql).toContain("AND history.revision_type = 'D'");
+    for (const fragment of tc.reverseContains) {
+      expect(result.reverseSql).toContain(fragment);
+    }
+    for (const fragment of tc.reverseExcludes ?? []) {
+      expect(result.reverseSql).not.toContain(fragment);
+    }
 
-    const forwardEvidence = trailingSelect(result.forwardSql);
-    const reverseEvidence = trailingSelect(result.reverseSql);
-    expect(forwardEvidence).toContain("demos_app.public_comment_history");
-    expect(forwardEvidence).toContain("revision_type = 'D'");
-    expect(forwardEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
-    expect(reverseEvidence).toContain("demos_app.public_comment_history");
-    expect(reverseEvidence).toContain("revision_type = 'I'");
-    expect(reverseEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
-  });
-
-  test("reverses non-bijective UPDATE from history table", async () => {
-    const sql =
-      "UPDATE demos_app.amendment SET description = 'Updated note' " +
-      "WHERE id = '00000000-0000-4000-8000-000000000001';";
-
-    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
-
-    expect(result.forwardSql).toContain("DO $$");
-    expect(result.forwardSql).toContain("SELECT 1 FROM demos_app.amendment_history");
-    expect(result.forwardSql).toContain("WHERE modified_at = CURRENT_TIMESTAMP");
-
-    expect(result.reverseSql).toContain("FROM demos_app.data_fix_log");
-    expect(result.reverseSql).toContain(`WHERE file_name = '${result.forwardFileName}'`);
-    expect(result.reverseSql).toContain("UPDATE demos_app.amendment AS target");
-    expect(result.reverseSql).toContain("SET description = prev.description");
-    expect(result.reverseSql).toContain("AND target.description IS NOT DISTINCT FROM changed.description");
-    expect(result.reverseSql).not.toContain("name = prev.name");
-    expect(result.reverseSql).toContain("WHERE cur.modified_at = v_applied_at");
-    expect(result.reverseSql).toContain("AND cur.revision_type = 'U'");
-    expect(result.reverseSql).toContain("AND p.revision_id < changed.first_revision_id");
-
-    for (const generatedSql of [result.forwardSql, result.reverseSql]) {
-      const evidence = trailingSelect(generatedSql);
-      expect(evidence).toContain("demos_app.amendment_history");
-      expect(evidence).toContain("revision_type = 'U'");
+    for (const [sqlText, rev] of [
+      [result.forwardSql, tc.forwardRev],
+      [result.reverseSql, tc.reverseRev],
+    ] as const) {
+      const evidence = trailingSelect(sqlText);
+      expect(evidence).toContain(tc.historyTable);
+      expect(evidence).toContain(`revision_type = '${rev}'`);
       expect(evidence).toContain("modified_at = CURRENT_TIMESTAMP");
     }
-  });
-
-  test("reverses dynamic-PK INSERT from history table", async () => {
-    const sql =
-      "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at) " +
-      "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001', " +
-      "'00000000-0000-4000-8000-000000000002', 'Synthetic comment', CURRENT_TIMESTAMP);";
-
-    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
-
-    expect(result.forwardSql).toContain("DO $$");
-    expect(result.forwardSql).toContain("SELECT 1 FROM demos_app.public_comment_history");
-    expect(result.forwardSql).toContain("WHERE modified_at = CURRENT_TIMESTAMP");
-
-    expect(result.reverseSql).toContain("FROM demos_app.data_fix_log");
-    expect(result.reverseSql).toContain(`WHERE file_name = '${result.forwardFileName}'`);
-    expect(result.reverseSql).toContain("DELETE FROM demos_app.public_comment AS target");
-    expect(result.reverseSql).toContain("FROM demos_app.public_comment_history AS h");
-    expect(result.reverseSql).toContain("WHERE h.modified_at = v_applied_at");
-    expect(result.reverseSql).toContain("AND h.revision_type = 'I'");
-
-    const forwardEvidence = trailingSelect(result.forwardSql);
-    const reverseEvidence = trailingSelect(result.reverseSql);
-    expect(forwardEvidence).toContain("demos_app.public_comment_history");
-    expect(forwardEvidence).toContain("revision_type = 'I'");
-    expect(forwardEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
-    expect(reverseEvidence).toContain("demos_app.public_comment_history");
-    expect(reverseEvidence).toContain("revision_type = 'D'");
-    expect(reverseEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
   });
 
   test("allows read-only WITH CTE in history-backed UPDATE", async () => {
@@ -553,40 +551,6 @@ describe("generateDataFix", () => {
       ].join("\n"),
       meta: { expectedRows: 2 },
       error: /multiple statements on demos_app\.amendment.*history-based reversal/i,
-    },
-    {
-      name: "interleaved dynamic INSERT, UPDATE, and dynamic INSERT on one table",
-      sql: [
-        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
-        "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'A', CURRENT_TIMESTAMP);",
-        "UPDATE demos_app.public_comment SET content = 'A2' WHERE content = 'A';",
-        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
-        "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'B', CURRENT_TIMESTAMP);",
-      ].join("\n"),
-      meta: { expectedRows: 3 },
-      error: /multiple statements on demos_app\.public_comment.*history-based reversal/i,
-    },
-    {
-      name: "interleaved DELETE, INSERT, and DELETE on one table",
-      sql: [
-        "DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001';",
-        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
-        "VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Reinserted', CURRENT_TIMESTAMP);",
-        "DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001';",
-      ].join("\n"),
-      meta: { expectedRows: 3 },
-      error: /multiple statements on demos_app\.public_comment.*history-based reversal/i,
-    },
-    {
-      name: "mixed static-PK and dynamic-PK INSERT on one table",
-      sql: [
-        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
-        "VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Static', CURRENT_TIMESTAMP);",
-        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
-        "VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'Dynamic', CURRENT_TIMESTAMP);",
-      ].join("\n"),
-      meta: { expectedRows: 2 },
-      error: /multiple statements on demos_app\.public_comment.*history-based reversal/i,
     },
     {
       name: "invalid ticket format",

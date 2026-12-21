@@ -383,16 +383,10 @@ function reorderMatchingSlots(
 
   const orderedTables = orderTables(matching.map((strategy) => strategy.table));
   const tableRank = new Map<string, number>(orderedTables.map((table, idx) => [table, idx]));
-  const sorted = matching
-    .map((strategy, originalIdx) => ({ strategy, originalIdx }))
-    .sort((a, b) => {
-      const rankDiff = (tableRank.get(a.strategy.table) ?? 0) - (tableRank.get(b.strategy.table) ?? 0);
-      return rankDiff !== 0 ? rankDiff : a.originalIdx - b.originalIdx;
-    })
-    .map((entry) => entry.strategy);
+  matching.sort((a, b) => (tableRank.get(a.table) ?? 0) - (tableRank.get(b.table) ?? 0));
 
   for (let i = 0; i < slots.length; i += 1) {
-    reversals[slots[i]] = sorted[i];
+    reversals[slots[i]] = matching[i];
   }
 }
 

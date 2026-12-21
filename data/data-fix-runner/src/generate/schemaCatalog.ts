@@ -300,20 +300,15 @@ export function parseHistoryTriggersSql(source: string): Map<string, HistoryTabl
   return historyByTable;
 }
 
-function readOptionalFile(filePath: string): string | undefined {
+function loadHistoryTriggers(historyTriggersPath: string): Map<string, HistoryTableInfo> {
   try {
-    return fs.readFileSync(filePath, "utf8");
+    return parseHistoryTriggersSql(fs.readFileSync(historyTriggersPath, "utf8"));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return undefined;
+      return new Map();
     }
     throw error;
   }
-}
-
-function loadHistoryTriggers(historyTriggersPath: string): Map<string, HistoryTableInfo> {
-  const source = readOptionalFile(historyTriggersPath);
-  return source === undefined ? new Map() : parseHistoryTriggersSql(source);
 }
 
 export function loadSchemaCatalog(
