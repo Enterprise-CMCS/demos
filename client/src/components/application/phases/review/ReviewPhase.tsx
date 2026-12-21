@@ -10,11 +10,11 @@ import {
 import { useSetApplicationDates } from "components/application/date/dateQueries";
 import { useSetApplicationNotes } from "components/application/note/noteQueries";
 import { ClearanceLevel, ReviewPhaseDateTypes, ReviewPhaseNoteTypes } from "demos-server";
-import { PoAndOgdSection } from "./PoAndOgdSection";
-import { OgcAndOmbSection } from "./OgcAndOmbSection";
-import { CommsClearanceSection } from "./CommsClearanceSection";
-import { CmsOsoraClearanceSection } from "./CmsOsoraClearanceSection";
-import { OactReviewSection } from "./OactReviewSection";
+import { PoAndOgdSection } from "./po_ogd/PoAndOgdSection";
+import { OgcAndOmbSection } from "./ogc_omb/OgcAndOmbSection";
+import { CommsClearanceSection } from "./comms/CommsClearanceSection";
+import { CmsOsoraClearanceSection } from "./cms_osora/CmsOsoraClearanceSection";
+import { OactReviewSection } from "./oact/OactReviewSection";
 import { RadioGroup } from "components/radioGroup";
 import { formatDataForSave, hasFormChanges } from "./ReviewPhaseData";
 import { gql, useMutation } from "@apollo/client";

@@ -1,5 +1,5 @@
 import React from "react";
-import { PO_AND_OGD_DATE_TYPES, ReviewPhaseFormData } from "./ReviewPhase";
+import { PO_AND_OGD_DATE_TYPES, ReviewPhaseFormData } from "../ReviewPhase";
 import { DatePicker } from "components/input/date/DatePicker";
 import { Textarea } from "components/input";
 import { CompletableSection } from "layout/completableSection";

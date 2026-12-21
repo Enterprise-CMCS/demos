@@ -1,73 +1,45 @@
 import React from "react";
-import { ReviewPhaseFormData } from "./ReviewPhase";
+import { OGC_AND_OMB_DATE_TYPES, ReviewPhaseFormData } from "../ReviewPhase";
 import { DatePicker } from "components/input/date/DatePicker";
 import { Textarea } from "components/input";
 import { CompletableSection } from "layout/completableSection";
-import { addDays, format, parseISO } from "date-fns";
-import { CMS_OSORA_CLEARANCE_DATE_TYPES } from "demos-server-constants";
 
-type CmsOsoraClearanceSectionFormData = {
-  dates: Pick<ReviewPhaseFormData["dates"], (typeof CMS_OSORA_CLEARANCE_DATE_TYPES)[number]>;
-  notes: Pick<ReviewPhaseFormData["notes"], "CMS (OSORA) Clearance">;
+type OmbAndOgcSectionFormData = {
+  dates: Pick<ReviewPhaseFormData["dates"], (typeof OGC_AND_OMB_DATE_TYPES)[number]>;
+  notes: Pick<ReviewPhaseFormData["notes"], "OGC and OMB">;
 };
 
-export const CmsOsoraClearanceSection = ({
+export const OgcAndOmbSection = ({
   sectionFormData,
   setSectionFormData,
   isComplete,
   isReadonly,
   hideNotes = false,
 }: {
-  sectionFormData: CmsOsoraClearanceSectionFormData;
-  setSectionFormData: (data: CmsOsoraClearanceSectionFormData) => void;
+  sectionFormData: OmbAndOgcSectionFormData;
+  setSectionFormData: (data: OmbAndOgcSectionFormData) => void;
   isComplete: boolean;
   isReadonly: boolean;
   hideNotes?: boolean;
 }) => {
   return (
-    <CompletableSection title="CMS (OSORA) Clearance" isComplete={isComplete}>
+    <CompletableSection title="OGC & OMB" isComplete={isComplete}>
       <p className="text-sm text-text-placeholder mt-1 mb-2">
-        Demonstrations with the highest Scrutiny require a signature from the Office of the
-        Administrator for full federal clearance through OSORA.
+        Record the Sign-Off for the edits End Date.
       </p>
       <div className="grid grid-cols-4 gap-8 text-sm text-text-placeholder">
         <div className="flex flex-col">
           <DatePicker
-            label="Submit Approval Package to OSORA"
-            name="datepicker-submit-approval-package-to-osora"
-            value={sectionFormData.dates["Submit Approval Package to OSORA"]}
-            isRequired
-            onChange={(val) => {
-              // if there isnt a clearance end date, set it to two weeks after the submission date
-              let cmsOsoraClearanceEndDate = sectionFormData.dates["CMS (OSORA) Clearance End"];
-              if (val && !cmsOsoraClearanceEndDate) {
-                const newDate = addDays(parseISO(val), 14);
-                cmsOsoraClearanceEndDate = format(newDate, "yyyy-MM-dd");
-              }
-              setSectionFormData({
-                ...sectionFormData,
-                dates: {
-                  ...sectionFormData.dates,
-                  "CMS (OSORA) Clearance End": cmsOsoraClearanceEndDate,
-                  "Submit Approval Package to OSORA": val,
-                },
-              });
-            }}
-            isDisabled={isReadonly}
-          />
-        </div>
-        <div className="flex flex-col">
-          <DatePicker
-            label="OSORA R1 Comments Due"
-            name="datepicker-osora-r1-comments-due-date"
-            value={sectionFormData.dates["OSORA R1 Comments Due"]}
+            label="BN PMT Approval to Send to OMB"
+            name="datepicker-bn-pmt-approval-received-date"
+            value={sectionFormData.dates["BN PMT Approval to Send to OMB"]}
             isRequired
             onChange={(val) =>
               setSectionFormData({
                 ...sectionFormData,
                 dates: {
                   ...sectionFormData.dates,
-                  "OSORA R1 Comments Due": val,
+                  "BN PMT Approval to Send to OMB": val,
                 },
               })
             }
@@ -76,16 +48,16 @@ export const CmsOsoraClearanceSection = ({
         </div>
         <div className="flex flex-col">
           <DatePicker
-            label="OSORA R2 Comments Due"
-            name="datepicker-osora-r2-comments-due-date"
-            value={sectionFormData.dates["OSORA R2 Comments Due"]}
+            label="Draft Approval Package Shared"
+            name="datepicker-draft-approval-package-shared-date"
+            value={sectionFormData.dates["Draft Approval Package Shared"]}
             isRequired
             onChange={(val) =>
               setSectionFormData({
                 ...sectionFormData,
                 dates: {
                   ...sectionFormData.dates,
-                  "OSORA R2 Comments Due": val,
+                  "Draft Approval Package Shared": val,
                 },
               })
             }
@@ -94,16 +66,33 @@ export const CmsOsoraClearanceSection = ({
         </div>
         <div className="flex flex-col">
           <DatePicker
-            label="CMS (OSORA) Clearance End"
-            name="datepicker-cms-osora-clearance-end-date"
-            value={sectionFormData.dates["CMS (OSORA) Clearance End"]}
+            label="Receive OMB Concurrence"
+            name="datepicker-receive-omb-concurrence-date"
+            value={sectionFormData.dates["Receive OMB Concurrence"]}
             isRequired
             onChange={(val) =>
               setSectionFormData({
                 ...sectionFormData,
                 dates: {
                   ...sectionFormData.dates,
-                  "CMS (OSORA) Clearance End": val,
+                  "Receive OMB Concurrence": val,
+                },
+              })
+            }
+            isDisabled={isReadonly}
+          />
+        </div>
+        <div className="flex flex-col">
+          <DatePicker
+            label="Receive OGC Legal Clearance"
+            name="datepicker-receive-ogc-legal-clearance-date"
+            value={sectionFormData.dates["Receive OGC Legal Clearance"]}
+            onChange={(val) =>
+              setSectionFormData({
+                ...sectionFormData,
+                dates: {
+                  ...sectionFormData.dates,
+                  "Receive OGC Legal Clearance": val,
                 },
               })
             }
@@ -113,16 +102,16 @@ export const CmsOsoraClearanceSection = ({
         {!hideNotes && (
           <div className="col-span-2 flex flex-col">
             <Textarea
-              name="input-cms-osora-notes"
+              name="input-ogc-omb-notes"
               label="Notes"
               placeholder="Enter notes..."
-              value={sectionFormData.notes["CMS (OSORA) Clearance"] || ""}
+              value={sectionFormData.notes["OGC and OMB"] || ""}
               onChange={(val) =>
                 setSectionFormData({
                   ...sectionFormData,
                   notes: {
                     ...sectionFormData.notes,
-                    "CMS (OSORA) Clearance": val,
+                    "OGC and OMB": val,
                   },
                 })
               }
