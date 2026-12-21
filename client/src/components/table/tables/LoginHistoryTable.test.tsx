@@ -94,6 +94,34 @@ describe("LoginHistoryTable", () => {
     ]);
   });
 
+  it("sorts last login chronologically rather than by its display text", async () => {
+    const user = userEvent.setup();
+    // No UTC offset, so the AM/PM boundaries hold in whatever timezone the tests run in.
+    setup([
+      buildUser("1", "Same Day Morning", "2026-12-10T10:00:31"),
+      buildUser("2", "Next Year", "2027-01-04T09:00:00"),
+      buildUser("3", "Same Day Noon", "2026-12-10T12:54:16"),
+      buildUser("4", "Never Logged In", null),
+      buildUser("5", "Same Day Evening", "2026-12-10T18:03:46"),
+      buildUser("6", "Same Day Afternoon", "2026-12-10T13:41:03"),
+    ]);
+    const oldestFirst = [
+      "Never Logged In",
+      "Same Day Morning",
+      "Same Day Noon",
+      "Same Day Afternoon",
+      "Same Day Evening",
+      "Next Year",
+    ];
+
+    await screen.findByRole("table");
+    await user.click(screen.getByRole("columnheader", { name: /Last Login/ }));
+    expect(getColumnValues(0)).toEqual(oldestFirst);
+
+    await user.click(screen.getByRole("columnheader", { name: /Last Login/ }));
+    expect(getColumnValues(0)).toEqual([...oldestFirst].reverse());
+  });
+
   it("filters rows by search input across displayed columns", async () => {
     const user = userEvent.setup();
     setup();

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { parseArgs } from "node:util";
 
 import { dataFix } from "./dataFix";
 import { dataFixLint } from "./dataFixLint";
@@ -31,88 +32,55 @@ function parseExpectedRows(raw: string): number {
   return value;
 }
 
+const GENERATE_PARSE_OPTIONS = {
+  sql: { type: "string" },
+  meta: { type: "string" },
+  ticket: { type: "string" },
+  slug: { type: "string" },
+  author: { type: "string" },
+  "data-owner": { type: "string" },
+  environments: { type: "string" },
+  source: { type: "string" },
+  "expected-rows": { type: "string" },
+  "requires-migration": { type: "string" },
+  date: { type: "string" },
+  "out-dir": { type: "string" },
+  "dry-run": { type: "boolean", default: false },
+  force: { type: "boolean", default: false },
+} as const;
+
 function parseGenerateArgs(args: string[]): ParsedGenerateArgs {
-  let sqlPath: string | undefined;
-  let metaPath: string | undefined;
-  let outDir: string | undefined;
-  let dryRun = false;
-  let force = false;
-  const overrides: Partial<GenerateMeta> = {};
+  const { values } = parseArgs({
+    args,
+    options: GENERATE_PARSE_OPTIONS,
+    strict: true,
+    allowPositionals: false,
+  });
 
-  for (let i = 0; i < args.length; i += 1) {
-    const token = args[i];
-    if (token === "--dry-run") {
-      dryRun = true;
-      continue;
-    }
-    if (token === "--force") {
-      force = true;
-      continue;
-    }
-
-    let flag = token;
-    let value: string | undefined;
-    const eqIdx = token.indexOf("=");
-    if (token.startsWith("--") && eqIdx !== -1) {
-      flag = token.slice(0, eqIdx);
-      value = token.slice(eqIdx + 1);
-    } else if (token.startsWith("--")) {
-      value = args.at(i + 1);
-      if (value === undefined || value.startsWith("--")) {
-        throw new Error(`missing value for ${flag}`);
-      }
-      i += 1;
-    } else {
-      throw new Error(`unexpected positional argument: ${token}`);
-    }
-
-    switch (flag) {
-      case "--sql":
-        sqlPath = value;
-        break;
-      case "--meta":
-        metaPath = value;
-        break;
-      case "--ticket":
-        overrides.ticket = value;
-        break;
-      case "--slug":
-        overrides.slug = value;
-        break;
-      case "--author":
-        overrides.author = value;
-        break;
-      case "--data-owner":
-        overrides.dataOwner = value;
-        break;
-      case "--environments":
-        overrides.environments = value;
-        break;
-      case "--source":
-        overrides.source = value;
-        break;
-      case "--expected-rows":
-        overrides.expectedRows = parseExpectedRows(value);
-        break;
-      case "--requires-migration":
-        overrides.requiresMigration = value;
-        break;
-      case "--date":
-        overrides.datePrefix = value;
-        break;
-      case "--out-dir":
-        outDir = value;
-        break;
-      default:
-        throw new Error(`unknown option: ${flag}`);
-    }
-  }
-
-  if (!sqlPath) {
+  if (!values.sql) {
     throw new Error("--sql <path> is required");
   }
 
-  return { sqlPath, metaPath, outDir, dryRun, force, overrides };
+  const overrides: Partial<GenerateMeta> = {
+    ticket: values.ticket,
+    slug: values.slug,
+    author: values.author,
+    dataOwner: values["data-owner"],
+    environments: values.environments,
+    source: values.source,
+    expectedRows: values["expected-rows"] !== undefined ? parseExpectedRows(values["expected-rows"]) : undefined,
+    requiresMigration: values["requires-migration"],
+    datePrefix: values.date,
+  };
+
+  return {
+    sqlPath: values.sql,
+    metaPath: values.meta,
+    outDir: values["out-dir"],
+    dryRun: values["dry-run"],
+    force: values.force,
+    overrides,
+  };
 }
 
 function loadMetaJson(metaPath: string): Partial<GenerateMeta> {

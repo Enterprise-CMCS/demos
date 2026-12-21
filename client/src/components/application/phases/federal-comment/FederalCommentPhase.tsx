@@ -81,7 +81,7 @@ const FederalCommentNotice: React.FC<{ phaseEndDate?: string; phaseComplete: boo
 
   const getNoticeContent = () => {
     if (!phaseEndDate) return null;
-    const daysLeft = differenceInCalendarDays(phaseEndDate, new Date());
+    const daysLeft = differenceInCalendarDays(parseISO(phaseEndDate), new Date());
     if (daysLeft > 1) {
       return {
         title: `${daysLeft} days left in Federal Comment Period`,
@@ -141,9 +141,10 @@ export const FederalCommentPhase: React.FC<FederalCommentPhaseProps> = ({
 
   const startDate = selectedStartDate ?? phaseStartDate ?? "";
   const validStartDate = isValid(parseISO(startDate));
-  const endDate = validStartDate
+  const calculatedEndDate = validStartDate
     ? formatDateForServer(addDays(parseISO(startDate), FEDERAL_COMMENT_PERIOD_DAYS))
     : "";
+  const displayEndDate = phaseEndDate ?? (phaseStartDate ? "" : calculatedEndDate);
   const isReadonlyUser = isReadonly(currentUser, "ApplicationWorkflow");
   const isDisabled =
     isReadonlyUser || phaseComplete || loading || Boolean(phaseStartDate) || hasDeclaredStartDate;
@@ -160,7 +161,10 @@ export const FederalCommentPhase: React.FC<FederalCommentPhaseProps> = ({
             dateType: "Federal Comment Period Start Date",
             plainDate: assertIsLocalDate(startDate),
           },
-          { dateType: "Federal Comment Period End Date", plainDate: assertIsLocalDate(endDate) },
+          {
+            dateType: "Federal Comment Period End Date",
+            plainDate: assertIsLocalDate(calculatedEndDate),
+          },
         ],
       });
       setHasDeclaredStartDate(true);
@@ -197,7 +201,7 @@ export const FederalCommentPhase: React.FC<FederalCommentPhaseProps> = ({
         <div className="flex flex-col gap-2">
           <span className="font-bold">{"Federal Comment Period End Date" satisfies DateType}</span>
           <span data-testid="federal-comment-period-end-date">
-            {endDate ? formatDateForDisplay(endDate) : "--/--/----"}
+            {displayEndDate ? formatDateForDisplay(displayEndDate) : "--/--/----"}
           </span>
         </div>
       </div>

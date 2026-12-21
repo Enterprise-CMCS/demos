@@ -21,6 +21,7 @@ import { readonlyMockUser, cmsMockUser } from "mock-data/userMocks";
 import { ToastContainer } from "components/toast/ToastContainer";
 
 const FAKE_TODAY = "2026-02-08";
+const FAKE_NOW = new TZDate(`${FAKE_TODAY}T12:00:00-05:00`, EST_TIMEZONE);
 
 const mockSetApplicationDates = vi.fn<() => Promise<void>>();
 let mutationLoading = false;
@@ -70,7 +71,7 @@ const setup = (props = {}, currentUser?: CurrentUser) =>
   );
 
 describe("FederalCommentPhase", () => {
-  vi.setSystemTime(FAKE_TODAY);
+  vi.setSystemTime(FAKE_NOW);
 
   describe("Warning Banner", () => {
     it("shows after the saved end date arrives", () => {
@@ -103,7 +104,7 @@ describe("FederalCommentPhase", () => {
     });
 
     it("uses correct singular/plural for day left", () => {
-      setup({ phaseEndDate: new TZDate("2026-02-09", EST_TIMEZONE) });
+      setup({ phaseEndDate: "2026-02-09" });
       expect(screen.getByText(/1 day left/i)).toBeInTheDocument();
     });
   });
@@ -208,6 +209,16 @@ describe("FederalCommentPhase", () => {
       ).toBeDisabled();
     });
 
+    it("displays the saved end date instead of recalculating it", () => {
+      setup({ phaseStartDate: "2024-12-03", phaseEndDate: "2025-01-01" });
+      expect(screen.getByTestId("federal-comment-period-end-date")).toHaveTextContent("01/01/2025");
+    });
+
+    it("shows a placeholder when the saved end date is missing", () => {
+      setup({ phaseStartDate: "2024-12-03", phaseEndDate: undefined });
+      expect(screen.getByTestId("federal-comment-period-end-date")).toHaveTextContent("--/--/----");
+    });
+
     it("disables date entry and declaration while the mutation is loading", () => {
       mutationLoading = true;
       setup();
@@ -295,7 +306,7 @@ describe("FederalCommentPhase", () => {
     it("renders warning banner with correct days left and dismisses", async () => {
       setup({
         phaseStartDate: FAKE_TODAY,
-        phaseEndDate: new TZDate("2026-02-13", EST_TIMEZONE), // 5 days after TODAY
+        phaseEndDate: "2026-02-13", // 5 days after TODAY
       });
 
       const title = screen.getByText(/5 days left in Federal Comment Period/i);
@@ -314,7 +325,7 @@ describe("FederalCommentPhase", () => {
     it("renders past-due banner correctly", () => {
       setup({
         phaseStartDate: "2026-01-01",
-        phaseEndDate: new TZDate("2026-02-05", EST_TIMEZONE), // 3 days before TODAY
+        phaseEndDate: "2026-02-05", // 3 days before TODAY
       });
 
       expect(screen.getByText(/3 days past due/i)).toBeInTheDocument();
@@ -324,7 +335,7 @@ describe("FederalCommentPhase", () => {
     it("does not render banner if phase is complete", () => {
       setup({
         phaseStartDate: FAKE_TODAY,
-        phaseEndDate: new TZDate("2026-02-13", EST_TIMEZONE), // 5 days after TODAY
+        phaseEndDate: "2026-02-13", // 5 days after TODAY
         phaseComplete: true,
       });
 
@@ -338,6 +349,22 @@ describe("FederalCommentPhase", () => {
       });
 
       expect(screen.queryByText(/days left/i)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["2026-02-09", "1 day left in Federal Comment Period"],
+      ["2026-02-10", "2 days left in Federal Comment Period"],
+      ["2026-03-10", "30 days left in Federal Comment Period"],
+      ["2026-02-05", "3 days past due"],
+    ])("counts days to a %s end date in a US timezone", (phaseEndDate, expectedTitle) => {
+      const originalTimezone = process.env.TZ;
+      process.env.TZ = EST_TIMEZONE;
+      try {
+        setup({ phaseEndDate });
+        expect(screen.getByText(expectedTitle)).toBeInTheDocument();
+      } finally {
+        process.env.TZ = originalTimezone;
+      }
     });
   });
 });

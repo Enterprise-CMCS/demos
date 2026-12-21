@@ -9,7 +9,7 @@ import {
   DeliverableManagementButtons,
   REQUEST_EXTENSION_BUTTON_NAME,
 } from "./DeliverableManagementButtons";
-import { MOCK_DELIVERABLE_1 } from "mock-data/deliverableMocks";
+import { MOCK_DELIVERABLE_1, deliverableMocks } from "mock-data/deliverableMocks";
 import type { DeliverableDetailsManagementDeliverable } from "pages/deliverables/useDeliverableDetails";
 import { TestProvider } from "test-utils/TestProvider";
 import { DialogProvider } from "components/dialog/DialogContext";
@@ -53,14 +53,12 @@ const renderButtons = (
           },
           result: { data: { deliverable: { id: deliverable.id, canBeDeleted } } },
         },
+        ...deliverableMocks,
         ...personMocks,
       ]}
     >
       <DialogProvider>
-        <DeliverableManagementButtons
-          deliverable={deliverable}
-          onDeleted={vi.fn()}
-        />
+        <DeliverableManagementButtons deliverable={deliverable} onDeleted={vi.fn()} />
       </DialogProvider>
     </TestProvider>
   );
