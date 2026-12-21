@@ -35,30 +35,30 @@ export async function seedDemos3362(): Promise<void> {
     await client.query(
       `INSERT INTO demos_app.person (id, person_type_id, email, first_name, last_name, updated_at)
        VALUES ($1, 'demos-cms-user', $2, 'Synthetic', 'Integration', CURRENT_TIMESTAMP)`,
-      [personId, `demos-3362-${personId}@example.invalid`]
+      [personId, `demos-3362-${personId}@example.invalid`],
     );
     for (const [index, fixture] of FIXTURES.entries()) {
       await client.query(
         `INSERT INTO demos_app.application (id, application_type_id, is_migrated_from_pmda)
          VALUES ($1, 'Demonstration', false)`,
-        [fixture.id]
+        [fixture.id],
       );
       await client.query(
         `INSERT INTO demos_app.demonstration
            (id, application_type_id, signature_level_id, name, status_id, current_phase_id, state_id, updated_at)
          VALUES ($1, 'Demonstration', 'OA', $2, 'Pre-Submission', 'Concept', 'AL', CURRENT_TIMESTAMP)`,
-        [fixture.id, `Synthetic DEMOS-3362 demonstration ${index + 1}`]
+        [fixture.id, `Synthetic DEMOS-3362 demonstration ${index + 1}`],
       );
       await client.query(
         `INSERT INTO demos_app.demonstration_role_assignment
            (person_id, demonstration_id, role_id, state_id, person_type_id, grant_level_id)
          VALUES ($1, $2, 'Project Officer', 'AL', 'demos-cms-user', 'Demonstration')`,
-        [personId, fixture.id]
+        [personId, fixture.id],
       );
       await client.query(
         `INSERT INTO demos_app.primary_demonstration_role_assignment (person_id, demonstration_id, role_id)
          VALUES ($1, $2, 'Project Officer')`,
-        [personId, fixture.id]
+        [personId, fixture.id],
       );
       await client.query(
         `INSERT INTO demos_app.application_date
@@ -66,7 +66,7 @@ export async function seedDemos3362(): Promise<void> {
          VALUES
            ($1, 'Federal Comment Period Start Date', $2::timestamptz, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, false),
            ($1, 'Federal Comment Period End Date', $3::timestamptz, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, false)`,
-        [fixture.id, fixture.start, fixture.end]
+        [fixture.id, fixture.start, fixture.end],
       );
     }
     await client.query("COMMIT");
