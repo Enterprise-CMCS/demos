@@ -1,5 +1,5 @@
 import React from "react";
-import { ReviewPhaseFormData } from "../ReviewPhase";
+import { ReviewPhaseFormData } from "components/application/phases/review/ReviewPhase";
 import { DatePicker } from "components/input/date/DatePicker";
 import { CompletableSection } from "layout/completableSection";
 
