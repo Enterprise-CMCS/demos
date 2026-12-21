@@ -72,13 +72,11 @@ const buildEditDeliverableMock = (): MockedResponse => ({
   },
 });
 
-const setup = async (overrides?: {
-  mocks?: React.ComponentProps<typeof TestProvider>["mocks"];
-}) => {
+const setup = async (mocks: MockedResponse[] = [...personMocks, buildEditDeliverableMock()]) => {
   const onClose = vi.fn();
 
   render(
-    <TestProvider mocks={overrides?.mocks ?? [...personMocks, buildEditDeliverableMock()]}>
+    <TestProvider mocks={mocks}>
       <EditDeliverableDialog deliverableId={TEST_DELIVERABLE.id} onClose={onClose} />
     </TestProvider>
   );

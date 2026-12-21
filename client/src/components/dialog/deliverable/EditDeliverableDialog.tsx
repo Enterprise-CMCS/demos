@@ -77,7 +77,7 @@ export const EDIT_DELIVERABLE_DIALOG_QUERY = gql`
   }
 `;
 
-export const NON_EDITABLE_DELIVERABLE_STATUSES: ReadonlySet<DeliverableStatus> = new Set([
+export const NON_EDITABLE_DELIVERABLE_STATUSES = new Set([
   "Accepted",
   "Approved",
   "Received and Filed",
@@ -85,16 +85,6 @@ export const NON_EDITABLE_DELIVERABLE_STATUSES: ReadonlySet<DeliverableStatus> =
 
 export const isDeliverableEditable = (status: DeliverableStatus): boolean =>
   !NON_EDITABLE_DELIVERABLE_STATUSES.has(status);
-
-export interface EditDeliverableInput {
-  id: string;
-  name: string;
-  deliverableType: DeliverableType;
-  cmsOwnerUserId: string;
-  dueDate: string;
-  demonstrationTypes: string[];
-}
-
 export interface EditDeliverableDialogDeliverable {
   id: string;
   name: string;
@@ -104,13 +94,19 @@ export interface EditDeliverableDialogDeliverable {
   demonstrationTypes: Tag[];
 }
 
-export interface EditDeliverableFormData {
+type EditableDeliverableFields = {
   name: string;
   cmsOwnerUserId: string;
   dueDate: string;
   demonstrationTypes: string[];
+};
+
+export interface EditDeliverableFormData extends EditableDeliverableFields {
   reasonForChange: string;
 }
+
+export type EditDeliverableInput = EditableDeliverableFields &
+  Pick<EditDeliverableDialogDeliverable, "id" | "deliverableType">;
 
 export const buildInitialFormData = (
   deliverable: EditDeliverableDialogDeliverable
@@ -216,7 +212,7 @@ const EditDeliverableForm = ({
     setAttemptedSubmit(true);
     if (!isFormValid || isSaving) return;
 
-    const input = {
+    const input: EditDeliverableInput = {
       id: deliverable.id,
       name: formData.name.trim(),
       deliverableType: deliverable.deliverableType,
