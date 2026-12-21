@@ -270,7 +270,38 @@ function analyzeWhereClause(whereClause: Node | undefined, tableName: string, al
   return { predicates, hasComplexWhere };
 }
 
+const DATA_MODIFYING_STMT_KEYS: Record<string, true> = {
+  InsertStmt: true,
+  UpdateStmt: true,
+  DeleteStmt: true,
+  MergeStmt: true,
+};
+
+function containsDataModifyingStmt(node: unknown): boolean {
+  if (Array.isArray(node)) {
+    return node.some((item) => containsDataModifyingStmt(item));
+  }
+  if (!node || typeof node !== "object") {
+    return false;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (Object.hasOwn(DATA_MODIFYING_STMT_KEYS, key) || containsDataModifyingStmt(value)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function assertNoDataModifyingCte(withClause: unknown): void {
+  if (withClause && containsDataModifyingStmt(withClause)) {
+    throw new Error(
+      "data-modifying CTEs (INSERT, UPDATE, DELETE, or MERGE inside WITH) are not supported by demosdfx generate; split into separate top-level statements or use runner: psql",
+    );
+  }
+}
+
 function analyzeUpdate(stmt: UpdateStmt, rawSql: string): AnalyzedUpdateStatement {
+  assertNoDataModifyingCte(stmt.withClause);
   const relation = stmt.relation;
   if (!relation?.relname) {
     throw new Error("UPDATE statement is missing a target table");
@@ -360,6 +391,7 @@ function extractInsertValuesRows(
 }
 
 function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatement {
+  assertNoDataModifyingCte(stmt.withClause);
   const relation = stmt.relation;
   if (!relation?.relname) {
     throw new Error("INSERT statement is missing a target table");
@@ -385,6 +417,7 @@ function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatemen
 }
 
 function analyzeDelete(stmt: DeleteStmt, rawSql: string): AnalyzedDeleteStatement {
+  assertNoDataModifyingCte(stmt.withClause);
   const relation = stmt.relation;
   if (!relation?.relname) {
     throw new Error("DELETE statement is missing a target table");

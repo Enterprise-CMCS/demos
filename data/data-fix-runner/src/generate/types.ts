@@ -15,6 +15,7 @@ export type ResolvedGenerateMeta = Required<GenerateMeta>;
 export interface ForeignKeyEdge {
   columns: string[];
   referencesTable: string;
+  onDeleteCascade: boolean;
 }
 
 export interface HistoryTableInfo {
@@ -95,16 +96,20 @@ export type ReversalStrategy =
   }
   | { kind: "history-delete-inserted"; schema: string; table: string; historyTable: string; pkColumns: string[] }
   | { kind: "history-restore-delete"; schema: string; table: string; historyTable: string; columns: string[] }
-  | { kind: "history-restore-update"; schema: string; table: string; historyTable: string; pkColumns: string[]; columns: string[] }
+  | { kind: "history-restore-update"; schema: string; table: string; historyTable: string; pkColumns: string[]; setColumns: string[] }
   | { kind: "history-restore-upsert"; schema: string; table: string; historyTable: string; pkColumns: string[]; columns: string[] };
+
+export interface ForwardStatement {
+  sql: string;
+  historyGuardTable?: string;
+}
 
 export interface GenerationPlan {
   forwardFileName: string;
   reverseFileName: string;
   folderName: string;
   meta: ResolvedGenerateMeta;
-  forwardSlices: string[];
-  historyGuardTables: string[];
+  forwardStatements: ForwardStatement[];
   reversals: ReversalStrategy[];
   warnings: string[];
 }

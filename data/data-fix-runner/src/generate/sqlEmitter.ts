@@ -1,4 +1,4 @@
-import type { EmittedSqlPair, GenerationPlan, ReversalStrategy } from "./types";
+import type { EmittedSqlPair, ForwardStatement, GenerationPlan, ReversalStrategy } from "./types";
 
 function formatHeader(entries: [string, string][]): string {
   const maxKeyLen = Math.max(...entries.map(([key]) => key.length));
@@ -263,9 +263,7 @@ function renderHistoryRestoreUpdate(
   const schema = formatIdentifier(strategy.schema);
   const table = formatIdentifier(strategy.table);
   const historyTable = formatIdentifier(strategy.historyTable);
-  const pkSet = new Set(strategy.pkColumns);
-  const updateCols = strategy.columns.filter((col) => !pkSet.has(col));
-  const colsToRestore = updateCols.length > 0 ? updateCols : strategy.columns;
+  const colsToRestore = strategy.setColumns;
 
   const setClauses = colsToRestore
     .map((col) => {
@@ -275,17 +273,25 @@ function renderHistoryRestoreUpdate(
     .join(",\n    ");
 
   const curPkCols = strategy.pkColumns.map((pk) => `cur.${formatIdentifier(pk)}`).join(", ");
+  const changedSelectCols = [
+    curPkCols,
+    "cur.revision_id AS first_revision_id",
+    ...colsToRestore.map((col) => `cur.${formatIdentifier(col)}`),
+  ].join(",\n    ");
   const prevSelectCols = colsToRestore.map((col) => `p.${formatIdentifier(col)}`).join(", ");
   const prevPkMatch = formatPkMatch(strategy.pkColumns, "p", "changed");
   const targetPkMatch = formatPkMatch(strategy.pkColumns, "target", "changed");
+  const divergenceGuards = colsToRestore.map((col) => {
+    const id = formatIdentifier(col);
+    return `  AND target.${id} IS NOT DISTINCT FROM changed.${id}`;
+  });
 
   return [
     `UPDATE ${schema}.${table} AS target`,
     `SET ${setClauses}`,
     "FROM (",
     `  SELECT DISTINCT ON (${curPkCols})`,
-    `    ${curPkCols},`,
-    "    cur.revision_id AS first_revision_id",
+    `    ${changedSelectCols}`,
     `  FROM ${schema}.${historyTable} AS cur`,
     "  WHERE cur.modified_at = v_applied_at",
     "    AND cur.revision_type = 'U'",
@@ -300,6 +306,7 @@ function renderHistoryRestoreUpdate(
     "  LIMIT 1",
     ") AS prev",
     `WHERE ${targetPkMatch}`,
+    ...divergenceGuards,
   ].join("\n");
 }
 
@@ -362,13 +369,12 @@ function wrapSingleStatementCte(dmlSql: string, evidenceSql: string): string {
 interface DoBlockOptions {
   expectedRows: number;
   evidenceSql: string;
-  historyGuardTables?: string[];
   lookupAppliedAtForFile?: string;
 }
 
-function wrapDoBlock(statements: string[], options: DoBlockOptions): string {
-  const { expectedRows, evidenceSql, historyGuardTables = [], lookupAppliedAtForFile } = options;
-  const tag = pickDollarTag(statements);
+function wrapDoBlock(statements: ForwardStatement[], options: DoBlockOptions): string {
+  const { expectedRows, evidenceSql, lookupAppliedAtForFile } = options;
+  const tag = pickDollarTag(statements.map((stmt) => stmt.sql));
   const declarations = [
     "  v_rows INT;",
     "  v_total_rows INT := 0;",
@@ -397,14 +403,24 @@ function wrapDoBlock(statements: string[], options: DoBlockOptions): string {
     );
   }
 
-  for (const stmtSql of statements) {
-    bodySections.push(
-      [
-        `${indentBlock(stmtSql, "  ")};`,
-        "  GET DIAGNOSTICS v_rows = ROW_COUNT;",
-        "  v_total_rows := v_total_rows + v_rows;",
-      ].join("\n"),
-    );
+  for (const { sql: stmtSql, historyGuardTable } of statements) {
+    const lines = [
+      `${indentBlock(stmtSql, "  ")};`,
+      "  GET DIAGNOSTICS v_rows = ROW_COUNT;",
+      "  v_total_rows := v_total_rows + v_rows;",
+    ];
+    if (historyGuardTable) {
+      const qualified = `demos_app.${formatIdentifier(historyGuardTable)}`;
+      lines.push(
+        "  IF v_rows > 0 AND NOT EXISTS (",
+        `    SELECT 1 FROM ${qualified}`,
+        "    WHERE modified_at = CURRENT_TIMESTAMP",
+        "  ) THEN",
+        `    RAISE EXCEPTION 'Expected history rows in ${qualified} at CURRENT_TIMESTAMP for reversal';`,
+        "  END IF;",
+      );
+    }
+    bodySections.push(lines.join("\n"));
   }
 
   bodySections.push(
@@ -414,22 +430,6 @@ function wrapDoBlock(statements: string[], options: DoBlockOptions): string {
       "  END IF;",
     ].join("\n"),
   );
-
-  if (expectedRows > 0 && historyGuardTables.length > 0) {
-    for (const historyTable of historyGuardTables) {
-      const qualified = `demos_app.${formatIdentifier(historyTable)}`;
-      bodySections.push(
-        [
-          "  IF NOT EXISTS (",
-          `    SELECT 1 FROM ${qualified}`,
-          "    WHERE modified_at = CURRENT_TIMESTAMP",
-          "  ) THEN",
-          `    RAISE EXCEPTION 'Expected history rows in ${qualified} at CURRENT_TIMESTAMP for reversal';`,
-          "  END IF;",
-        ].join("\n"),
-      );
-    }
-  }
 
   bodySections.push("  INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);");
 
@@ -448,7 +448,7 @@ function wrapDoBlock(statements: string[], options: DoBlockOptions): string {
 }
 
 export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
-  const { meta, forwardFileName, reverseFileName, forwardSlices, historyGuardTables, reversals } = plan;
+  const { meta, forwardFileName, reverseFileName, forwardStatements, reversals } = plan;
 
   const sharedHeaderPrefix: [string, string][] = [
     ["ticket", meta.ticket],
@@ -479,29 +479,31 @@ export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
 
   const forwardEvidence = renderEvidenceSelect(reversals, "forward");
   const reverseEvidence = renderEvidenceSelect(reversals, "reverse");
-  const usesHistoryReversal = historyGuardTables.length > 0;
+  const usesHistoryReversal = forwardStatements.some((stmt) => stmt.historyGuardTable !== undefined);
 
   const forwardBody =
-    forwardSlices.length === 1 &&
+    forwardStatements.length === 1 &&
     !usesHistoryReversal &&
     reversals.length === 1 &&
     reversals[0].kind === "literal-update-swap"
-      ? wrapSingleStatementCte(forwardSlices[0], forwardEvidence)
-      : wrapDoBlock(forwardSlices, {
+      ? wrapSingleStatementCte(forwardStatements[0].sql, forwardEvidence)
+      : wrapDoBlock(forwardStatements, {
         expectedRows: meta.expectedRows,
         evidenceSql: forwardEvidence,
-        historyGuardTables,
       });
 
   const reverseStatements = renderReversalStatements(reversals);
   const reverseBody =
     reversals.length === 1 && reversals[0].kind === "literal-update-swap"
       ? wrapSingleStatementCte(reverseStatements[0], reverseEvidence)
-      : wrapDoBlock(reverseStatements, {
-        expectedRows: meta.expectedRows,
-        evidenceSql: reverseEvidence,
-        lookupAppliedAtForFile: usesHistoryReversal ? forwardFileName : undefined,
-      });
+      : wrapDoBlock(
+        reverseStatements.map((sql) => ({ sql })),
+        {
+          expectedRows: meta.expectedRows,
+          evidenceSql: reverseEvidence,
+          lookupAppliedAtForFile: usesHistoryReversal ? forwardFileName : undefined,
+        },
+      );
 
   return {
     forwardSql: `${forwardHeader}\n\n${forwardBody}\n`,

@@ -247,6 +247,9 @@ describe("generateDataFix", () => {
     expect(result.reverseSql).toContain("FROM demos_app.data_fix_log");
     expect(result.reverseSql).toContain(`WHERE file_name = '${result.forwardFileName}'`);
     expect(result.reverseSql).toContain("UPDATE demos_app.amendment AS target");
+    expect(result.reverseSql).toContain("SET description = prev.description");
+    expect(result.reverseSql).toContain("AND target.description IS NOT DISTINCT FROM changed.description");
+    expect(result.reverseSql).not.toContain("name = prev.name");
     expect(result.reverseSql).toContain("WHERE cur.modified_at = v_applied_at");
     expect(result.reverseSql).toContain("AND cur.revision_type = 'U'");
     expect(result.reverseSql).toContain("AND p.revision_id < changed.first_revision_id");
@@ -286,6 +289,50 @@ describe("generateDataFix", () => {
     expect(reverseEvidence).toContain("demos_app.public_comment_history");
     expect(reverseEvidence).toContain("revision_type = 'D'");
     expect(reverseEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
+  });
+
+  test("allows read-only WITH CTE in history-backed UPDATE", async () => {
+    const sql =
+      "WITH target AS (SELECT id FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001') " +
+      "UPDATE demos_app.public_comment SET content = 'Updated' WHERE id IN (SELECT id FROM target);";
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+
+    expect(result.forwardSql).toContain("IF v_rows > 0 AND NOT EXISTS (");
+    expect(result.forwardSql).toContain("SELECT 1 FROM demos_app.public_comment_history");
+    expect(result.reverseSql).toContain("UPDATE demos_app.public_comment AS target");
+    expect(result.reverseSql).toContain("SET content = prev.content");
+    expect(result.reverseSql).toContain("AND target.content IS NOT DISTINCT FROM changed.content");
+  });
+
+  test("gates each forward history guard on v_rows > 0 immediately after its statement", async () => {
+    const sql = [
+      "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002',",
+      "'00000000-0000-4000-8000-000000000003', 'Comment', CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING;",
+      "UPDATE demos_app.amendment SET description = 'Updated note'",
+      "WHERE id = '00000000-0000-4000-8000-000000000010';",
+    ].join("\n");
+
+    const result = await generateDataFix({
+      sql,
+      meta: { ...BASE_META, expectedRows: 1 },
+      dryRun: true,
+    });
+
+    const insertIdx = result.forwardSql.indexOf("INSERT INTO demos_app.public_comment");
+    const commentGuardIdx = result.forwardSql.indexOf(
+      "IF v_rows > 0 AND NOT EXISTS (\n    SELECT 1 FROM demos_app.public_comment_history",
+    );
+    const updateIdx = result.forwardSql.indexOf("UPDATE demos_app.amendment");
+    const amendmentGuardIdx = result.forwardSql.indexOf(
+      "IF v_rows > 0 AND NOT EXISTS (\n    SELECT 1 FROM demos_app.amendment_history",
+    );
+
+    expect(insertIdx).toBeGreaterThan(-1);
+    expect(commentGuardIdx).toBeGreaterThan(insertIdx);
+    expect(updateIdx).toBeGreaterThan(commentGuardIdx);
+    expect(amendmentGuardIdx).toBeGreaterThan(updateIdx);
   });
 
   test("avoids dollar-quote collisions when a multi-statement DO block contains $$", async () => {
@@ -443,6 +490,59 @@ describe("generateDataFix", () => {
       name: "DELETE on non-history table",
       sql: "DELETE FROM demos_app.state WHERE id = 'MD';",
       error: /DELETE on demos_app\.state cannot be reversed deterministically.*has no history trigger in history_triggers\.sql/,
+    },
+    {
+      name: "data-modifying CTE in UPDATE",
+      sql:
+        "WITH d AS (DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001' RETURNING id) " +
+        "UPDATE demos_app.amendment SET description = 'Updated' WHERE id IN (SELECT id FROM d);",
+      error: /data-modifying CTE/i,
+    },
+    {
+      name: "data-modifying CTE in DELETE",
+      sql:
+        "WITH u AS (UPDATE demos_app.public_comment SET content = 'x' WHERE id = '00000000-0000-4000-8000-000000000001' RETURNING id) " +
+        "DELETE FROM demos_app.public_comment WHERE id IN (SELECT id FROM u);",
+      error: /data-modifying CTE/i,
+    },
+    {
+      name: "data-modifying CTE in INSERT",
+      sql:
+        "WITH d AS (DELETE FROM demos_app.public_comment WHERE id = '00000000-0000-4000-8000-000000000001' RETURNING id) " +
+        "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at) " +
+        "SELECT id, '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'c', CURRENT_TIMESTAMP FROM d;",
+      error: /data-modifying CTE/i,
+    },
+    {
+      name: "DELETE on amendment whose history omits demonstration_status_id",
+      sql: "DELETE FROM demos_app.amendment WHERE id = '00000000-0000-4000-8000-000000000001';",
+      error: /history omits column\(s\): demonstration_status_id/i,
+    },
+    {
+      name: "DELETE on extension whose history omits demonstration_status_id",
+      sql: "DELETE FROM demos_app.extension WHERE id = '00000000-0000-4000-8000-000000000001';",
+      error: /history omits column\(s\): demonstration_status_id/i,
+    },
+    {
+      name: "non-bijective UPDATE modifying unlogged column on amendment",
+      sql:
+        "UPDATE demos_app.amendment SET demonstration_status_id = 'Approved' " +
+        "WHERE id = '00000000-0000-4000-8000-000000000001';",
+      error: /not logged in demos_app\.amendment_history: demonstration_status_id/i,
+    },
+    {
+      name: "DELETE on budget_neutrality_workbook with ON DELETE CASCADE children",
+      sql: "DELETE FROM demos_app.budget_neutrality_workbook WHERE id = '00000000-0000-4000-8000-000000000001';",
+      error: /ON DELETE CASCADE.*budget_neutrality_workbook_spending_limit/i,
+    },
+    {
+      name: "multiple non-bijective UPDATE statements on the same table",
+      sql: [
+        "UPDATE demos_app.amendment SET description = 'First' WHERE id = '00000000-0000-4000-8000-000000000001';",
+        "UPDATE demos_app.amendment SET description = 'Second' WHERE id = '00000000-0000-4000-8000-000000000002';",
+      ].join("\n"),
+      meta: { expectedRows: 2 },
+      error: /multiple non-bijective UPDATE statements on demos_app\.amendment/i,
     },
     {
       name: "invalid ticket format",

@@ -5,6 +5,7 @@ import type {
   AnalyzedInsertStatement,
   AnalyzedStatement,
   AnalyzedUpdateStatement,
+  ForwardStatement,
   GenerateMeta,
   GenerationPlan,
   ResolvedGenerateMeta,
@@ -215,13 +216,21 @@ function planUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSchema): Re
 
   if (tableSchema.historyTable) {
     assertHasPrimaryKey(tableSchema);
+    const setColumns = [...new Set(stmt.setColumns)];
+    const historyCols = new Set(tableSchema.historyTable.columns);
+    const unloggedSetCols = setColumns.filter((col) => !historyCols.has(col));
+    if (unloggedSetCols.length > 0) {
+      throw new Error(
+        `UPDATE on demos_app.${stmt.table} modifies column(s) not logged in demos_app.${tableSchema.historyTable.tableName}: ${unloggedSetCols.join(", ")}; use a bijective UPDATE or runner: psql instead`,
+      );
+    }
     return {
       kind: "history-restore-update",
       schema: stmt.schema,
       table: stmt.table,
       historyTable: tableSchema.historyTable.tableName,
       pkColumns: tableSchema.primaryKey,
-      columns: tableSchema.historyTable.columns,
+      setColumns,
     };
   }
 
@@ -304,10 +313,34 @@ function planInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): Re
   );
 }
 
-function planDelete(stmt: AnalyzedDeleteStatement, tableSchema: TableSchema): ReversalStrategy {
+function planDelete(
+  stmt: AnalyzedDeleteStatement,
+  tableSchema: TableSchema,
+  catalog: SchemaCatalog,
+): ReversalStrategy {
   if (!tableSchema.historyTable) {
     throw new Error(
       `DELETE on demos_app.${stmt.table} cannot be reversed deterministically because demos_app.${stmt.table} has no history trigger in history_triggers.sql`,
+    );
+  }
+  const historyCols = new Set(tableSchema.historyTable.columns);
+  const missingCols = tableSchema.columns.filter((col) => !historyCols.has(col));
+  if (missingCols.length > 0) {
+    throw new Error(
+      `DELETE on demos_app.${stmt.table} cannot be reversed from demos_app.${tableSchema.historyTable.tableName} ` +
+        `because history omits column(s): ${missingCols.join(", ")}; use runner: psql instead`,
+    );
+  }
+  const cascadingChildren = [...catalog.tables.values()]
+    .filter((candidate) =>
+      candidate.foreignKeys.some((fk) => fk.referencesTable === stmt.table && fk.onDeleteCascade),
+    )
+    .map((candidate) => candidate.tableName)
+    .sort();
+  if (cascadingChildren.length > 0) {
+    throw new Error(
+      `DELETE on demos_app.${stmt.table} triggers ON DELETE CASCADE into ${cascadingChildren.join(", ")}, ` +
+        "which demosdfx generate cannot restore; use runner: psql instead",
     );
   }
   return {
@@ -410,16 +443,14 @@ export function buildGenerationPlan(
 
   const resolvedMeta = resolveGenerateMeta(meta, defaultMigration);
   const rawReversals: ReversalStrategy[] = [];
-  const forwardSlices: string[] = [];
-  const historyGuardTables: string[] = [];
-  const seenHistoryGuards = new Set<string>();
+  const forwardStatements: ForwardStatement[] = [];
+  const seenHistoryUpdateTables = new Set<string>();
 
   for (const stmt of statements) {
     if (stmt.hasReturning) {
       throw new Error("central SQL must not include a RETURNING clause; the generator adds RETURNING automatically");
     }
     const tableSchema = validateTableAndColumns(stmt, catalog);
-    forwardSlices.push(stmt.rawSql);
 
     let strategy: ReversalStrategy;
     if (stmt.operation === "update") {
@@ -427,18 +458,28 @@ export function buildGenerationPlan(
     } else if (stmt.operation === "insert") {
       strategy = planInsert(stmt, tableSchema);
     } else if (stmt.operation === "delete") {
-      strategy = planDelete(stmt, tableSchema);
+      strategy = planDelete(stmt, tableSchema, catalog);
     } else {
       throw new Error(
         `${stmt.operation.toUpperCase()} statements are not yet supported; provide INSERT, UPDATE, or DELETE statements`,
       );
     }
 
-    if (isHistoryStrategy(strategy) && !seenHistoryGuards.has(strategy.historyTable)) {
-      seenHistoryGuards.add(strategy.historyTable);
-      historyGuardTables.push(strategy.historyTable);
+    if (strategy.kind === "history-restore-update") {
+      const tableKey = `${strategy.schema}.${strategy.table}`;
+      if (seenHistoryUpdateTables.has(tableKey)) {
+        throw new Error(
+          `multiple non-bijective UPDATE statements on ${tableKey} are not supported by demosdfx generate ` +
+            "because overlapping updates cannot be counted deterministically on reversal; combine them into a single UPDATE or use runner: psql instead",
+        );
+      }
+      seenHistoryUpdateTables.add(tableKey);
     }
 
+    forwardStatements.push({
+      sql: stmt.rawSql,
+      historyGuardTable: isHistoryStrategy(strategy) ? strategy.historyTable : undefined,
+    });
     rawReversals.push(strategy);
   }
 
@@ -452,8 +493,7 @@ export function buildGenerationPlan(
     reverseFileName,
     folderName: baseName,
     meta: resolvedMeta,
-    forwardSlices,
-    historyGuardTables,
+    forwardStatements,
     reversals,
     warnings: [],
   };

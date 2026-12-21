@@ -125,7 +125,7 @@ function parseModelBlock(
   const fieldToColumn = new Map<string, string>();
   const singleFieldPk: string[] = [];
   let compositePkFields: string[] = [];
-  const rawRelationEdges: { fields: string[]; targetModel: string }[] = [];
+  const rawRelationEdges: { fields: string[]; targetModel: string; onDeleteCascade: boolean }[] = [];
 
   for (const line of block.bodyLines) {
     if (line.startsWith("@@")) {
@@ -150,6 +150,7 @@ function parseModelBlock(
     if (isRelation) {
       const relationMatch = /@relation\s*\(([^)]*)\)/.exec(rest);
       if (relationMatch) {
+        const onDeleteCascade = /\bonDelete\s*:\s*Cascade\b/.test(relationMatch[1]);
         const fieldsMatch = /\bfields\s*:\s*\[([^\]]+)\]/.exec(relationMatch[1]);
         if (fieldsMatch) {
           const fkFields = fieldsMatch[1]
@@ -157,7 +158,7 @@ function parseModelBlock(
             .map((field) => field.trim())
             .filter((field) => field !== "");
           if (fkFields.length > 0) {
-            rawRelationEdges.push({ fields: fkFields, targetModel: baseType });
+            rawRelationEdges.push({ fields: fkFields, targetModel: baseType, onDeleteCascade });
           }
         }
       }
@@ -182,6 +183,7 @@ function parseModelBlock(
   const foreignKeys: ForeignKeyEdge[] = rawRelationEdges.map((edge) => ({
     columns: edge.fields.map((field) => fieldToColumn.get(field) ?? field),
     referencesTable: modelToTable.get(edge.targetModel) ?? edge.targetModel,
+    onDeleteCascade: edge.onDeleteCascade,
   }));
 
   return {
