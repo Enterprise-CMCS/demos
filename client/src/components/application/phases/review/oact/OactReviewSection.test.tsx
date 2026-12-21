@@ -24,7 +24,7 @@ describe("OactReviewSection", () => {
 
   it("renders the section with correct title", () => {
     render(<OactReviewSection {...defaultProps} />);
-    expect(screen.getByText("OACT Certification")).toBeInTheDocument();
+    expect(screen.getByText("OACT Review")).toBeInTheDocument();
   });
 
   it("displays the description text", () => {
