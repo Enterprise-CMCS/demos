@@ -851,7 +851,7 @@ describe("ReviewPhase Component", () => {
     });
   });
 
-  describe("OACT Certification", () => {
+  describe("OACT Review", () => {
     const OACT_DATEPICKER_NAME = "datepicker-oact-certification-date";
 
     const setupOact = (

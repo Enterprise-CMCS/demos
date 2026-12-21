@@ -3,27 +3,27 @@ import { ReviewPhaseFormData } from "./ReviewPhase";
 import { DatePicker } from "components/input/date/DatePicker";
 import { CompletableSection } from "layout/completableSection";
 
-type OactCertificationSectionFormData = {
+type OactReviewSectionFormData = {
   dates: Pick<ReviewPhaseFormData["dates"], "OACT Certification Date">;
 };
 
-export const OactCertificationSection = ({
+export const OactReviewSection = ({
   sectionFormData,
   setSectionFormData,
   isComplete,
   isRequired,
   isReadonly,
 }: {
-  sectionFormData: OactCertificationSectionFormData;
-  setSectionFormData: (data: OactCertificationSectionFormData) => void;
+  sectionFormData: OactReviewSectionFormData;
+  setSectionFormData: (data: OactReviewSectionFormData) => void;
   isComplete: boolean;
   isRequired: boolean;
   isReadonly: boolean;
 }) => {
   return (
-    <CompletableSection title="OACT Certification" isComplete={isComplete}>
+    <CompletableSection title="OACT Review" isComplete={isComplete}>
       <p className="text-sm text-text-placeholder mt-1 mb-2">
-        Record OACT Certification for applications approved 1/1/2027 or later.
+        Review OACT certification assignment and status.
       </p>
       <div className="grid grid-cols-4 gap-8 text-sm text-text-placeholder">
         <div className="flex flex-col">
