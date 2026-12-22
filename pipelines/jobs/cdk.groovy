@@ -24,6 +24,7 @@ multibranchPipelineJob('CDK') {
     branchSource {
       source {
         github {
+          id('demos-cdk')
           apiUri('https://api.github.com')
           credentialsId('demos-git-svc-account')
           repoOwner('Enterprise-CMCS')

@@ -24,6 +24,7 @@ multibranchPipelineJob('Client') {
     branchSource {
       source {
         github {
+          id('demos-client')
           apiUri('https://api.github.com')
           credentialsId('demos-git-svc-account')
           repoOwner('Enterprise-CMCS')

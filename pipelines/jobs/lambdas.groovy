@@ -24,6 +24,7 @@ multibranchPipelineJob('Lambdas') {
     branchSource {
       source {
         github {
+          id('demos-lambdas')
           apiUri('https://api.github.com')
           credentialsId('demos-git-svc-account')
           repoOwner('Enterprise-CMCS')
