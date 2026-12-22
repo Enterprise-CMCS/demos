@@ -17,6 +17,7 @@ import { ExistingContactType, ManageContactsDialog } from "./ManageContactsDialo
 import {
   AddDocumentToApplicationDialog,
   AddDocumentToDeliverableDialog,
+  AddDocumentToPhaseDialog,
   EditApplicationDocumentDialog,
   EditDeliverableCmsDocumentDialog,
   EditDeliverableStateDocumentDialog,
@@ -24,12 +25,6 @@ import {
   RemoveDeliverableCmsDocumentsDialog,
   RemoveDeliverableStateDocumentsDialog,
 } from "./document";
-import { ApplicationIntakeUploadDialog } from "./document/phases/ApplicationIntakeUploadDialog";
-import { CompletenessDocumentUploadDialog } from "./document/phases/CompletenessDocumentUploadDialog";
-import { ConceptPreSubmissionUploadDialog } from "./document/phases/ConceptPreSubmissionUploadDialog";
-import { FederalCommentUploadDialog } from "./document/phases/FederalCommentUploadDialog";
-import { SdgPreparationUploadDialog } from "./document/phases/SdgPreparationUploadDialog";
-import { ApprovalPackageUploadDialog } from "./document/phases/ApprovalPackageUploadDialog";
 import { DeclareIncompleteDialog, DeclareIncompleteForm } from "./DeclareIncompleteDialog";
 import { ApplyDemonstrationTypesDialog } from "./DemonstrationTypes/ApplyDemonstrationTypesDialog";
 import { CreateTypeTagDialog } from "./typeTag/CreateTypeTagDialog";
@@ -65,6 +60,33 @@ import { EditTypeTagDialog } from "./typeTag/EditTypeTagDialog";
 import { ApproveTypeTagDialog } from "./typeTag/ApproveTypeTagDialog";
 import { DeleteTypeTagDialog } from "./typeTag/DeleteTypeTagDialog";
 import { ConfirmSuggestedSparklyTagDialog } from "./ConfirmSuggestedSparklyTagDialog";
+
+import { DEMONSTRATION_DETAIL_QUERY } from "pages/DemonstrationDetail/DemonstrationDetail";
+import { GET_WORKFLOW_DEMONSTRATION_QUERY } from "components/application/demonstration/DemonstrationWorkflow";
+import {GET_AMENDMENT_WORKFLOW_QUERY, GET_RENEWAL_WORKFLOW_QUERY } from "components/application";
+
+const APPLICATION_INTAKE_DOCUMENT_TYPES: DocumentType[] = [
+  "State Application",
+  "General File",
+];
+
+const COMPLETENESS_DOCUMENT_TYPES: DocumentType[] = [
+  "Application Completeness Letter",
+  "General File",
+  "Internal Completeness Review Form",
+];
+
+const CONCEPT_PRE_SUBMISSION_DOCUMENT_TYPES: DocumentType[] = [
+  "Pre-Submission",
+  "General File",
+];
+
+const FEDERAL_COMMENT_DOCUMENT_TYPES: DocumentType[] = [
+  "Federal Comment Internal Analysis Document",
+  "General File",
+];
+
+const SDG_PREPARATION_DOCUMENT_TYPES: DocumentType[] = ["General File"];
 
 type DialogContextType = {
   content: React.ReactNode | null;
@@ -230,37 +252,83 @@ export const useDialog = () => {
 
   const showApplicationIntakeDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <ApplicationIntakeUploadDialog onClose={context.hideDialog} applicationId={applicationId} />
+      <AddDocumentToPhaseDialog
+        onClose={context.hideDialog}
+        applicationId={applicationId}
+        documentTypeSubset={APPLICATION_INTAKE_DOCUMENT_TYPES}
+        titleOverride="Add State Application"
+        refetchQueries={[GET_WORKFLOW_DEMONSTRATION_QUERY, DEMONSTRATION_DETAIL_QUERY]}
+        phaseName="Application Intake"
+      />
     );
   };
 
   const showCompletenessDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <CompletenessDocumentUploadDialog
+      <AddDocumentToPhaseDialog
         applicationId={applicationId}
         onClose={context.hideDialog}
+        documentTypeSubset={COMPLETENESS_DOCUMENT_TYPES}
+        titleOverride="Add Completeness Document"
+        phaseName="Completeness"
+        refetchQueries={[
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+        ]}
       />
     );
   };
 
   const showConceptPreSubmissionDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <ConceptPreSubmissionUploadDialog
+      <AddDocumentToPhaseDialog
         applicationId={applicationId}
         onClose={context.hideDialog}
+        documentTypeSubset={CONCEPT_PRE_SUBMISSION_DOCUMENT_TYPES}
+        titleOverride="Pre-Submission Document"
+        refetchQueries={[
+          DEMONSTRATION_DETAIL_QUERY,
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+        ]}
+        phaseName="Concept"
       />
     );
   };
 
   const showFederalCommentDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <FederalCommentUploadDialog onClose={context.hideDialog} applicationId={applicationId} />
+      <AddDocumentToPhaseDialog
+        onClose={context.hideDialog}
+        documentTypeSubset={FEDERAL_COMMENT_DOCUMENT_TYPES}
+        applicationId={applicationId}
+        titleOverride="Add Federal Comment Document"
+        refetchQueries={[
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+        ]}
+        phaseName="Federal Comment"
+      />
     );
   };
 
   const showSdgPreparationDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <SdgPreparationUploadDialog onClose={context.hideDialog} applicationId={applicationId} />
+      <AddDocumentToPhaseDialog
+        onClose={context.hideDialog}
+        documentTypeSubset={SDG_PREPARATION_DOCUMENT_TYPES}
+        applicationId={applicationId}
+        titleOverride="Add Draft Document"
+        refetchQueries={[
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+        ]}
+        phaseName="SDG Preparation"
+      />
     );
   };
 
@@ -275,10 +343,17 @@ export const useDialog = () => {
     documentType: DocumentType
   ) => {
     context.showDialog(
-      <ApprovalPackageUploadDialog
+      <AddDocumentToPhaseDialog
         onClose={context.hideDialog}
         applicationId={applicationId}
-        documentType={documentType}
+        documentTypeSubset={[documentType]}
+        titleOverride="Add Approval Package Document(s)"
+        refetchQueries={[
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+        ]}
+        phaseName="Approval Package"
       />
     );
   };
