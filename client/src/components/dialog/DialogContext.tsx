@@ -65,29 +65,6 @@ import { DEMONSTRATION_DETAIL_QUERY } from "pages/DemonstrationDetail/Demonstrat
 import { GET_WORKFLOW_DEMONSTRATION_QUERY } from "components/application/demonstration/DemonstrationWorkflow";
 import {GET_AMENDMENT_WORKFLOW_QUERY, GET_RENEWAL_WORKFLOW_QUERY } from "components/application";
 
-const APPLICATION_INTAKE_DOCUMENT_TYPES: DocumentType[] = [
-  "State Application",
-  "General File",
-];
-
-const COMPLETENESS_DOCUMENT_TYPES: DocumentType[] = [
-  "Application Completeness Letter",
-  "General File",
-  "Internal Completeness Review Form",
-];
-
-const CONCEPT_PRE_SUBMISSION_DOCUMENT_TYPES: DocumentType[] = [
-  "Pre-Submission",
-  "General File",
-];
-
-const FEDERAL_COMMENT_DOCUMENT_TYPES: DocumentType[] = [
-  "Federal Comment Internal Analysis Document",
-  "General File",
-];
-
-const SDG_PREPARATION_DOCUMENT_TYPES: DocumentType[] = ["General File"];
-
 type DialogContextType = {
   content: React.ReactNode | null;
   showDialog: (content: React.ReactNode) => void;
@@ -255,7 +232,7 @@ export const useDialog = () => {
       <AddDocumentToPhaseDialog
         onClose={context.hideDialog}
         applicationId={applicationId}
-        documentTypeSubset={APPLICATION_INTAKE_DOCUMENT_TYPES}
+        documentTypeSubset={["State Application", "General File"]}
         titleOverride="Add State Application"
         refetchQueries={[GET_WORKFLOW_DEMONSTRATION_QUERY, DEMONSTRATION_DETAIL_QUERY]}
         phaseName="Application Intake"
@@ -268,7 +245,11 @@ export const useDialog = () => {
       <AddDocumentToPhaseDialog
         applicationId={applicationId}
         onClose={context.hideDialog}
-        documentTypeSubset={COMPLETENESS_DOCUMENT_TYPES}
+        documentTypeSubset={[
+          "Application Completeness Letter",
+          "General File",
+          "Internal Completeness Review Form",
+        ]}
         titleOverride="Add Completeness Document"
         phaseName="Completeness"
         refetchQueries={[
@@ -285,7 +266,7 @@ export const useDialog = () => {
       <AddDocumentToPhaseDialog
         applicationId={applicationId}
         onClose={context.hideDialog}
-        documentTypeSubset={CONCEPT_PRE_SUBMISSION_DOCUMENT_TYPES}
+        documentTypeSubset={["Pre-Submission", "General File"]}
         titleOverride="Pre-Submission Document"
         refetchQueries={[
           DEMONSTRATION_DETAIL_QUERY,
@@ -302,7 +283,10 @@ export const useDialog = () => {
     context.showDialog(
       <AddDocumentToPhaseDialog
         onClose={context.hideDialog}
-        documentTypeSubset={FEDERAL_COMMENT_DOCUMENT_TYPES}
+        documentTypeSubset={[
+          "Federal Comment Internal Analysis Document",
+          "General File",
+        ]}
         applicationId={applicationId}
         titleOverride="Add Federal Comment Document"
         refetchQueries={[
@@ -319,7 +303,7 @@ export const useDialog = () => {
     context.showDialog(
       <AddDocumentToPhaseDialog
         onClose={context.hideDialog}
-        documentTypeSubset={SDG_PREPARATION_DOCUMENT_TYPES}
+        documentTypeSubset={["General File"]}
         applicationId={applicationId}
         titleOverride="Add Draft Document"
         refetchQueries={[
