@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,9 +31,12 @@ const APPLY_OPTIONS = {
   buildUrl: "https://ci.invalid/job/data-fix/1/",
 };
 const CLEANUP_TIMEOUT_MS = 15_000;
-const PAIR_LOCK_QUERY = "SELECT pg_advisory_xact_lock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
-const PAIR_LOCK_SESSION_QUERY = "SELECT pg_advisory_lock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
-const PAIR_UNLOCK_SESSION_QUERY = "SELECT pg_advisory_unlock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
+const PAIR_LOCK_QUERY =
+  "SELECT pg_advisory_xact_lock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
+const PAIR_LOCK_SESSION_QUERY =
+  "SELECT pg_advisory_lock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
+const PAIR_UNLOCK_SESSION_QUERY =
+  "SELECT pg_advisory_unlock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
 const BODY_BARRIER_NAMESPACE = 1_900_000_000;
 
 type DataFixOptions = typeof APPLY_OPTIONS | { apply: false };
@@ -102,7 +105,9 @@ ${reverse ? `-- reverses: ${scope.forwardFileName}\n` : ""}`;
 
 async function findRequiredMigration(): Promise<string> {
   const entries = await readdir(MIGRATIONS, { withFileTypes: true });
-  const migration = entries.find((entry) => entry.isDirectory() && entry.name.endsWith("_add_data_fix_log"))?.name;
+  const migration = entries.find(
+    (entry) => entry.isDirectory() && entry.name.endsWith("_add_data_fix_log"),
+  )?.name;
   if (!migration) throw new Error("The data-fix ledger migration is missing from this checkout.");
   return migration;
 }
@@ -132,19 +137,28 @@ async function runFix(
   const client = new Client(config);
   if (transactionTimeoutMs !== undefined) {
     const query = client.query.bind(client);
-    client.query = ((statement: string, values?: unknown[]) => query(
-      statement === `SET LOCAL transaction_timeout = '${DATA_FIX_BODY_TIMEOUT_MS}ms'`
-        ? `SET LOCAL transaction_timeout = '${transactionTimeoutMs}ms'`
-        : statement,
-      values,
-    )) as Client["query"];
+    client.query = ((statement: string, values?: unknown[]) =>
+      query(
+        statement === `SET LOCAL transaction_timeout = '${DATA_FIX_BODY_TIMEOUT_MS}ms'`
+          ? `SET LOCAL transaction_timeout = '${transactionTimeoutMs}ms'`
+          : statement,
+        values,
+      )) as Client["query"];
   }
   const lifecycle = { ended: false, errored: false };
-  client.on("end", () => { lifecycle.ended = true; });
-  client.on("error", () => { lifecycle.errored = true; });
+  client.on("end", () => {
+    lifecycle.ended = true;
+  });
+  client.on("error", () => {
+    lifecycle.errored = true;
+  });
   const output: string[] = [];
-  const log = captureOutput ? vi.spyOn(console, "log").mockImplementation((...values) => output.push(format(...values))) : undefined;
-  const error = captureOutput ? vi.spyOn(console, "error").mockImplementation((...values) => output.push(format(...values))) : undefined;
+  const log = captureOutput
+    ? vi.spyOn(console, "log").mockImplementation((...values) => output.push(format(...values)))
+    : undefined;
+  const error = captureOutput
+    ? vi.spyOn(console, "error").mockImplementation((...values) => output.push(format(...values)))
+    : undefined;
   try {
     const code = await dataFix("dev", filePath, options, client);
     assert.ok(lifecycle.ended, "the real runner must end its injected client");
@@ -156,7 +170,11 @@ async function runFix(
     log?.mockRestore();
     error?.mockRestore();
     if (!lifecycle.ended) {
-      await withTimeout(client.end(), CLEANUP_TIMEOUT_MS, "data-fix runner connection cleanup timed out");
+      await withTimeout(
+        client.end(),
+        CLEANUP_TIMEOUT_MS,
+        "data-fix runner connection cleanup timed out",
+      );
     }
   }
 }
@@ -197,8 +215,12 @@ async function runWithForwardBodyBarrier(
 ): Promise<{ results: { code: number; output: string }[]; messages: string[] }> {
   const bodyBarrierQuery = `SELECT pg_advisory_xact_lock(${BODY_BARRIER_NAMESPACE}, ${barrierId})`;
   const messages: string[] = [];
-  const log = vi.spyOn(console, "log").mockImplementation((...values) => messages.push(format(...values)));
-  const error = vi.spyOn(console, "error").mockImplementation((...values) => messages.push(format(...values)));
+  const log = vi
+    .spyOn(console, "log")
+    .mockImplementation((...values) => messages.push(format(...values)));
+  const error = vi
+    .spyOn(console, "error")
+    .mockImplementation((...values) => messages.push(format(...values)));
   const runs: Array<Promise<{ code: number; output: string }>> = [];
   let barrierHeld = false;
 
@@ -220,7 +242,11 @@ async function runWithForwardBodyBarrier(
       }
     } finally {
       try {
-        await withTimeout(Promise.allSettled(runs), CLEANUP_TIMEOUT_MS, "data-fix concurrent runs did not finish");
+        await withTimeout(
+          Promise.allSettled(runs),
+          CLEANUP_TIMEOUT_MS,
+          "data-fix concurrent runs did not finish",
+        );
       } finally {
         log.mockRestore();
         error.mockRestore();
@@ -231,9 +257,19 @@ async function runWithForwardBodyBarrier(
   return { results: await Promise.all(runs), messages };
 }
 
-function assertApplicationHistoryDelta(before: IntegrationState, after: IntegrationState, ...expectedValues: boolean[]): void {
-  assert.equal(after.applicationHistory.length, before.applicationHistory.length + expectedValues.length);
-  assert.deepEqual(after.applicationHistory.slice(0, before.applicationHistory.length), before.applicationHistory);
+function assertApplicationHistoryDelta(
+  before: IntegrationState,
+  after: IntegrationState,
+  ...expectedValues: boolean[]
+): void {
+  assert.equal(
+    after.applicationHistory.length,
+    before.applicationHistory.length + expectedValues.length,
+  );
+  assert.deepEqual(
+    after.applicationHistory.slice(0, before.applicationHistory.length),
+    before.applicationHistory,
+  );
   expectedValues.forEach((expectedValue, index) => {
     const revision = after.applicationHistory[before.applicationHistory.length + index];
     assert.deepEqual(revision, {
@@ -262,7 +298,10 @@ function assertLedgerRow(
 }
 
 async function demonstrationState(database: Client, applicationId: string) {
-  const demonstration = await database.query("SELECT id FROM demos_app.demonstration WHERE id = $1", [applicationId]);
+  const demonstration = await database.query(
+    "SELECT id FROM demos_app.demonstration WHERE id = $1",
+    [applicationId],
+  );
   const history = await database.query(
     "SELECT revision_id FROM demos_app.demonstration_history WHERE id = $1 ORDER BY revision_id",
     [applicationId],
@@ -284,7 +323,10 @@ async function primaryOfficerState(database: Client, scope: RunScope) {
   return { assignment: assignment.rows, history: history.rows };
 }
 
-async function assertDemonstrationGuardTrigger(database: Client, applicationId: string): Promise<void> {
+async function assertDemonstrationGuardTrigger(
+  database: Client,
+  applicationId: string,
+): Promise<void> {
   await database.query("BEGIN");
   try {
     await database.query("SET LOCAL ROLE demos_data_fix");
@@ -312,7 +354,9 @@ describe("data-fix disposable PostgreSQL integration", () => {
     config = disposableDatabaseConfig(process.env);
     requiredMigration = await findRequiredMigration();
     database = new Client(config);
-    database.on("error", () => { databaseErrored = true; });
+    database.on("error", () => {
+      databaseErrored = true;
+    });
     await database.connect();
     connected = true;
     await database.query("SET lock_timeout = '5s'");
@@ -329,21 +373,125 @@ describe("data-fix disposable PostgreSQL integration", () => {
 
   afterEach(async () => {
     if (temporaryDirectory) {
-      await withTimeout(rm(temporaryDirectory, { recursive: true, force: true }), CLEANUP_TIMEOUT_MS,
-        "data-fix fixture cleanup timed out");
+      await withTimeout(
+        rm(temporaryDirectory, { recursive: true, force: true }),
+        CLEANUP_TIMEOUT_MS,
+        "data-fix fixture cleanup timed out",
+      );
     }
     assert.ok(!databaseErrored, "the integration database client must not emit a connection error");
   });
 
   afterAll(async () => {
     if (connected) {
-      await withTimeout(database.end(), CLEANUP_TIMEOUT_MS, "integration database connection cleanup timed out");
+      await withTimeout(
+        database.end(),
+        CLEANUP_TIMEOUT_MS,
+        "integration database connection cleanup timed out",
+      );
     }
     assert.ok(!databaseErrored, "the integration database client must not emit a connection error");
   });
 
   const writePair = (forwardBody: string, reverseBody = body(scope.applicationId, false)) =>
     writeFixPair(temporaryDirectory, scope, requiredMigration, forwardBody, reverseBody);
+
+  test("moves the federal comment period from the parent to the Flint renewal", async () => {
+    const seedSql = await readFile(join(ROOT, "scripts/seed_demos_3362.sql"), "utf8");
+    await database.query(seedSql);
+    await expect(database.query(seedSql)).rejects.toThrow(
+      "A DEMOS-3362 application ID already exists",
+    );
+
+    const fixDirectoryName = [
+      "20261222",
+      "DEMOS-3362",
+      "federal",
+      "comment",
+      "period",
+      "michigan",
+    ].join("_");
+    const fixDirectory = join(ROOT, "server/src/data_fixes", fixDirectoryName);
+    const forwardSql = await readFile(
+      join(fixDirectory, "20261222_DEMOS-3362_federal_comment_period_michigan.sql"),
+      "utf8",
+    );
+    const reverseSql = await readFile(
+      join(fixDirectory, "20261222_DEMOS-3362_revert_federal_comment_period_michigan.sql"),
+      "utf8",
+    );
+    const readFederalCommentDates = async () =>
+      (
+        await database.query<{
+          application_id: string;
+          date_type_id: string;
+          utc_time: string;
+        }>(
+          `SELECT application_id::text, date_type_id,
+                  to_char(date_value AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.MS') AS utc_time
+           FROM demos_app.application_date
+           WHERE application_id = ANY($1::uuid[])
+             AND date_type_id IN ('Federal Comment Period Start Date', 'Federal Comment Period End Date')
+           ORDER BY application_id, date_type_id`,
+          [["eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8", "c318427e-7f22-41f1-ac75-cf02ae484e2e"]],
+        )
+      ).rows;
+
+    const originalDates = await readFederalCommentDates();
+    expect(originalDates).toEqual([
+      {
+        application_id: "c318427e-7f22-41f1-ac75-cf02ae484e2e",
+        date_type_id: "Federal Comment Period End Date",
+        utc_time: "2026-01-31 04:59:59.999",
+      },
+      {
+        application_id: "c318427e-7f22-41f1-ac75-cf02ae484e2e",
+        date_type_id: "Federal Comment Period Start Date",
+        utc_time: "2025-12-31 05:00:00.000",
+      },
+      {
+        application_id: "eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8",
+        date_type_id: "Federal Comment Period End Date",
+        utc_time: "2026-02-06 04:59:59.999",
+      },
+      {
+        application_id: "eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8",
+        date_type_id: "Federal Comment Period Start Date",
+        utc_time: "2026-01-06 05:00:00.000",
+      },
+    ]);
+
+    await database.query("BEGIN");
+    try {
+      await database.query(forwardSql);
+      const forwardCount = await database.query<{ rows_affected: number }>(
+        "SELECT rows_affected FROM pg_temp.data_fix_result",
+      );
+      expect(forwardCount.rows).toEqual([{ rows_affected: 4 }]);
+      expect(await readFederalCommentDates()).toEqual([
+        {
+          application_id: "c318427e-7f22-41f1-ac75-cf02ae484e2e",
+          date_type_id: "Federal Comment Period End Date",
+          utc_time: "2026-02-06 04:59:59.999",
+        },
+        {
+          application_id: "c318427e-7f22-41f1-ac75-cf02ae484e2e",
+          date_type_id: "Federal Comment Period Start Date",
+          utc_time: "2026-01-06 05:00:00.000",
+        },
+      ]);
+
+      await database.query("DROP TABLE pg_temp.data_fix_result");
+      await database.query(reverseSql);
+      const reverseCount = await database.query<{ rows_affected: number }>(
+        "SELECT rows_affected FROM pg_temp.data_fix_result",
+      );
+      expect(reverseCount.rows).toEqual([{ rows_affected: 4 }]);
+      expect(await readFederalCommentDates()).toEqual(originalDates);
+    } finally {
+      await database.query("ROLLBACK");
+    }
+  });
 
   test("dry-runs, concurrently applies, retries, and reverses one persisted fix", async () => {
     const barrierId = Number.parseInt(scope.applicationId.replaceAll("-", "").slice(0, 7), 16);
@@ -356,29 +504,58 @@ describe("data-fix disposable PostgreSQL integration", () => {
     assert.deepEqual(await integrationState(database, scope), before);
 
     const { results, messages } = await runWithForwardBodyBarrier(
-      database, config, fixtures.forwardPath, fixtures.forwardPath, barrierId,
+      database,
+      config,
+      fixtures.forwardPath,
+      fixtures.forwardPath,
+      barrierId,
     );
     const [applyResult, retryResult] = results;
     assert.equal(applyResult.code, 0, applyResult.output);
     assert.equal(retryResult.code, 0, retryResult.output);
     assert.equal(messages.filter((message) => message.startsWith("applied:")).length, 1);
     assert.equal(messages.filter((message) => message.startsWith("already applied:")).length, 1);
-    assert.deepEqual(messages.filter((message) => message.startsWith("data fix failed")), []);
+    assert.deepEqual(
+      messages.filter((message) => message.startsWith("data fix failed")),
+      [],
+    );
     const committed = await integrationState(database, scope);
     assert.equal(committed.application?.is_migrated_from_pmda, true);
     assertApplicationHistoryDelta(before, committed, true);
     assert.equal(committed.ledger.length, 1);
-    assertLedgerRow(committed, scope.forwardFileName, fixtures.forwardSql, scope.reverseFileName, null);
+    assertLedgerRow(
+      committed,
+      scope.forwardFileName,
+      fixtures.forwardSql,
+      scope.reverseFileName,
+      null,
+    );
 
-    const reverse = await runFix(join(temporaryDirectory, scope.reverseFileName), config, APPLY_OPTIONS);
+    const reverse = await runFix(
+      join(temporaryDirectory, scope.reverseFileName),
+      config,
+      APPLY_OPTIONS,
+    );
     assert.equal(reverse.code, 0, reverse.output);
     assert.match(reverse.output, /applied:/);
     const reversed = await integrationState(database, scope);
     assert.equal(reversed.application?.is_migrated_from_pmda, false);
     assertApplicationHistoryDelta(committed, reversed, false);
     assert.equal(reversed.ledger.length, 2);
-    assertLedgerRow(reversed, scope.forwardFileName, fixtures.forwardSql, scope.reverseFileName, null);
-    assertLedgerRow(reversed, scope.reverseFileName, fixtures.reverseSql, null, scope.forwardFileName);
+    assertLedgerRow(
+      reversed,
+      scope.forwardFileName,
+      fixtures.forwardSql,
+      scope.reverseFileName,
+      null,
+    );
+    assertLedgerRow(
+      reversed,
+      scope.reverseFileName,
+      fixtures.reverseSql,
+      null,
+      scope.forwardFileName,
+    );
   });
 
   test.each([
@@ -402,7 +579,11 @@ describe("data-fix disposable PostgreSQL integration", () => {
     const fixtures = await writePair(body(scope.applicationId, true, barrierId));
     const before = await integrationState(database, scope);
     const { results } = await runWithForwardBodyBarrier(
-      database, config, fixtures.forwardPath, join(temporaryDirectory, scope.reverseFileName), barrierId,
+      database,
+      config,
+      fixtures.forwardPath,
+      join(temporaryDirectory, scope.reverseFileName),
+      barrierId,
     );
     const [forwardResult, reverseResult] = results;
     assert.equal(forwardResult.code, 0, forwardResult.output);
@@ -429,7 +610,11 @@ SELECT count(*) / 0 AS evidence_count FROM demos_app.application;
     assert.deepEqual(await integrationState(database, scope), before);
 
     for (const options of [{ apply: false } as const, APPLY_OPTIONS]) {
-      const reverse = await runFix(join(temporaryDirectory, scope.reverseFileName), config, options);
+      const reverse = await runFix(
+        join(temporaryDirectory, scope.reverseFileName),
+        config,
+        options,
+      );
       assert.equal(reverse.code, 1);
       assert.match(reverse.output, /matching forward data fix/);
       assert.doesNotMatch(reverse.output, /data fix failed during fix body/);
@@ -442,9 +627,16 @@ SELECT count(*) / 0 AS evidence_count FROM demos_app.application;
     const before = await integrationState(database, scope);
     await database.query(PAIR_LOCK_SESSION_QUERY, [scope.forwardFileName]);
     try {
-      const reverse = await runFix(join(temporaryDirectory, scope.reverseFileName), config, APPLY_OPTIONS);
+      const reverse = await runFix(
+        join(temporaryDirectory, scope.reverseFileName),
+        config,
+        APPLY_OPTIONS,
+      );
       assert.equal(reverse.code, 1);
-      assert.match(reverse.output, /data-fix pair is locked; retry after the current run completes/);
+      assert.match(
+        reverse.output,
+        /data-fix pair is locked; retry after the current run completes/,
+      );
       assert.doesNotMatch(reverse.output, /55P03|postgresql:\/\//i);
       assert.deepEqual(await integrationState(database, scope), before);
     } finally {
@@ -468,7 +660,10 @@ SELECT count(*)::integer AS evidence_count FROM demos_app.application WHERE id =
     const result = await runFix(fixtures.forwardPath, config, APPLY_OPTIONS);
     assert.equal(result.code, 1);
     assert.match(result.output, /data fix failed during fix body/);
-    assert.doesNotMatch(result.output, /Cannot delete from demos_app\.demonstration|postgresql:\/\//i);
+    assert.doesNotMatch(
+      result.output,
+      /Cannot delete from demos_app\.demonstration|postgresql:\/\//i,
+    );
     assert.deepEqual(await integrationState(database, scope), before);
     assert.deepEqual(await demonstrationState(database, scope.applicationId), demonstrationBefore);
   });
