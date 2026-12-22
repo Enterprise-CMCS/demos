@@ -33,18 +33,16 @@ export const OactReviewSection = ({
         Review OACT certification assignment and status.
       </p>
       <div className="flex flex-col gap-2">
-        <div className="grid grid-cols-2 gap-1">
+        <div className="grid grid-cols-2 items-end gap-1">
           <OactAssigneePicker isReadonly={isReadonly} />
-          <div>
-            <OactCertificationDate
-              certificationDate={sectionFormData.dates["OACT Certification Date"] ?? ""}
-              setCertificationDate={setOactCertificationDate}
-              isRequired={isRequired}
-              isReadonly={isReadonly}
-            />
-          </div>
+          <OactCertificationDate
+            certificationDate={sectionFormData.dates["OACT Certification Date"] ?? ""}
+            setCertificationDate={setOactCertificationDate}
+            isRequired={isRequired}
+            isReadonly={isReadonly}
+          />
         </div>
-        <div className="w-fit self-end">
+        <div className="w-fit self">
           <ManageOactCertificationButton isReadonly={isReadonly} />
         </div>
       </div>
