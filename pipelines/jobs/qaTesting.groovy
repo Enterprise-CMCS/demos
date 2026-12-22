@@ -1,6 +1,14 @@
 pipelineJob('QA-Testing') {
   displayName("QA Testing")
   description('Runs the automated Cucumber tests after a deployment to the TEST environment')
+  
+  parameters {
+    choiceParam {
+      name('TYPE')
+      description('Type of tests to run')
+      choices(['smoke', 'regression_ui', 'regression_api'])
+    }
+  }
 
   properties {
     pipelineTriggers {

@@ -28,7 +28,7 @@ H 10 * * *
             credentials('demos-git-svc-account')
           }
 
-          branches('job-dsl')
+          branches('main')
         }
       }
 

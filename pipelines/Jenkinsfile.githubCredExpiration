@@ -27,6 +27,11 @@ pipeline {
                     curl https://api.github.com/user -H "Authorization: Bearer \$GIT_PASSWORD" -v -s -D - -o /dev/null | grep -i github-authentication-token-expiration | cut -d':' -f2-
                     """, returnStdout: true).trim()
                     
+                    if (!output) {
+                        slackSend(color: "danger", message: "Unable to check Jenkins GitHub credential expiration; the credential may be invalid or expired. ${env.BUILD_URL}")
+                        error("GitHub did not return a credential expiration header")
+                    }
+
                     def sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss z")
                     def parsedDate = sdf.parse(output)
                     
@@ -47,7 +52,7 @@ pipeline {
                         if (days > 1) {
                             message = "The Jenkins github credentials will expire in ${days} days"
                         } else {
-                            message = "The Jenkins github credentials expire tomorrow"
+                            message = "The Jenkins github credentials expire soon (${parsedDate})"
                             notificationColor = "danger"
                         }
                     } 
