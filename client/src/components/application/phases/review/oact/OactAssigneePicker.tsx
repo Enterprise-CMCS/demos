@@ -18,11 +18,11 @@ export const OactAssigneePicker = ({ isReadonly }: { isReadonly: boolean }) => {
   ];
 
   return (
-    <div className="grid grid-cols-4 gap-1">
+    <div className="grid grid-cols-4 items-end gap-1">
       <div className="col-span-3">
         <Select
           id="oact-assignee-select"
-          label="Assignee"
+          label="Assigned OACT Lead"
           options={assigneeOptions}
           value={assigneeId}
           onSelect={setAssigneeId}
@@ -30,7 +30,7 @@ export const OactAssigneePicker = ({ isReadonly }: { isReadonly: boolean }) => {
         />
       </div>
       <div className="col-span-1">
-        <SecondaryButton name="oact-assign-button" disabled={isReadonly}>
+        <SecondaryButton name="oact-assign-button" size="large" disabled={isReadonly}>
           Assign
         </SecondaryButton>
       </div>
