@@ -106,7 +106,7 @@ ${reverse ? `-- reverses: ${scope.forwardFileName}\n` : ""}`;
 async function findRequiredMigration(): Promise<string> {
   const entries = await readdir(MIGRATIONS, { withFileTypes: true });
   const migration = entries.find(
-    (entry) => entry.isDirectory() && entry.name.endsWith("_add_data_fix_log"),
+    (entry) => entry.isDirectory() && entry.name.endsWith("_add_data_fix_log")
   )?.name;
   if (!migration) throw new Error("The data-fix ledger migration is missing from this checkout.");
   return migration;
@@ -117,7 +117,7 @@ async function writeFixPair(
   scope: RunScope,
   requiredMigration: string,
   forwardBody: string,
-  reverseBody: string,
+  reverseBody: string
 ): Promise<{ forwardPath: string; forwardSql: string; reverseSql: string }> {
   const forwardPath = join(directory, scope.forwardFileName);
   const reversePath = join(directory, scope.reverseFileName);
@@ -132,7 +132,7 @@ async function runFix(
   config: ReturnType<typeof disposableDatabaseConfig>,
   options: DataFixOptions,
   captureOutput = true,
-  transactionTimeoutMs?: number,
+  transactionTimeoutMs?: number
 ): Promise<{ code: number; output: string }> {
   const client = new Client(config);
   if (transactionTimeoutMs !== undefined) {
@@ -142,7 +142,7 @@ async function runFix(
         statement === `SET LOCAL transaction_timeout = '${DATA_FIX_BODY_TIMEOUT_MS}ms'`
           ? `SET LOCAL transaction_timeout = '${transactionTimeoutMs}ms'`
           : statement,
-        values,
+        values
       )) as Client["query"];
   }
   const lifecycle = { ended: false, errored: false };
@@ -173,7 +173,7 @@ async function runFix(
       await withTimeout(
         client.end(),
         CLEANUP_TIMEOUT_MS,
-        "data-fix runner connection cleanup timed out",
+        "data-fix runner connection cleanup timed out"
       );
     }
   }
@@ -185,7 +185,7 @@ async function waitForLockWait(database: Client, query: string, expectedCount = 
     const result = await database.query<{ waiting: string }>(
       `SELECT count(*)::text AS waiting FROM pg_stat_activity
        WHERE datname = current_database() AND wait_event_type = 'Lock' AND strpos(query, $1) > 0`,
-      [query],
+      [query]
     );
     if (Number(result.rows[0]?.waiting) >= expectedCount) return;
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -198,7 +198,7 @@ async function assertPairLockReleased(database: Client, fileName: string): Promi
   try {
     const result = await database.query<{ acquired: boolean }>(
       "SELECT pg_try_advisory_xact_lock(hashtextextended(current_database() || ':demosdfx:' || $1, 0)) AS acquired",
-      [fileName],
+      [fileName]
     );
     assert.equal(result.rows[0]?.acquired, true);
   } finally {
@@ -211,7 +211,7 @@ async function runWithForwardBodyBarrier(
   config: ReturnType<typeof disposableDatabaseConfig>,
   forwardPath: string,
   secondPath: string,
-  barrierId: number,
+  barrierId: number
 ): Promise<{ results: { code: number; output: string }[]; messages: string[] }> {
   const bodyBarrierQuery = `SELECT pg_advisory_xact_lock(${BODY_BARRIER_NAMESPACE}, ${barrierId})`;
   const messages: string[] = [];
@@ -237,7 +237,7 @@ async function runWithForwardBodyBarrier(
         await withTimeout(
           database.query("SELECT pg_advisory_unlock($1, $2)", [BODY_BARRIER_NAMESPACE, barrierId]),
           CLEANUP_TIMEOUT_MS,
-          "data-fix body barrier release timed out",
+          "data-fix body barrier release timed out"
         );
       }
     } finally {
@@ -245,7 +245,7 @@ async function runWithForwardBodyBarrier(
         await withTimeout(
           Promise.allSettled(runs),
           CLEANUP_TIMEOUT_MS,
-          "data-fix concurrent runs did not finish",
+          "data-fix concurrent runs did not finish"
         );
       } finally {
         log.mockRestore();
@@ -264,11 +264,11 @@ function assertApplicationHistoryDelta(
 ): void {
   assert.equal(
     after.applicationHistory.length,
-    before.applicationHistory.length + expectedValues.length,
+    before.applicationHistory.length + expectedValues.length
   );
   assert.deepEqual(
     after.applicationHistory.slice(0, before.applicationHistory.length),
-    before.applicationHistory,
+    before.applicationHistory
   );
   expectedValues.forEach((expectedValue, index) => {
     const revision = after.applicationHistory[before.applicationHistory.length + index];
@@ -285,7 +285,7 @@ function assertLedgerRow(
   fileName: string,
   sql: string,
   reverseFile: string | null,
-  reverses: string | null,
+  reverses: string | null
 ): void {
   const row = state.ledger.find((entry) => entry.file_name === fileName);
   assert.ok(row, `expected ledger row for ${fileName}`);
@@ -300,11 +300,11 @@ function assertLedgerRow(
 async function demonstrationState(database: Client, applicationId: string) {
   const demonstration = await database.query(
     "SELECT id FROM demos_app.demonstration WHERE id = $1",
-    [applicationId],
+    [applicationId]
   );
   const history = await database.query(
     "SELECT revision_id FROM demos_app.demonstration_history WHERE id = $1 ORDER BY revision_id",
-    [applicationId],
+    [applicationId]
   );
   return { demonstration: demonstration.rows, history: history.rows };
 }
@@ -313,19 +313,19 @@ async function primaryOfficerState(database: Client, scope: RunScope) {
   const assignment = await database.query(
     `SELECT person_id, demonstration_id, role_id FROM demos_app.primary_demonstration_role_assignment
      WHERE demonstration_id = $1 AND person_id = $2 ORDER BY role_id`,
-    [scope.applicationId, scope.personId],
+    [scope.applicationId, scope.personId]
   );
   const history = await database.query(
     `SELECT revision_id FROM demos_app.primary_demonstration_role_assignment_history
      WHERE demonstration_id = $1 AND person_id = $2 ORDER BY revision_id`,
-    [scope.applicationId, scope.personId],
+    [scope.applicationId, scope.personId]
   );
   return { assignment: assignment.rows, history: history.rows };
 }
 
 async function assertDemonstrationGuardTrigger(
   database: Client,
-  applicationId: string,
+  applicationId: string
 ): Promise<void> {
   await database.query("BEGIN");
   try {
@@ -334,7 +334,7 @@ async function assertDemonstrationGuardTrigger(
     assert.equal(role.rows[0]?.current_user, "demos_data_fix");
     await assert.rejects(
       database.query("DELETE FROM demos_app.demonstration WHERE id = $1", [applicationId]),
-      /Cannot delete from demos_app\.demonstration table while the corresponding record is in demos_app\.application/,
+      /Cannot delete from demos_app\.demonstration table while the corresponding record is in demos_app\.application/
     );
   } finally {
     await database.query("ROLLBACK");
@@ -376,7 +376,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
       await withTimeout(
         rm(temporaryDirectory, { recursive: true, force: true }),
         CLEANUP_TIMEOUT_MS,
-        "data-fix fixture cleanup timed out",
+        "data-fix fixture cleanup timed out"
       );
     }
     assert.ok(!databaseErrored, "the integration database client must not emit a connection error");
@@ -387,7 +387,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
       await withTimeout(
         database.end(),
         CLEANUP_TIMEOUT_MS,
-        "integration database connection cleanup timed out",
+        "integration database connection cleanup timed out"
       );
     }
     assert.ok(!databaseErrored, "the integration database client must not emit a connection error");
@@ -400,7 +400,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
     const seedSql = await readFile(join(ROOT, "scripts/seed_demos_3362.sql"), "utf8");
     await database.query(seedSql);
     await expect(database.query(seedSql)).rejects.toThrow(
-      "A DEMOS-3362 application ID already exists",
+      "A DEMOS-3362 application ID already exists"
     );
 
     const fixDirectoryName = [
@@ -414,11 +414,11 @@ describe("data-fix disposable PostgreSQL integration", () => {
     const fixDirectory = join(ROOT, "server/src/data_fixes", fixDirectoryName);
     const forwardSql = await readFile(
       join(fixDirectory, "20261222_DEMOS-3362_federal_comment_period_michigan.sql"),
-      "utf8",
+      "utf8"
     );
     const reverseSql = await readFile(
       join(fixDirectory, "20261222_DEMOS-3362_revert_federal_comment_period_michigan.sql"),
-      "utf8",
+      "utf8"
     );
     const readFederalCommentDates = async () =>
       (
@@ -433,7 +433,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
            WHERE application_id = ANY($1::uuid[])
              AND date_type_id IN ('Federal Comment Period Start Date', 'Federal Comment Period End Date')
            ORDER BY application_id, date_type_id`,
-          [["eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8", "c318427e-7f22-41f1-ac75-cf02ae484e2e"]],
+          [["eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8", "c318427e-7f22-41f1-ac75-cf02ae484e2e"]]
         )
       ).rows;
 
@@ -465,7 +465,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
     try {
       await database.query(forwardSql);
       const forwardCount = await database.query<{ rows_affected: number }>(
-        "SELECT rows_affected FROM pg_temp.data_fix_result",
+        "SELECT rows_affected FROM pg_temp.data_fix_result"
       );
       expect(forwardCount.rows).toEqual([{ rows_affected: 4 }]);
       expect(await readFederalCommentDates()).toEqual([
@@ -484,7 +484,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
       await database.query("DROP TABLE pg_temp.data_fix_result");
       await database.query(reverseSql);
       const reverseCount = await database.query<{ rows_affected: number }>(
-        "SELECT rows_affected FROM pg_temp.data_fix_result",
+        "SELECT rows_affected FROM pg_temp.data_fix_result"
       );
       expect(reverseCount.rows).toEqual([{ rows_affected: 4 }]);
       expect(await readFederalCommentDates()).toEqual(originalDates);
@@ -508,7 +508,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
       config,
       fixtures.forwardPath,
       fixtures.forwardPath,
-      barrierId,
+      barrierId
     );
     const [applyResult, retryResult] = results;
     assert.equal(applyResult.code, 0, applyResult.output);
@@ -517,7 +517,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
     assert.equal(messages.filter((message) => message.startsWith("already applied:")).length, 1);
     assert.deepEqual(
       messages.filter((message) => message.startsWith("data fix failed")),
-      [],
+      []
     );
     const committed = await integrationState(database, scope);
     assert.equal(committed.application?.is_migrated_from_pmda, true);
@@ -528,13 +528,13 @@ describe("data-fix disposable PostgreSQL integration", () => {
       scope.forwardFileName,
       fixtures.forwardSql,
       scope.reverseFileName,
-      null,
+      null
     );
 
     const reverse = await runFix(
       join(temporaryDirectory, scope.reverseFileName),
       config,
-      APPLY_OPTIONS,
+      APPLY_OPTIONS
     );
     assert.equal(reverse.code, 0, reverse.output);
     assert.match(reverse.output, /applied:/);
@@ -547,14 +547,14 @@ describe("data-fix disposable PostgreSQL integration", () => {
       scope.forwardFileName,
       fixtures.forwardSql,
       scope.reverseFileName,
-      null,
+      null
     );
     assertLedgerRow(
       reversed,
       scope.reverseFileName,
       fixtures.reverseSql,
       null,
-      scope.forwardFileName,
+      scope.forwardFileName
     );
   });
 
@@ -583,7 +583,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
       config,
       fixtures.forwardPath,
       join(temporaryDirectory, scope.reverseFileName),
-      barrierId,
+      barrierId
     );
     const [forwardResult, reverseResult] = results;
     assert.equal(forwardResult.code, 0, forwardResult.output);
@@ -613,7 +613,7 @@ SELECT count(*) / 0 AS evidence_count FROM demos_app.application;
       const reverse = await runFix(
         join(temporaryDirectory, scope.reverseFileName),
         config,
-        options,
+        options
       );
       assert.equal(reverse.code, 1);
       assert.match(reverse.output, /matching forward data fix/);
@@ -630,12 +630,12 @@ SELECT count(*) / 0 AS evidence_count FROM demos_app.application;
       const reverse = await runFix(
         join(temporaryDirectory, scope.reverseFileName),
         config,
-        APPLY_OPTIONS,
+        APPLY_OPTIONS
       );
       assert.equal(reverse.code, 1);
       assert.match(
         reverse.output,
-        /data-fix pair is locked; retry after the current run completes/,
+        /data-fix pair is locked; retry after the current run completes/
       );
       assert.doesNotMatch(reverse.output, /55P03|postgresql:\/\//i);
       assert.deepEqual(await integrationState(database, scope), before);
@@ -662,7 +662,7 @@ SELECT count(*)::integer AS evidence_count FROM demos_app.application WHERE id =
     assert.match(result.output, /data fix failed during fix body/);
     assert.doesNotMatch(
       result.output,
-      /Cannot delete from demos_app\.demonstration|postgresql:\/\//i,
+      /Cannot delete from demos_app\.demonstration|postgresql:\/\//i
     );
     assert.deepEqual(await integrationState(database, scope), before);
     assert.deepEqual(await demonstrationState(database, scope.applicationId), demonstrationBefore);
@@ -745,10 +745,10 @@ WHERE id = ${applicationIdLiteral}
     await database.query(
       `INSERT INTO demos_app.users (id, person_type_id, cognito_subject, username, is_migrated_from_pmda, has_logged_in, updated_at)
        VALUES ($1, 'demos-cms-user', $2, $3, false, true, CURRENT_TIMESTAMP)`,
-      [scope.personId, randomUUID(), `synth-${scope.suffix}`],
+      [scope.personId, randomUUID(), `synth-${scope.suffix}`]
     );
     const statuses = await database.query<{ id: string }>(
-      "SELECT id FROM demos_app.reference_configuration_status ORDER BY id LIMIT 1",
+      "SELECT id FROM demos_app.reference_configuration_status ORDER BY id LIMIT 1"
     );
     assert.equal(statuses.rows.length, 1, "expected at least 1 reference_configuration_status row");
     const statusId = statuses.rows[0].id;
@@ -788,11 +788,11 @@ VALUES (${refConfigIdLit}, ${refIdLit}, '${statusId}');
     const countInserted = async () => {
       const refCount = await database.query<{ cnt: string }>(
         "SELECT count(*)::text AS cnt FROM demos_app.reference WHERE id = $1",
-        [refId],
+        [refId]
       );
       const cfgCount = await database.query<{ cnt: string }>(
         "SELECT count(*)::text AS cnt FROM demos_app.reference_configuration WHERE id = $1",
-        [refConfigId],
+        [refConfigId]
       );
       return { ref: Number(refCount.rows[0]?.cnt), cfg: Number(cfgCount.rows[0]?.cnt) };
     };
