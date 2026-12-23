@@ -21,7 +21,7 @@ BEGIN
     WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
       AND date_type_id = 'State Application Submitted Date'
       AND date_value = '2024-11-22 00:00:00-05'::timestamptz
-      AND is_migrated_from_pmda = false;
+    AND is_migrated_from_pmda = true;
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected <> 1 THEN

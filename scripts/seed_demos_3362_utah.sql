@@ -48,7 +48,7 @@ BEGIN
         '2026-06-30 00:00:00-04'::timestamptz,
         CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP,
-        false
+        true
     );
 END
 $$;

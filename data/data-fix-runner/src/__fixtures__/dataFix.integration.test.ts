@@ -423,15 +423,19 @@ describe("data-fix disposable PostgreSQL integration", () => {
     );
     const readSubmittedDate = async () =>
       (
-        await database.query<{ utc_time: string }>(
-          `SELECT to_char(date_value AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.MS') AS utc_time
+        await database.query<{ utc_time: string; is_migrated_from_pmda: boolean }>(
+          `SELECT to_char(date_value AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.MS') AS utc_time,
+                  is_migrated_from_pmda
            FROM demos_app.application_date
            WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
              AND date_type_id = 'State Application Submitted Date'`
         )
-      ).rows[0]?.utc_time;
+      ).rows[0];
 
-    expect(await readSubmittedDate()).toBe("2026-06-30 04:00:00.000");
+    expect(await readSubmittedDate()).toEqual({
+      utc_time: "2026-06-30 04:00:00.000",
+      is_migrated_from_pmda: true,
+    });
 
     await database.query("BEGIN");
     try {
@@ -440,7 +444,10 @@ describe("data-fix disposable PostgreSQL integration", () => {
         "SELECT rows_affected FROM pg_temp.data_fix_result"
       );
       expect(forwardCount.rows).toEqual([{ rows_affected: 1 }]);
-      expect(await readSubmittedDate()).toBe("2024-11-22 05:00:00.000");
+      expect(await readSubmittedDate()).toEqual({
+        utc_time: "2024-11-22 05:00:00.000",
+        is_migrated_from_pmda: true,
+      });
 
       await database.query("DROP TABLE pg_temp.data_fix_result");
       await database.query(reverseSql);
@@ -448,7 +455,10 @@ describe("data-fix disposable PostgreSQL integration", () => {
         "SELECT rows_affected FROM pg_temp.data_fix_result"
       );
       expect(reverseCount.rows).toEqual([{ rows_affected: 1 }]);
-      expect(await readSubmittedDate()).toBe("2026-06-30 04:00:00.000");
+      expect(await readSubmittedDate()).toEqual({
+        utc_time: "2026-06-30 04:00:00.000",
+        is_migrated_from_pmda: true,
+      });
     } finally {
       await database.query("ROLLBACK");
     }
