@@ -1,7 +1,42 @@
 import { hasSqlDetails, parse, parsePlPgSQL, parseSync } from "libpg-query";
-import type { ColumnRef, FuncCall, Node, ParseResult, SelectStmt } from "@pgsql/types";
+import type { ColumnRef, FuncCall, InsertStmt, Node, ParseResult, RangeVar, SelectStmt, UpdateStmt } from "@pgsql/types";
 
 export type DataFixRunner = "demosdfx" | "psql";
+
+export type DataFixGuardCode = "empty_parent_insert" | "never_populated_update";
+
+export interface DataFixGuardRecord {
+  code: DataFixGuardCode;
+  table: string;
+  target: string;
+  count: number;
+}
+
+const GUARD_TOKEN_REGEX =
+  /^(empty_parent_insert|never_populated_update):(demos_app\.[a-z_][a-z0-9_]*)\(([a-z_][a-z0-9_]*(?:\+[a-z_][a-z0-9_]*)*)\)=(\d+)$/;
+
+export function formatGuardToken(record: DataFixGuardRecord): string {
+  return `${record.code}:${record.table}(${record.target})=${record.count}`;
+}
+
+export function parseGuardToken(raw: string): DataFixGuardRecord {
+  const trimmed = raw.trim();
+  const match = GUARD_TOKEN_REGEX.exec(trimmed);
+  if (!match) {
+    throw new Error(`allow_guards entry is invalid: ${trimmed || "<empty>"}`);
+  }
+  const [, code, table, target, countRaw] = match;
+  const count = Number(countRaw);
+  if (!Number.isSafeInteger(count) || count <= 0) {
+    throw new Error(`allow_guards entry is invalid: ${trimmed}`);
+  }
+  return {
+    code: code as DataFixGuardCode,
+    table,
+    target,
+    count,
+  };
+}
 
 export type DataFixHeader = {
   ticket: string;
@@ -16,6 +51,7 @@ export type DataFixHeader = {
   mappingSha256?: string;
   runner: DataFixRunner;
   requiresMigration?: string;
+  allowGuards: DataFixGuardRecord[];
 };
 
 const HEADER_LINE = /^--\s*([a-z][a-z0-9_]*)\s*:\s*(.*?)\s*$/;
@@ -24,7 +60,19 @@ const SQL_FILE_NAME = /^[^/\\]+\.sql$/;
 export const FOLDER_NAME = /^[^/\\]+$/;
 
 const REQUIRED_KEYS = ["ticket", "author", "data_owner", "environments", "expected_rows", "source", "reverse"];
-const HEADER_KEYS = [...REQUIRED_KEYS, "override", "mapping_sha256", "reverses", "runner", "requires_migration"];
+const HEADER_KEYS = [
+  ...REQUIRED_KEYS,
+  "override",
+  "mapping_sha256",
+  "reverses",
+  "runner",
+  "requires_migration",
+  "allow_guards",
+];
+
+const LEGACY_UNGUARDED_FIXES = new Set([
+  "20261112_DEMOS-3173_reference_material_insert.sql",
+]);
 
 const DO_BODY_STATEMENTS: Record<string, string> = {
   SelectStmt: "SELECT",
@@ -123,6 +171,19 @@ export function parseHeader(sql: string): DataFixHeader {
     "requires_migration must be a migration folder name",
   );
 
+  const allowGuards: DataFixGuardRecord[] = [];
+  const allowGuardsRaw = values.get("allow_guards");
+  if (allowGuardsRaw !== undefined) {
+    const seen = new Set<string>();
+    for (const part of allowGuardsRaw.split(",")) {
+      const record = parseGuardToken(part);
+      const key = `${record.code}:${record.table}(${record.target})`;
+      ensure(!seen.has(key), `duplicate allow_guards target: ${key}`);
+      seen.add(key);
+      allowGuards.push(record);
+    }
+  }
+
   return {
     ticket: values.get("ticket")!,
     author: values.get("author")!,
@@ -136,6 +197,7 @@ export function parseHeader(sql: string): DataFixHeader {
     mappingSha256: values.get("mapping_sha256"),
     runner,
     requiresMigration,
+    allowGuards,
   };
 }
 
@@ -215,11 +277,12 @@ function isPlpgsqlDo(statement: Node): boolean {
   return language === undefined || stringValues(language)[0] === "plpgsql";
 }
 
-type DoBodyLintResult = { problems: string[]; strings: string[] };
+type DoBodyLintResult = { problems: string[]; strings: string[]; stmts: Node[] };
 
 async function lintDoBodies(sql: string): Promise<DoBodyLintResult> {
   const problems: string[] = [];
   const strings: string[] = [];
+  const stmts: Node[] = [];
   try {
     walk(await parsePlPgSQL(sql), (key, value) => {
       if (["PLpgSQL_stmt_dynexecute", "PLpgSQL_stmt_dynfors", "dynquery"].includes(key)) {
@@ -233,6 +296,7 @@ async function lintDoBodies(sql: string): Promise<DoBodyLintResult> {
         const { query, parseMode } = value as { query: string; parseMode?: number };
         const embedded = parseMode === 0 ? query : `SELECT ${query.replace(":=", "=")}`;
         for (const stmt of statementsOf(parseSync(embedded))) {
+          stmts.push(stmt);
           strings.push(...stringValues(stmt));
           const rejected = rejectedStatement(stmt, DO_BODY_STATEMENTS);
           if (rejected !== undefined) {
@@ -244,9 +308,9 @@ async function lintDoBodies(sql: string): Promise<DoBodyLintResult> {
       }
     });
   } catch (error) {
-    return { problems: [parseError(sql, error)], strings };
+    return { problems: [parseError(sql, error)], strings, stmts };
   }
-  return { problems, strings };
+  return { problems, strings, stmts };
 }
 
 function isDataFixResultTable(node: Node): boolean {
@@ -255,6 +319,154 @@ function isDataFixResultTable(node: Node): boolean {
   }
   const { relation } = node.CreateStmt;
   return relation?.relname === "data_fix_result" && relation.relpersistence === "t";
+}
+
+function isDataFixGuardTable(node: Node): boolean {
+  if (!("CreateStmt" in node)) {
+    return false;
+  }
+  const { relation } = node.CreateStmt;
+  return relation?.relname === "data_fix_guard" && relation.relpersistence === "t";
+}
+
+const REQUIRED_GUARD_COLUMNS = ["code", "table_name", "target", "affected_rows"];
+
+function hasValidDataFixGuardTable(statements: Node[]): boolean {
+  return statements.some((stmt) => {
+    if (!isDataFixGuardTable(stmt) || !("CreateStmt" in stmt)) {
+      return false;
+    }
+    const cols = new Set<string>();
+    for (const elt of stmt.CreateStmt.tableElts ?? []) {
+      if ("ColumnDef" in elt && elt.ColumnDef.colname !== undefined) {
+        cols.add(elt.ColumnDef.colname);
+      }
+    }
+    return REQUIRED_GUARD_COLUMNS.every((col) => cols.has(col));
+  });
+}
+
+function isTempContractTarget(rel: RangeVar | undefined, name: "data_fix_result" | "data_fix_guard"): boolean {
+  return rel?.relname === name && (rel.schemaname === undefined || rel.schemaname === "pg_temp");
+}
+
+function isColumnRefNamed(node: Node | undefined, colName: string): boolean {
+  if (node === undefined || !("ColumnRef" in node)) {
+    return false;
+  }
+  const fields = node.ColumnRef.fields ?? [];
+  if (fields.length === 0) {
+    return false;
+  }
+  const last = fields.at(-1)!;
+  return "String" in last && last.String.sval === colName;
+}
+
+function isNullConst(node: Node | undefined): boolean {
+  return node !== undefined && "A_Const" in node && node.A_Const.isnull === true;
+}
+
+function collectAndConjuncts(whereClause: Node | undefined): Node[] {
+  if (whereClause === undefined) {
+    return [];
+  }
+  if ("BoolExpr" in whereClause && whereClause.BoolExpr.boolop === "AND_EXPR") {
+    return (whereClause.BoolExpr.args ?? []).flatMap((arg) => collectAndConjuncts(arg));
+  }
+  return [whereClause];
+}
+
+function isColumnPinnedNonNull(whereClause: Node | undefined, colName: string): boolean {
+  for (const conjunct of collectAndConjuncts(whereClause)) {
+    if (
+      "NullTest" in conjunct &&
+      conjunct.NullTest.nulltesttype === "IS_NOT_NULL" &&
+      isColumnRefNamed(conjunct.NullTest.arg, colName)
+    ) {
+      return true;
+    }
+    if ("A_Expr" in conjunct) {
+      const expr = conjunct.A_Expr;
+      if (expr.kind === "AEXPR_OP") {
+        const op = (expr.name ?? []).map((n) => ("String" in n ? n.String.sval : undefined)).at(-1);
+        if (op === "=") {
+          if (isColumnRefNamed(expr.lexpr, colName) && expr.rexpr !== undefined && !isNullConst(expr.rexpr)) {
+            return true;
+          }
+          if (isColumnRefNamed(expr.rexpr, colName) && expr.lexpr !== undefined && !isNullConst(expr.lexpr)) {
+            return true;
+          }
+        }
+      } else if (expr.kind === "AEXPR_IN" && isColumnRefNamed(expr.lexpr, colName)) {
+        const items =
+          expr.rexpr !== undefined && "List" in expr.rexpr ? (expr.rexpr.List.items ?? []) : [];
+        if (items.length > 0 && !items.some((item) => isNullConst(item))) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function lintGuardContract(statements: Node[], doStmts: Node[]): string[] {
+  const allStatements = [...statements, ...doStmts];
+  const insertStmts: InsertStmt[] = [];
+  const updateStmts: UpdateStmt[] = [];
+  walk(allStatements, (key, value) => {
+    if (key === "InsertStmt" && value !== null && typeof value === "object") {
+      insertStmts.push(value as InsertStmt);
+    } else if (key === "UpdateStmt" && value !== null && typeof value === "object") {
+      updateStmts.push(value as UpdateStmt);
+    }
+  });
+
+  let requiresEmptyParentGuard = false;
+  let requiresNeverPopulatedGuard = false;
+  const guardInsertCodes = new Set<string>();
+
+  for (const ins of insertStmts) {
+    if (isTempContractTarget(ins.relation, "data_fix_guard")) {
+      for (const s of stringValues(ins)) {
+        guardInsertCodes.add(s);
+      }
+      continue;
+    }
+    if (isTempContractTarget(ins.relation, "data_fix_result")) {
+      continue;
+    }
+    requiresEmptyParentGuard = true;
+    if (ins.onConflictClause?.action === "ONCONFLICT_UPDATE") {
+      requiresNeverPopulatedGuard = true;
+    }
+  }
+
+  for (const upd of updateStmts) {
+    const modifiedCols = (upd.targetList ?? [])
+      .map((target) => ("ResTarget" in target ? target.ResTarget.name : undefined))
+      .filter((name): name is string => name !== undefined && name !== "updated_at");
+    if (modifiedCols.some((col) => !isColumnPinnedNonNull(upd.whereClause, col))) {
+      requiresNeverPopulatedGuard = true;
+    }
+  }
+
+  const problems: string[] = [];
+  if (!requiresEmptyParentGuard && !requiresNeverPopulatedGuard) {
+    return problems;
+  }
+
+  const hasGuardTable = hasValidDataFixGuardTable(statements);
+  if (requiresEmptyParentGuard && (!hasGuardTable || !guardInsertCodes.has("empty_parent_insert"))) {
+    problems.push(
+      "INSERT/UPSERT fix must declare data_fix_guard and record empty_parent_insert checks (use demosdfx generate or runner: psql)",
+    );
+  }
+  if (requiresNeverPopulatedGuard && (!hasGuardTable || !guardInsertCodes.has("never_populated_update"))) {
+    problems.push(
+      "UPDATE/UPSERT with unpinned columns must declare data_fix_guard and record never_populated_update checks (use demosdfx generate or runner: psql)",
+    );
+  }
+  return problems;
 }
 
 function parseError(sql: string, error: unknown): string {
@@ -566,7 +778,10 @@ function lintEvidenceSelect(select: SelectStmt): string[] {
   return problems;
 }
 
-async function lintDemosdfxBody(sql: string): Promise<string[]> {
+async function lintDemosdfxBody(
+  sql: string,
+  opts: { fileName: string; isReversal: boolean },
+): Promise<string[]> {
   let statements: Node[];
   try {
     statements = statementsOf(await parse(sql));
@@ -578,7 +793,7 @@ async function lintDemosdfxBody(sql: string): Promise<string[]> {
   const strings: string[] = [];
   for (const stmt of statements) {
     const rejected = rejectedStatement(stmt, TOP_LEVEL_STATEMENTS);
-    if (rejected !== undefined && !isDataFixResultTable(stmt)) {
+    if (rejected !== undefined && !isDataFixResultTable(stmt) && !isDataFixGuardTable(stmt)) {
       problems.push(
         `top-level ${rejected} is not allowed; use only ${Object.values(TOP_LEVEL_STATEMENTS).join(", ")} and CREATE TEMPORARY TABLE data_fix_result`,
       );
@@ -597,6 +812,9 @@ async function lintDemosdfxBody(sql: string): Promise<string[]> {
   }
   if (!statements.some(isDataFixResultTable)) {
     problems.push("missing CREATE TEMPORARY TABLE data_fix_result");
+  }
+  if (!opts.isReversal && !LEGACY_UNGUARDED_FIXES.has(opts.fileName)) {
+    problems.push(...lintGuardContract(statements, doBodyLint.stmts));
   }
   const lastStatement = statements.at(-1);
   if (lastStatement === undefined || !("SelectStmt" in lastStatement)) {
@@ -633,7 +851,7 @@ export async function lintFile(fileName: string, sql: string, dir: string[], mig
     if (header.requiresMigration !== undefined && !migrations.includes(header.requiresMigration)) {
       problems.push(`requires_migration ${header.requiresMigration} is not a folder in server/src/model/migrations`);
     }
-    problems.push(...(await lintDemosdfxBody(sql)));
+    problems.push(...(await lintDemosdfxBody(sql, { fileName, isReversal: header.reverses !== undefined })));
   }
   return problems;
 }

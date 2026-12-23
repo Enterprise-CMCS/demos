@@ -238,6 +238,7 @@ describe("dataFix", () => {
     writeFix(sql);
     fs.writeFileSync(path.join(tempDir, DEMOSDFX_REVERSE), reverseSql);
     vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     client = new Client();
     normalQuery = async (query: string) => {
@@ -259,6 +260,9 @@ describe("dataFix", () => {
       }
       if (query === "SELECT current_user") {
         return { rows: [{ current_user: "demos_data_fix" }] };
+      }
+      if (query.includes("to_regclass('pg_temp.data_fix_guard')")) {
+        return { rows: [{ exists: false }] };
       }
       return { rows: [] };
     };
@@ -308,6 +312,7 @@ describe("dataFix", () => {
       "SET LOCAL transaction_timeout = 0",
       "SELECT rows_affected FROM pg_temp.data_fix_result",
       "SELECT current_user",
+      /to_regclass\('pg_temp\.data_fix_guard'\)/,
       "SET CONSTRAINTS ALL IMMEDIATE",
       "RESET ROLE",
       "ROLLBACK",
@@ -335,6 +340,7 @@ describe("dataFix", () => {
       mode: "dry-run",
       outcome: "rolled-back",
       rowsAffected: 2,
+      guards: [],
       failurePhase: null,
       rollbackStatus: "acknowledged",
       cleanupStatus: "succeeded",
@@ -356,6 +362,7 @@ describe("dataFix", () => {
       "SET LOCAL transaction_timeout = 0",
       "SELECT rows_affected FROM pg_temp.data_fix_result",
       "SELECT current_user",
+      /to_regclass\('pg_temp\.data_fix_guard'\)/,
       "SET CONSTRAINTS ALL IMMEDIATE",
       "RESET ROLE",
       /INSERT INTO demos_app\.data_fix_log/,
@@ -638,6 +645,157 @@ describe("dataFix", () => {
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("synthetic-password");
     expect(client.removeListener).toHaveBeenCalledWith("notice", noticeHandler);
     expect(client.end).toHaveBeenCalledOnce();
+  });
+
+  test("should warn and roll back on dry-run when guard rows are present", async () => {
+    const resultFile = path.join(tempDir, "data-fix-result.json");
+    mockQuery((query: string) => {
+      if (query.includes("to_regclass('pg_temp.data_fix_guard')")) {
+        return Promise.resolve({ rows: [{ exists: true }] });
+      }
+      if (query.includes("FROM pg_temp.data_fix_guard")) {
+        return Promise.resolve({
+          rows: [
+            {
+              code: "empty_parent_insert",
+              table_name: "demos_app.application_date",
+              target: "application_id",
+              count: 2,
+            },
+          ],
+        });
+      }
+      return normalQuery(query);
+    });
+
+    expect(await run({ apply: false, ciResultFile: resultFile })).toEqual(0);
+    expect(console.warn).toHaveBeenCalledWith(
+      "guard warning: empty_parent_insert:demos_app.application_date(application_id)=2 (allowed: 0)",
+    );
+    expect(statements()).toContain("ROLLBACK");
+    expect(statements()).not.toContain("COMMIT");
+    expect(JSON.parse(fs.readFileSync(resultFile, "utf8"))).toMatchObject({
+      outcome: "rolled-back",
+      guards: [
+        {
+          code: "empty_parent_insert",
+          table: "demos_app.application_date",
+          target: "application_id",
+          count: 2,
+        },
+      ],
+    });
+  });
+
+  test("should block apply without matching allow_guards and roll back during guard check", async () => {
+    const resultFile = path.join(tempDir, "data-fix-result.json");
+    mockQuery((query: string) => {
+      if (query.includes("to_regclass('pg_temp.data_fix_guard')")) {
+        return Promise.resolve({ rows: [{ exists: true }] });
+      }
+      if (query.includes("FROM pg_temp.data_fix_guard")) {
+        return Promise.resolve({
+          rows: [
+            {
+              code: "empty_parent_insert",
+              table_name: "demos_app.application_date",
+              target: "application_id",
+              count: 2,
+            },
+          ],
+        });
+      }
+      return normalQuery(query);
+    });
+
+    expect(await run({ ...applyOptions, ciResultFile: resultFile })).toEqual(1);
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("guard blocked apply: unacknowledged guard(s): empty_parent_insert:demos_app.application_date(application_id)=2"),
+    );
+    expect(statements()).toContain("ROLLBACK");
+    expect(statements()).not.toContain("COMMIT");
+    expect(JSON.parse(fs.readFileSync(resultFile, "utf8"))).toMatchObject({
+      outcome: "failed",
+      failurePhase: "guard check",
+      rollbackStatus: "acknowledged",
+    });
+  });
+
+  test.each([
+    ["different table", "empty_parent_insert:demos_app.deliverable(application_id)=2"],
+    ["different target", "empty_parent_insert:demos_app.application_date(date_type_id)=2"],
+    ["wrong count", "empty_parent_insert:demos_app.application_date(application_id)=1"],
+  ])("should block apply when allow_guards has %s", async (_label, allowGuards) => {
+    const guardedSql = sql.replace(
+      /^(-- reverse:\s+.*)$/m,
+      `$1\n-- allow_guards:       ${allowGuards}`,
+    );
+    writeFix(guardedSql);
+    mockQuery((query: string) => {
+      if (query === guardedSql) {
+        return Promise.resolve([
+          { command: "UPDATE", rows: [] },
+          { command: "SELECT", rows: [{ remaining_old_rows: "0" }] },
+        ]);
+      }
+      if (query.includes("to_regclass('pg_temp.data_fix_guard')")) {
+        return Promise.resolve({ rows: [{ exists: true }] });
+      }
+      if (query.includes("FROM pg_temp.data_fix_guard")) {
+        return Promise.resolve({
+          rows: [
+            {
+              code: "empty_parent_insert",
+              table_name: "demos_app.application_date",
+              target: "application_id",
+              count: 2,
+            },
+          ],
+        });
+      }
+      return normalQuery(query);
+    });
+
+    expect(await run(applyOptions)).toEqual(1);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("guard blocked apply"));
+    expect(statements()).toContain("ROLLBACK");
+    expect(statements()).not.toContain("COMMIT");
+  });
+
+  test("should commit apply when allow_guards matches exact guard key and count", async () => {
+    const guardedSql = sql.replace(
+      /^(-- reverse:\s+.*)$/m,
+      "$1\n-- allow_guards:       empty_parent_insert:demos_app.application_date(application_id)=2",
+    );
+    writeFix(guardedSql);
+    mockQuery((query: string) => {
+      if (query === guardedSql) {
+        return Promise.resolve([
+          { command: "UPDATE", rows: [] },
+          { command: "SELECT", rows: [{ remaining_old_rows: "0" }] },
+        ]);
+      }
+      if (query.includes("to_regclass('pg_temp.data_fix_guard')")) {
+        return Promise.resolve({ rows: [{ exists: true }] });
+      }
+      if (query.includes("FROM pg_temp.data_fix_guard")) {
+        return Promise.resolve({
+          rows: [
+            {
+              code: "empty_parent_insert",
+              table_name: "demos_app.application_date",
+              target: "application_id",
+              count: 2,
+            },
+          ],
+        });
+      }
+      return normalQuery(query);
+    });
+
+    expect(await run(applyOptions)).toEqual(0);
+    expect(statements().at(-1)).toEqual("COMMIT");
+    expect(statements()).not.toContain("ROLLBACK");
   });
 });
 

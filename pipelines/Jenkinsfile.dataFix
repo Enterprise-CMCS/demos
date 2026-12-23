@@ -75,7 +75,7 @@ def resolveDataFixPath(String fileName, String folder = '') {
 def summarizeDataFixResult(String contents, String environment, String fileName, String mode, int exitStatus) {
   def failure = { String phase ->
     [
-      outcome: mode == 'apply' ? 'unknown' : 'failed', rowsAffected: null, failurePhase: [phase],
+      outcome: mode == 'apply' ? 'unknown' : 'failed', rowsAffected: null, guards: null, failurePhase: [phase],
       rollbackStatus: null, cleanupStatus: null, trusted: false
     ]
   }
@@ -86,7 +86,7 @@ def summarizeDataFixResult(String contents, String environment, String fileName,
   if (contents == null) {
     return failure('runner result missing')
   }
-  if (contents.length() > 2048) {
+  if (contents.length() > 8192) {
     return failure('invalid runner result')
   }
 
@@ -98,7 +98,7 @@ def summarizeDataFixResult(String contents, String environment, String fileName,
   }
   def expectedFields = [
     'version', 'environment', 'filename', 'mode', 'outcome', 'rowsAffected',
-    'failurePhase', 'rollbackStatus', 'cleanupStatus'
+    'guards', 'failurePhase', 'rollbackStatus', 'cleanupStatus'
   ] as Set
   if (!(result instanceof Map) || result.keySet() != expectedFields ||
       !(result.version instanceof Number) || result.version.toString() != '1' ||
@@ -108,12 +108,35 @@ def summarizeDataFixResult(String contents, String environment, String fileName,
 
   def phases = [
     'validation', 'database connection', 'schema gate', 'ledger check', 'transaction setup',
-    'pair lock', 'fix body', 'deferred constraints', 'ledger insert', 'commit', 'rollback', 'connection close'
+    'pair lock', 'fix body', 'guard check', 'deferred constraints', 'ledger insert', 'commit', 'rollback', 'connection close'
   ] as Set
   def outcomes = ['rolled-back', 'no-op', 'committed', 'failed', 'unknown'] as Set
   def rollbackStatuses = ['not-started', 'acknowledged', 'failed', 'unconfirmed'] as Set
   def cleanupStatuses = ['not-needed', 'succeeded', 'failed'] as Set
   def rowsAffected = result.rowsAffected == null ? null : safeDataFixCount(result.rowsAffected)
+  def guards = null
+  if (result.guards != null) {
+    if (!(result.guards instanceof List) || result.guards.size() > 50) {
+      return failure('invalid runner result')
+    }
+    def expectedGuardFields = ['code', 'table', 'target', 'count'] as Set
+    def guardCodes = ['empty_parent_insert', 'never_populated_update'] as Set
+    def parsedGuards = []
+    for (def g : result.guards) {
+      if (!(g instanceof Map) || g.keySet() != expectedGuardFields ||
+          !(g.code in guardCodes) ||
+          !(g.table instanceof String) || !(g.table ==~ /^demos_app\.[a-z_][a-z0-9_]*$/) ||
+          !(g.target instanceof String) || !(g.target ==~ /^[a-z_][a-z0-9_]*(?:\+[a-z_][a-z0-9_]*)*$/)) {
+        return failure('invalid runner result')
+      }
+      def guardCount = safeDataFixCount(g.count)
+      if (guardCount == null || guardCount <= 0L) {
+        return failure('invalid runner result')
+      }
+      parsedGuards << [code: g.code, table: g.table, target: g.target, count: guardCount]
+    }
+    guards = parsedGuards
+  }
   if (!(result.outcome in outcomes) ||
       (result.rowsAffected != null && rowsAffected == null) ||
       (result.failurePhase != null && !(result.failurePhase in phases)) ||
@@ -130,6 +153,7 @@ def summarizeDataFixResult(String contents, String environment, String fileName,
       return [
         outcome: rolledBack ? 'rolled back' : 'already applied',
         rowsAffected: rowsAffected,
+        guards: guards,
         failurePhase: [],
         rollbackStatus: result.rollbackStatus,
         cleanupStatus: result.cleanupStatus,
@@ -156,6 +180,7 @@ def summarizeDataFixResult(String contents, String environment, String fileName,
     return [
       outcome: 'failed',
       rowsAffected: rowsAffected,
+      guards: guards,
       failurePhase: failurePhases,
       rollbackStatus: result.rollbackStatus,
       cleanupStatus: result.cleanupStatus,
@@ -176,7 +201,7 @@ def summarizeDataFixResult(String contents, String environment, String fileName,
         operationalFailures << 'runner exit status'
       }
       return [
-        outcome: 'committed', rowsAffected: rowsAffected, failurePhase: operationalFailures,
+        outcome: 'committed', rowsAffected: rowsAffected, guards: guards, failurePhase: operationalFailures,
         rollbackStatus: result.rollbackStatus, cleanupStatus: result.cleanupStatus, trusted: true
       ]
     }
@@ -190,7 +215,7 @@ def summarizeDataFixResult(String contents, String environment, String fileName,
       operationalFailures << 'runner exit status'
     }
     return [
-      outcome: 'already applied', rowsAffected: 0, failurePhase: operationalFailures,
+      outcome: 'already applied', rowsAffected: 0, guards: guards, failurePhase: operationalFailures,
       rollbackStatus: result.rollbackStatus, cleanupStatus: result.cleanupStatus, trusted: true
     ]
   }
@@ -204,7 +229,7 @@ def summarizeDataFixResult(String contents, String environment, String fileName,
       failurePhases << 'connection close'
     }
     return [
-      outcome: result.outcome, rowsAffected: rowsAffected, failurePhase: failurePhases,
+      outcome: result.outcome, rowsAffected: rowsAffected, guards: guards, failurePhase: failurePhases,
       rollbackStatus: result.rollbackStatus, cleanupStatus: result.cleanupStatus, trusted: true
     ]
   }
@@ -212,6 +237,9 @@ def summarizeDataFixResult(String contents, String environment, String fileName,
 }
 
 def reportDataFixSummary(Map summary, int exitStatus) {
+  (summary.guards ?: []).each { g ->
+    echo "Guard warning: ${g.code}:${g.table}(${g.target})=${g.count}"
+  }
   if (summary.outcome == 'rolled back') {
     echo "Dry run rolled back successfully; aggregate rows affected: ${summary.rowsAffected}"
     return
@@ -232,7 +260,7 @@ def reportDataFixSummary(Map summary, int exitStatus) {
       echo 'Data-fix runner result is missing'
     } else if (phase == 'runner exit status') {
       echo "Data-fix runner exited with status ${exitStatus}"
-    } else if (phase in ['validation', 'database connection', 'schema gate', 'ledger check', 'transaction setup', 'pair lock', 'fix body', 'deferred constraints', 'ledger insert', 'commit']) {
+    } else if (phase in ['validation', 'database connection', 'schema gate', 'ledger check', 'transaction setup', 'pair lock', 'fix body', 'guard check', 'deferred constraints', 'ledger insert', 'commit']) {
       echo "Data-fix runner failed during ${phase}"
     } else {
       echo 'Data-fix runner failed with an incomplete or invalid result'
@@ -290,6 +318,9 @@ def dataFixAuditComment(Map summary, String environment, String fileName, String
   }
   if (summary.cleanupStatus) {
     details << "Connection cleanup: ${summary.cleanupStatus}"
+  }
+  if (summary.guards) {
+    details << "Guards acknowledged: ${summary.guards.collect { "${it.code}:${it.table}(${it.target})=${it.count}" }.join(', ')}"
   }
   return details.join('\n')
 }
@@ -523,7 +554,7 @@ def reportDataFixApplySummary(Map summary, int exitStatus) {
       echo 'Database connection cleanup failed after the recorded outcome'
     } else if (phase == 'runner exit status') {
       echo "Data-fix runner exited with status ${exitStatus} after recording the outcome"
-    } else if (phase in ['validation', 'database connection', 'schema gate', 'ledger check', 'transaction setup', 'pair lock', 'fix body', 'deferred constraints', 'ledger insert', 'commit', 'rollback']) {
+    } else if (phase in ['validation', 'database connection', 'schema gate', 'ledger check', 'transaction setup', 'pair lock', 'fix body', 'guard check', 'deferred constraints', 'ledger insert', 'commit', 'rollback']) {
       echo "Data-fix runner failed during ${phase}"
     } else {
       echo 'Data-fix runner reported an incomplete or invalid operation'
