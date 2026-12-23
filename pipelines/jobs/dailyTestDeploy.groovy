@@ -17,6 +17,10 @@ H 5 * * *''')
     numToKeep(7)
   }
 
+  parameters {
+    booleanParam(name: 'VALIDATE_STATE', defaultValue: true, description: 'Validate that the main branch is in a successful state before deploying')
+  }
+
   definition {
     cpsScm {
       scm {

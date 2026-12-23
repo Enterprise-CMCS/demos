@@ -17,10 +17,6 @@ pipeline {
     STAGE = "test"
   }
 
-  parameters {
-    booleanParam(name: 'VALIDATE_STATE', defaultValue: true, description: 'Validate that the main branch is in a successful state before deploying')
-  }
-
   stages {
     stage('Validate branch state') {
       when {
