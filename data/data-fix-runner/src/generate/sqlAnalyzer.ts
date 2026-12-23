@@ -15,7 +15,7 @@ import type {
   UpdateStmt,
 } from "@pgsql/types";
 
-import { findBannedStrings } from "../dataFixFile";
+import { REJECTED_STATEMENTS, findBannedStrings, stringValues } from "../dataFixFile";
 import type {
   AnalyzedDeleteStatement,
   AnalyzedInsertStatement,
@@ -24,16 +24,7 @@ import type {
 } from "./types";
 
 const REJECTED_STATEMENT_LABELS: Record<string, string> = {
-  TransactionStmt: "transaction control (BEGIN, COMMIT, ROLLBACK, SAVEPOINT)",
-  VariableSetStmt: "SET/RESET",
-  AlterTableStmt: "ALTER TABLE",
-  DropStmt: "DROP",
-  TruncateStmt: "TRUNCATE",
-  GrantStmt: "GRANT/REVOKE",
-  CopyStmt: "COPY",
-  CreateStmt: "CREATE TABLE",
-  CreateFunctionStmt: "CREATE FUNCTION",
-  LockStmt: "LOCK",
+  ...REJECTED_STATEMENTS,
   DoStmt: "DO",
   SelectStmt: "SELECT",
 };
@@ -58,21 +49,6 @@ const PG_CATALOG_TYPE_ALIASES: Record<string, string> = {
   json: "json",
   jsonb: "jsonb",
 };
-
-function collectAstStrings(node: unknown, out: string[] = []): string[] {
-  if (typeof node === "string") {
-    out.push(node);
-  } else if (Array.isArray(node)) {
-    for (const item of node) {
-      collectAstStrings(item, out);
-    }
-  } else if (node !== null && typeof node === "object") {
-    for (const value of Object.values(node)) {
-      collectAstStrings(value, out);
-    }
-  }
-  return out;
-}
 
 function hasPsqlMetaCommand(sql: string): boolean {
   return sql.split(/\r?\n/).some((line) => /^\s*\\[a-zA-Z!?]/.test(line));
@@ -119,13 +95,16 @@ function renderTypeName(typeName: TypeName): string | null {
   return baseType;
 }
 
+export function formatSqlString(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
 function renderAConst(aConst: A_Const): string | null {
   if (aConst.isnull) {
     return "NULL";
   }
   if (aConst.sval !== undefined) {
-    const escaped = (aConst.sval.sval ?? "").replaceAll("'", "''");
-    return `'${escaped}'`;
+    return formatSqlString(aConst.sval.sval ?? "");
   }
   if (aConst.ival !== undefined) {
     return String(aConst.ival.ival ?? 0);
@@ -294,7 +273,45 @@ function analyzeWhereClause(whereClause: Node | undefined, tableName: string, al
   return { predicates, hasComplexWhere };
 }
 
+const DATA_MODIFYING_STMT_KEYS: Record<string, true> = {
+  InsertStmt: true,
+  UpdateStmt: true,
+  DeleteStmt: true,
+  MergeStmt: true,
+};
+
+function containsDataModifyingStmt(node: unknown): boolean {
+  if (Array.isArray(node)) {
+    return node.some((item) => containsDataModifyingStmt(item));
+  }
+  if (!node || typeof node !== "object") {
+    return false;
+  }
+  for (const key in node) {
+    if (!Object.hasOwn(node, key)) {
+      continue;
+    }
+    if (Object.hasOwn(DATA_MODIFYING_STMT_KEYS, key)) {
+      return true;
+    }
+    const value = (node as Record<string, unknown>)[key];
+    if (value !== null && typeof value === "object" && containsDataModifyingStmt(value)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function assertNoDataModifyingCte(withClause: unknown): void {
+  if (withClause && containsDataModifyingStmt(withClause)) {
+    throw new Error(
+      "data-modifying CTEs (INSERT, UPDATE, DELETE, or MERGE inside WITH) are not supported by demosdfx generate; split into separate top-level statements or use runner: psql",
+    );
+  }
+}
+
 function analyzeUpdate(stmt: UpdateStmt, rawSql: string): AnalyzedUpdateStatement {
+  assertNoDataModifyingCte(stmt.withClause);
   const relation = stmt.relation;
   if (!relation?.relname) {
     throw new Error("UPDATE statement is missing a target table");
@@ -384,6 +401,7 @@ function extractInsertValuesRows(
 }
 
 function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatement {
+  assertNoDataModifyingCte(stmt.withClause);
   const relation = stmt.relation;
   if (!relation?.relname) {
     throw new Error("INSERT statement is missing a target table");
@@ -404,12 +422,12 @@ function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatemen
     columns,
     valuesRows: extractInsertValuesRows(stmt, columns),
     hasOnConflictNothing,
-    hasWithClause: Boolean(stmt.withClause),
     hasReturning: Boolean(stmt.returningClause),
   };
 }
 
 function analyzeDelete(stmt: DeleteStmt, rawSql: string): AnalyzedDeleteStatement {
+  assertNoDataModifyingCte(stmt.withClause);
   const relation = stmt.relation;
   if (!relation?.relname) {
     throw new Error("DELETE statement is missing a target table");
@@ -425,7 +443,6 @@ function analyzeDelete(stmt: DeleteStmt, rawSql: string): AnalyzedDeleteStatemen
     table,
     rawSql,
     whereColumns: [...whereColumnSet],
-    hasWithClause: Boolean(stmt.withClause),
     hasReturning: Boolean(stmt.returningClause),
   };
 }
@@ -451,7 +468,7 @@ export async function analyzeCentralSql(sql: string): Promise<AnalyzedStatement[
     throw new Error("central SQL contains no statements");
   }
 
-  const banned = findBannedStrings(collectAstStrings(parsed));
+  const banned = findBannedStrings(stringValues(parsed));
   if (banned.length > 0) {
     throw new Error(`disallowed SQL pattern in central SQL: ${banned.join(", ")}`);
   }
