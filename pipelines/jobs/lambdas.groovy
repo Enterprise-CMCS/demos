@@ -55,6 +55,15 @@ multibranchPipelineJob('Lambdas') {
                 honorRefspec(false)
               }
             }
+            cloudBeesSCMReporting {
+              handlers {
+                stage {
+                  verbosity {
+                    failedAndFixed()
+                  }
+                }
+              }
+            }
           }
         }
       }
