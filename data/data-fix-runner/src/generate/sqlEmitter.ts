@@ -1,6 +1,8 @@
+import { formatGuardToken } from "../dataFixFile";
 import { formatSqlString } from "./sqlAnalyzer";
 import type {
   EmittedSqlPair,
+  ForwardGuardSpec,
   ForwardStatement,
   GenerationPlan,
   HistoryReversalStrategy,
@@ -430,14 +432,102 @@ function wrapSingleStatementCte(dmlSql: string, evidenceSql: string): string {
   ].join("\n");
 }
 
+function renderStaticEmptyParentGuard(
+  spec: Extract<ForwardGuardSpec, { kind: "static-empty-parent" }>,
+): string {
+  const schema = formatIdentifier(spec.schema);
+  const table = formatIdentifier(spec.table);
+  const qualified = `${schema}.${table}`;
+  const target = spec.fkColumns.join("+");
+  const missingLines = spec.fkValueTuples.map((tuple) => {
+    const predicate = spec.fkColumns
+      .map((col) => `prev.${formatIdentifier(col)} = ${tuple[col]}`)
+      .join(" AND ");
+    return `    (NOT EXISTS (SELECT 1 FROM ${qualified} AS prev WHERE ${predicate}))`;
+  });
+
+  return [
+    "  INSERT INTO pg_temp.data_fix_guard (code, table_name, target, affected_rows)",
+    `  SELECT 'empty_parent_insert', ${formatSqlString(`${spec.schema}.${spec.table}`)}, ${formatSqlString(target)}, count(*)::integer`,
+    "  FROM (VALUES",
+    missingLines.join(",\n"),
+    "  ) AS missing(is_missing)",
+    "  WHERE missing.is_missing",
+    "  HAVING count(*) > 0;",
+  ].join("\n");
+}
+
+function renderPostDmlGuard(spec: Exclude<ForwardGuardSpec, { kind: "static-empty-parent" }>): string {
+  if (spec.kind === "noop-empty-parent") {
+    return [
+      "  INSERT INTO pg_temp.data_fix_guard (code, table_name, target, affected_rows)",
+      `  SELECT 'empty_parent_insert', ${formatSqlString(`${spec.schema}.${spec.table}`)}, 'none', 0 WHERE FALSE;`,
+    ].join("\n");
+  }
+
+  const schema = formatIdentifier(spec.schema);
+  const historyTable = formatIdentifier(spec.historyTable);
+  const qualifiedHistory = `${schema}.${historyTable}`;
+  const tableLabel = formatSqlString(`${spec.schema}.${spec.table}`);
+
+  if (spec.kind === "history-empty-parent") {
+    const target = spec.fkColumns.join("+");
+    const fkMatch = formatPkMatch(spec.fkColumns, "prev", "cur");
+    return [
+      "  INSERT INTO pg_temp.data_fix_guard (code, table_name, target, affected_rows)",
+      `  SELECT 'empty_parent_insert', ${tableLabel}, ${formatSqlString(target)}, count(*)::integer`,
+      `  FROM ${qualifiedHistory} AS cur`,
+      "  WHERE cur.modified_at = CURRENT_TIMESTAMP",
+      "    AND cur.revision_type = 'I'",
+      "    AND NOT EXISTS (",
+      `      SELECT 1 FROM ${qualifiedHistory} AS prev`,
+      `      WHERE ${fkMatch} AND prev.modified_at < CURRENT_TIMESTAMP`,
+      "    )",
+      "  HAVING count(*) > 0;",
+    ].join("\n");
+  }
+
+  const colId = formatIdentifier(spec.column);
+  const curPkCols = spec.pkColumns.map((pk) => `cur.${formatIdentifier(pk)}`).join(", ");
+  const prevPkMatch = formatPkMatch(spec.pkColumns, "p", "changed");
+  return [
+    "  INSERT INTO pg_temp.data_fix_guard (code, table_name, target, affected_rows)",
+    `  SELECT 'never_populated_update', ${tableLabel}, ${formatSqlString(spec.column)}, count(*)::integer`,
+    "  FROM (",
+    `    SELECT DISTINCT ON (${curPkCols})`,
+    `      ${curPkCols}, cur.revision_id AS first_revision_id, cur.${colId} AS new_val`,
+    `    FROM ${qualifiedHistory} AS cur`,
+    "    WHERE cur.modified_at = CURRENT_TIMESTAMP",
+    "      AND cur.revision_type = 'U'",
+    `    ORDER BY ${curPkCols}, cur.revision_id ASC`,
+    "  ) AS changed",
+    "  WHERE changed.new_val IS NOT NULL",
+    "    AND NOT EXISTS (",
+    `      SELECT 1 FROM ${qualifiedHistory} AS p`,
+    `      WHERE ${prevPkMatch}`,
+    "        AND p.revision_id < changed.first_revision_id",
+    `        AND p.${colId} IS NOT NULL`,
+    "    )",
+    "  HAVING count(*) > 0;",
+  ].join("\n");
+}
+
 interface DoBlockOptions {
   expectedRows: number;
   evidenceSql: string;
+  emitGuardTable?: boolean;
+  forwardGuards?: ForwardGuardSpec[];
   lookupAppliedAtForFile?: string;
 }
 
 function wrapDoBlock(statements: ForwardStatement[], options: DoBlockOptions): string {
-  const { expectedRows, evidenceSql, lookupAppliedAtForFile } = options;
+  const {
+    expectedRows,
+    evidenceSql,
+    emitGuardTable = false,
+    forwardGuards = [],
+    lookupAppliedAtForFile,
+  } = options;
   const tag = pickDollarTag(statements.map((stmt) => stmt.sql));
   const declarations = [
     "  v_rows INT;",
@@ -445,6 +535,9 @@ function wrapDoBlock(statements: ForwardStatement[], options: DoBlockOptions): s
   ];
   if (lookupAppliedAtForFile) {
     declarations.push("  v_applied_at TIMESTAMPTZ;");
+  }
+  if (emitGuardTable) {
+    declarations.push("  v_guard RECORD;");
   }
 
   const bodySections: string[] = [];
@@ -465,6 +558,14 @@ function wrapDoBlock(statements: ForwardStatement[], options: DoBlockOptions): s
         "  END IF;",
       ].join("\n"),
     );
+  }
+
+  if (emitGuardTable) {
+    for (const guard of forwardGuards) {
+      if (guard.kind === "static-empty-parent") {
+        bodySections.push(renderStaticEmptyParentGuard(guard));
+      }
+    }
   }
 
   for (const { sql: stmtSql, historyGuardTable } of statements) {
@@ -495,10 +596,40 @@ function wrapDoBlock(statements: ForwardStatement[], options: DoBlockOptions): s
     ].join("\n"),
   );
 
+  if (emitGuardTable) {
+    for (const guard of forwardGuards) {
+      if (guard.kind !== "static-empty-parent") {
+        bodySections.push(renderPostDmlGuard(guard));
+      }
+    }
+    bodySections.push(
+      [
+        "  FOR v_guard IN",
+        "    SELECT code, table_name, target, affected_rows FROM pg_temp.data_fix_guard",
+        "  LOOP",
+        "    RAISE WARNING '[demosdfx:%] %(%): % row(s)', v_guard.code, v_guard.table_name, v_guard.target, v_guard.affected_rows;",
+        "  END LOOP;",
+      ].join("\n"),
+    );
+  }
   bodySections.push("  INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);");
 
+  const tempTables = ["CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;"];
+  if (emitGuardTable) {
+    tempTables.push(
+      [
+        "CREATE TEMPORARY TABLE data_fix_guard (",
+        "  code TEXT NOT NULL,",
+        "  table_name TEXT NOT NULL,",
+        "  target TEXT NOT NULL,",
+        "  affected_rows INT NOT NULL",
+        ") ON COMMIT DROP;",
+      ].join("\n"),
+    );
+  }
+
   return [
-    "CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;",
+    ...tempTables,
     "",
     `DO ${tag}`,
     "DECLARE",
@@ -512,7 +643,15 @@ function wrapDoBlock(statements: ForwardStatement[], options: DoBlockOptions): s
 }
 
 export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
-  const { meta, forwardFileName, reverseFileName, forwardStatements, reversals } = plan;
+  const {
+    meta,
+    forwardFileName,
+    reverseFileName,
+    forwardStatements,
+    forwardGuards,
+    emitGuardTable,
+    reversals,
+  } = plan;
 
   const sharedHeaderPrefix: [string, string][] = [
     ["ticket", meta.ticket],
@@ -526,12 +665,16 @@ export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
     ["requires_migration", meta.requiresMigration],
   ];
 
-  const forwardHeader = formatHeader([
+  const forwardHeaderEntries: [string, string][] = [
     ...sharedHeaderPrefix,
     ["source", meta.source],
     ...sharedHeaderRunner,
     ["reverse", reverseFileName],
-  ]);
+  ];
+  if (meta.allowGuards.length > 0) {
+    forwardHeaderEntries.push(["allow_guards", meta.allowGuards.map(formatGuardToken).join(", ")]);
+  }
+  const forwardHeader = formatHeader(forwardHeaderEntries);
 
   const reverseHeader = formatHeader([
     ...sharedHeaderPrefix,
@@ -543,9 +686,10 @@ export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
 
   const forwardEvidence = renderEvidenceSelect(reversals, "forward");
   const reverseEvidence = renderEvidenceSelect(reversals, "reverse");
-  const usesHistoryReversal = forwardStatements.some((stmt) => stmt.historyGuardTable !== undefined);
+  const usesHistoryReversal = reversals.some((strategy) => "historyTable" in strategy);
 
   const forwardBody =
+    !emitGuardTable &&
     forwardStatements.length === 1 &&
     !usesHistoryReversal &&
     reversals.length === 1 &&
@@ -554,6 +698,8 @@ export function emitSqlPair(plan: GenerationPlan): EmittedSqlPair {
       : wrapDoBlock(forwardStatements, {
         expectedRows: meta.expectedRows,
         evidenceSql: forwardEvidence,
+        emitGuardTable,
+        forwardGuards,
       });
 
   const reverseStatements = renderReversalStatements(reversals);

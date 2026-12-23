@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { parseArgs } from "node:util";
 
 import { dataFix } from "./dataFix";
+import { parseGuardToken } from "./dataFixFile";
 import { dataFixLint } from "./dataFixLint";
 import { generateDataFix } from "./generate";
 import type { GenerateMeta } from "./generate";
@@ -10,7 +11,8 @@ const USAGE = "usage: demosdfx <lint [dir] | run <env> <file> [--apply] | genera
 const GENERATE_USAGE =
   "usage: demosdfx generate --sql <path> [--meta <json>] [--ticket <id>] [--slug <slug>] [--author <name>] " +
   "[--data-owner <name>] [--environments <list>] [--source <text>] [--expected-rows <n>] " +
-  "[--requires-migration <name>] [--date <YYYYMMDD>] [--out-dir <dir>] [--dry-run] [--force]";
+  "[--requires-migration <name>] [--allow-guard <code:table(target)=count>] [--date <YYYYMMDD>] " +
+  "[--out-dir <dir>] [--dry-run] [--force]";
 
 interface ParsedGenerateArgs {
   sqlPath: string;
@@ -43,6 +45,7 @@ const GENERATE_PARSE_OPTIONS = {
   source: { type: "string" },
   "expected-rows": { type: "string" },
   "requires-migration": { type: "string" },
+  "allow-guard": { type: "string", multiple: true },
   date: { type: "string" },
   "out-dir": { type: "string" },
   "dry-run": { type: "boolean", default: false },
@@ -61,6 +64,13 @@ function parseGenerateArgs(args: string[]): ParsedGenerateArgs {
     throw new Error("--sql <path> is required");
   }
 
+  const allowGuards = values["allow-guard"];
+  if (allowGuards) {
+    for (const token of allowGuards) {
+      parseGuardToken(token);
+    }
+  }
+
   const overrides: Partial<GenerateMeta> = {
     ticket: values.ticket,
     slug: values.slug,
@@ -70,6 +80,7 @@ function parseGenerateArgs(args: string[]): ParsedGenerateArgs {
     source: values.source,
     expectedRows: values["expected-rows"] !== undefined ? parseExpectedRows(values["expected-rows"]) : undefined,
     requiresMigration: values["requires-migration"],
+    allowGuards,
     datePrefix: values.date,
   };
 
@@ -122,6 +133,24 @@ function loadMetaJson(metaPath: string): Partial<GenerateMeta> {
     environments = asString("environments");
   }
 
+  const allowGuardsRaw = obj.allowGuards ?? obj.allow_guards;
+  let allowGuards: string[] | undefined;
+  if (allowGuardsRaw !== undefined && allowGuardsRaw !== null) {
+    if (Array.isArray(allowGuardsRaw)) {
+      if (!allowGuardsRaw.every((item) => typeof item === "string")) {
+        throw new Error("meta field allow_guards must be a string or string array");
+      }
+      allowGuards = allowGuardsRaw;
+    } else if (typeof allowGuardsRaw === "string") {
+      allowGuards = allowGuardsRaw.split(",").map((item) => item.trim());
+    } else {
+      throw new Error("meta field allow_guards must be a string or string array");
+    }
+    for (const token of allowGuards) {
+      parseGuardToken(token);
+    }
+  }
+
   return {
     ticket: asString("ticket"),
     slug: asString("slug"),
@@ -132,6 +161,7 @@ function loadMetaJson(metaPath: string): Partial<GenerateMeta> {
     source: asString("source"),
     expectedRows,
     requiresMigration: asString("requiresMigration", "requires_migration"),
+    allowGuards,
   };
 }
 
@@ -158,6 +188,7 @@ async function runGenerateCommand(args: string[]): Promise<number> {
       source: parsed.overrides.source ?? fileMeta.source ?? "",
       expectedRows: parsed.overrides.expectedRows ?? fileMeta.expectedRows ?? Number.NaN,
       requiresMigration: parsed.overrides.requiresMigration ?? fileMeta.requiresMigration,
+      allowGuards: parsed.overrides.allowGuards ?? fileMeta.allowGuards,
     };
 
     const result = await generateDataFix({

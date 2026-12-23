@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -36,7 +37,7 @@ const PAIR_LOCK_SESSION_QUERY = "SELECT pg_advisory_lock(hashtextextended(curren
 const PAIR_UNLOCK_SESSION_QUERY = "SELECT pg_advisory_unlock(hashtextextended(current_database() || ':demosdfx:' || $1, 0))";
 const BODY_BARRIER_NAMESPACE = 1_900_000_000;
 
-type DataFixOptions = typeof APPLY_OPTIONS | { apply: false };
+type DataFixOptions = (typeof APPLY_OPTIONS | { apply: false }) & { ciResultFile?: string };
 
 function withTimeout<T>(operation: Promise<T>, timeoutMs: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -345,7 +346,12 @@ describe("data-fix disposable PostgreSQL integration", () => {
   const writePair = (forwardBody: string, reverseBody = body(scope.applicationId, false)) =>
     writeFixPair(temporaryDirectory, scope, requiredMigration, forwardBody, reverseBody);
 
-  const generateIntegrationPair = (sql: string, slugPrefix: string, expectedRows: number) =>
+  const generateIntegrationPair = (
+    sql: string,
+    slugPrefix: string,
+    expectedRows: number,
+    extraMeta?: { allowGuards?: string[] },
+  ) =>
     generateDataFix({
       sql,
       meta: {
@@ -358,6 +364,7 @@ describe("data-fix disposable PostgreSQL integration", () => {
         source: `local synthetic ${slugPrefix} integration test`,
         expectedRows,
         requiresMigration: requiredMigration,
+        ...extraMeta,
       },
       outDir: temporaryDirectory,
     });
@@ -471,7 +478,7 @@ SELECT count(*) / 0 AS evidence_count FROM demos_app.application;
 
   test("checks the exact demonstration guard and rolls back a redacted runner failure", async () => {
     const applicationId = quoteFixtureUuid(scope.applicationId);
-    const guardBody = `UPDATE demos_app.application SET is_migrated_from_pmda = true WHERE id = ${applicationId};
+    const guardBody = `UPDATE demos_app.application SET is_migrated_from_pmda = true WHERE id = ${applicationId} AND is_migrated_from_pmda = false;
 DELETE FROM demos_app.demonstration WHERE id = ${applicationId};
 CREATE TEMPORARY TABLE data_fix_result (rows_affected integer);
 INSERT INTO pg_temp.data_fix_result VALUES (1);
@@ -575,7 +582,15 @@ INSERT INTO demos_app.reference_configuration (id, reference_id, status_id)
 VALUES (${refConfigIdLit}, ${refIdLit}, '${statusId}');
 `;
 
-    const generated = await generateIntegrationPair(centralSql, "gen_multi_ins", 2);
+    const generated = await generateIntegrationPair(centralSql, "gen_multi_ins", 2, {
+      allowGuards: [
+        "empty_parent_insert:demos_app.reference(owner_person_type_id)=1",
+        "empty_parent_insert:demos_app.reference(owner_user_id+owner_person_type_id)=1",
+        "empty_parent_insert:demos_app.reference_configuration(reference_agreement_id)=1",
+        "empty_parent_insert:demos_app.reference_configuration(reference_id)=1",
+        "empty_parent_insert:demos_app.reference_configuration(status_id)=1",
+      ],
+    });
 
     const countInserted = async () => {
       const refCount = await database.query<{ cnt: string }>(
@@ -680,7 +695,9 @@ ON CONFLICT (application_id, date_type_id)
 DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;
 `;
 
-    const generated = await generateIntegrationPair(centralSql, "gen_hist_ups", 2);
+    const generated = await generateIntegrationPair(centralSql, "gen_hist_ups", 2, {
+      allowGuards: ["empty_parent_insert:demos_app.application_date(date_type_id)=1"],
+    });
 
     const readDates = async () => {
       const res = await database.query<{ date_type_id: string; date_value: Date }>(
@@ -707,5 +724,178 @@ DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at
     assert.match(reversedRun.output, /application_date_deleted_rows/);
     assert.match(reversedRun.output, /application_date_restored_rows/);
     assert.deepEqual(await readDates(), [{ id: dtExisting, iso: originalExistingDate }]);
+  });
+
+  test("empty-parent INSERT guard warns on dry-run, blocks apply, and commits with exact allow_guards", async () => {
+    const dateTypes = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.date_type ORDER BY id LIMIT 1",
+    );
+    assert.equal(dateTypes.rows.length, 1, "expected at least 1 seeded date_type row");
+    const [dt1] = dateTypes.rows.map((row) => row.id);
+
+    // Use a brand-new parent with zero prior application_date rows in history (DEMOS-3197 shape).
+    // Clear the auto-seeded 'Concept Start Date' row created by create_phases_and_dates_for_new_application.
+    const emptyScope = createRunScope();
+    const emptyParentLit = quoteFixtureUuid(emptyScope.applicationId);
+    await seedOwnedGraph(database, emptyScope);
+    await database.query("DELETE FROM demos_app.application_date WHERE application_id = $1", [emptyScope.applicationId]);
+    await database.query("DELETE FROM demos_app.application_date_history WHERE application_id = $1", [emptyScope.applicationId]);
+
+    const centralSql = `-- DEMOS-3197 empty-parent insert shape
+INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+VALUES (${emptyParentLit}, '${dt1}', '2026-09-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP);
+`;
+
+    const generated = await generateIntegrationPair(centralSql, "gen_emp_par", 1);
+    const resultFile = join(dirname(generated.forwardPath), "dry-run-result.json");
+    const dryRun = await runFix(generated.forwardPath, config, {
+      apply: false,
+      ciResultFile: resultFile,
+    });
+    assert.equal(dryRun.code, 0, dryRun.output);
+    const dryResult = JSON.parse(readFileSync(resultFile, "utf8")) as {
+      outcome: string;
+      guards: { code: string; table: string; target: string; count: number }[];
+    };
+    assert.equal(dryResult.outcome, "rolled-back");
+    assert.ok(
+      dryResult.guards.some(
+        (g) =>
+          g.code === "empty_parent_insert" &&
+          g.table === "demos_app.application_date" &&
+          g.target === "application_id" &&
+          g.count === 1,
+      ),
+      `expected empty_parent_insert(application_id)=1, got ${JSON.stringify(dryResult.guards)}`,
+    );
+
+    const applyResultFile = join(dirname(generated.forwardPath), "apply-blocked-result.json");
+    const blocked = await runFix(generated.forwardPath, config, {
+      ...APPLY_OPTIONS,
+      ciResultFile: applyResultFile,
+    });
+    assert.equal(blocked.code, 1, blocked.output);
+    assert.match(blocked.output, /guard blocked apply/);
+    const blockedResult = JSON.parse(readFileSync(applyResultFile, "utf8")) as {
+      outcome: string;
+      failurePhase: string | null;
+    };
+    assert.equal(blockedResult.outcome, "failed");
+    assert.equal(blockedResult.failurePhase, "guard check");
+
+    const allowed = await generateIntegrationPair(centralSql, "gen_emp_par_ok", 1, {
+      allowGuards: dryResult.guards.map((g) => `${g.code}:${g.table}(${g.target})=${g.count}`),
+    });
+    const committed = await runFix(allowed.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(committed.code, 0, committed.output);
+  });
+
+  test("historical-first never_populated_update guard distinguishes re-populated vs never-populated columns", async () => {
+    const demoIdLit = quoteFixtureUuid(scope.applicationId);
+
+    // Case 1: description was previously non-NULL -> set to NULL -> refilled to non-NULL (must emit 0 guards)
+    await database.query("UPDATE demos_app.demonstration SET description = 'prior value' WHERE id = $1", [scope.applicationId]);
+    await database.query("UPDATE demos_app.demonstration SET description = NULL WHERE id = $1", [scope.applicationId]);
+    const refillSql =
+      `UPDATE demos_app.demonstration SET description = 'restored value' WHERE id = ${demoIdLit} AND description IS NULL;\n`;
+    const refillGen = await generateIntegrationPair(refillSql, "gen_refill_ok", 1);
+    const refillResultFile = join(dirname(refillGen.forwardPath), "refill-result.json");
+    const refillRun = await runFix(refillGen.forwardPath, config, {
+      apply: false,
+      ciResultFile: refillResultFile,
+    });
+    assert.equal(refillRun.code, 0, refillRun.output);
+    const refillResult = JSON.parse(readFileSync(refillResultFile, "utf8")) as { guards: unknown[] };
+    assert.deepEqual(refillResult.guards, []);
+
+    // Case 2: description was ALWAYS NULL in history -> set to non-NULL (must emit 1 guard)
+    const freshScope = createRunScope();
+    const freshIdLit = quoteFixtureUuid(freshScope.applicationId);
+    await seedOwnedGraph(database, freshScope);
+
+    const neverPopSql =
+      `UPDATE demos_app.demonstration SET description = 'first value' WHERE id = ${freshIdLit} AND description IS NULL;\n`;
+    const neverPopGen = await generateIntegrationPair(neverPopSql, "gen_never_pop", 1);
+    const neverPopResultFile = join(dirname(neverPopGen.forwardPath), "never-pop-result.json");
+    const neverPopRun = await runFix(neverPopGen.forwardPath, config, {
+      apply: false,
+      ciResultFile: neverPopResultFile,
+    });
+    assert.equal(neverPopRun.code, 0, neverPopRun.output);
+    const neverPopResult = JSON.parse(readFileSync(neverPopResultFile, "utf8")) as {
+      guards: { code: string; table: string; target: string; count: number }[];
+    };
+    assert.deepEqual(neverPopResult.guards, [
+      {
+        code: "never_populated_update",
+        table: "demos_app.demonstration",
+        target: "description",
+        count: 1,
+      },
+    ]);
+  });
+
+  test("static-empty-parent guard preserves UUID type inference for bare UUID literals on reference_agreement_acceptance", async () => {
+    await database.query(
+      `INSERT INTO demos_app.users (id, person_type_id, cognito_subject, username, is_migrated_from_pmda, has_logged_in, updated_at)
+       VALUES ($1, 'demos-cms-user', $2, $3, false, true, CURRENT_TIMESTAMP)`,
+      [scope.personId, randomUUID(), `synth-raa-${scope.suffix}`],
+    );
+    const statuses = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.reference_configuration_status ORDER BY id LIMIT 1",
+    );
+    assert.equal(statuses.rows.length, 1, "expected at least 1 reference_configuration_status row");
+    const statusId = statuses.rows[0].id;
+
+    const refId = randomUUID();
+    const agreementId = randomUUID();
+    const refConfigId = randomUUID();
+    await database.query(
+      `INSERT INTO demos_app.reference (id, name, description, s3_path, owner_user_id, owner_person_type_id, updated_at)
+       VALUES ($1, 'Synthetic RAA Guide', 'Static FK test', 'refs/raa.pdf', $2, 'demos-cms-user', CURRENT_TIMESTAMP)`,
+      [refId, scope.personId],
+    );
+    await database.query(
+      `INSERT INTO demos_app.reference_agreement (id, name, s3_path, owner_user_id, owner_person_type_id, updated_at)
+       VALUES ($1, 'Synthetic RAA Agreement', 'refs/raa-agr.pdf', $2, 'demos-cms-user', CURRENT_TIMESTAMP)`,
+      [agreementId, scope.personId],
+    );
+    await database.query(
+      `INSERT INTO demos_app.reference_configuration (id, reference_id, reference_agreement_id, status_id)
+       VALUES ($1, $2, $3, $4)`,
+      [refConfigId, refId, agreementId, statusId],
+    );
+
+    // Intentionally use bare (uncast) UUID string literals to verify PostgreSQL infers uuid instead of text.
+    const centralSql = `-- Non-history static-FK INSERT with bare UUID literals
+INSERT INTO demos_app.reference_agreement_acceptance (reference_id, reference_agreement_id, user_id, acceptance_timestamp)
+VALUES ('${refId}', '${agreementId}', '${scope.personId}', '2026-09-01T04:00:00.000Z'::timestamptz);
+`;
+    const generated = await generateIntegrationPair(centralSql, "gen_static_uuid", 1);
+    const resultFile = join(dirname(generated.forwardPath), "static-uuid-result.json");
+    const dryRun = await runFix(generated.forwardPath, config, {
+      apply: false,
+      ciResultFile: resultFile,
+    });
+    assert.equal(dryRun.code, 0, dryRun.output);
+    const dryResult = JSON.parse(readFileSync(resultFile, "utf8")) as {
+      outcome: string;
+      guards: { code: string; table: string; target: string; count: number }[];
+    };
+    assert.equal(dryResult.outcome, "rolled-back");
+    assert.deepEqual(dryResult.guards, [
+      {
+        code: "empty_parent_insert",
+        table: "demos_app.reference_agreement_acceptance",
+        target: "reference_id+reference_agreement_id",
+        count: 1,
+      },
+      {
+        code: "empty_parent_insert",
+        table: "demos_app.reference_agreement_acceptance",
+        target: "user_id",
+        count: 1,
+      },
+    ]);
   });
 });

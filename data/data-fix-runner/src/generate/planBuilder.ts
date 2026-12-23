@@ -1,10 +1,12 @@
-import { FOLDER_NAME, PLACEHOLDER } from "../dataFixFile";
+import { FOLDER_NAME, PLACEHOLDER, parseGuardToken } from "../dataFixFile";
+import type { DataFixGuardRecord } from "../dataFixFile";
 import { sortTablesChildrenFirst } from "./schemaCatalog";
 import type {
   AnalyzedDeleteStatement,
   AnalyzedInsertStatement,
   AnalyzedStatement,
   AnalyzedUpdateStatement,
+  ForwardGuardSpec,
   ForwardStatement,
   GenerateMeta,
   GenerationPlan,
@@ -76,6 +78,20 @@ export function resolveGenerateMeta(meta: GenerateMeta, defaultMigration?: strin
     throw new Error(`requires_migration must be a valid migration folder name, got: ${requiresMigration}`);
   }
 
+  const allowGuards: DataFixGuardRecord[] = [];
+  if (meta.allowGuards && meta.allowGuards.length > 0) {
+    const seen = new Set<string>();
+    for (const raw of meta.allowGuards) {
+      const record = parseGuardToken(raw);
+      const key = `${record.code}:${record.table}(${record.target})`;
+      if (seen.has(key)) {
+        throw new Error(`duplicate allow_guards target: ${key}`);
+      }
+      seen.add(key);
+      allowGuards.push(record);
+    }
+  }
+
   return {
     ticket,
     slug,
@@ -86,6 +102,7 @@ export function resolveGenerateMeta(meta: GenerateMeta, defaultMigration?: strin
     source,
     expectedRows: meta.expectedRows,
     requiresMigration,
+    allowGuards,
   };
 }
 
@@ -503,6 +520,32 @@ export function buildGenerationPlan(
   const rawReversals: ReversalStrategy[] = [];
   const forwardStatements: ForwardStatement[] = [];
   const tableUsage = new Map<string, { count: number; hasHistory: boolean }>();
+  const forwardGuards: ForwardGuardSpec[] = [];
+  const seenGuardKeys = new Set<string>();
+  const guardWarnings: string[] = [];
+  let emitGuardTable = false;
+
+  const addNeverPopulatedGuard = (
+    schema: string,
+    table: string,
+    historyTable: string,
+    pkColumns: string[],
+    column: string,
+  ): void => {
+    const key = `never_populated_update:${schema}.${table}(${column})`;
+    if (seenGuardKeys.has(key)) {
+      return;
+    }
+    seenGuardKeys.add(key);
+    forwardGuards.push({
+      kind: "history-never-populated",
+      schema,
+      table,
+      historyTable,
+      pkColumns,
+      column,
+    });
+  };
 
   for (const stmt of statements) {
     if (stmt.hasReturning) {
@@ -533,15 +576,147 @@ export function buildGenerationPlan(
     }
     tableUsage.set(tableKey, usage);
 
+    let historyGuardTable = isHistoryStrategy(strategy) ? strategy.historyTable : undefined;
+
+    if (stmt.operation === "insert" || stmt.operation === "upsert") {
+      emitGuardTable = true;
+      const fkEdges = tableSchema.foreignKeys.filter((fk) => fk.referencesTable !== tableSchema.tableName);
+      if (fkEdges.length === 0) {
+        const key = `empty_parent_insert:${stmt.schema}.${stmt.table}(none)`;
+        if (!seenGuardKeys.has(key)) {
+          seenGuardKeys.add(key);
+          forwardGuards.push({
+            kind: "noop-empty-parent",
+            schema: stmt.schema,
+            table: stmt.table,
+          });
+        }
+      } else {
+        for (const fk of fkEdges) {
+          const target = fk.columns.join("+");
+          const key = `empty_parent_insert:${stmt.schema}.${stmt.table}(${target})`;
+          if (tableSchema.historyTable) {
+            if (!seenGuardKeys.has(key)) {
+              seenGuardKeys.add(key);
+              forwardGuards.push({
+                kind: "history-empty-parent",
+                schema: stmt.schema,
+                table: stmt.table,
+                historyTable: tableSchema.historyTable.tableName,
+                fkColumns: fk.columns,
+              });
+            }
+          } else {
+            const fkValueTuples: Record<string, string>[] = [];
+            for (const row of stmt.valuesRows ?? []) {
+              const tuple: Record<string, string> = {};
+              let allNonNull = true;
+              for (const col of fk.columns) {
+                const literal = row[col];
+                if (!literal || literal === "NULL") {
+                  allNonNull = false;
+                  break;
+                }
+                tuple[col] = literal;
+              }
+              if (allNonNull) {
+                fkValueTuples.push(tuple);
+              }
+            }
+            if (fkValueTuples.length > 0) {
+              const existing = forwardGuards.find(
+                (g): g is Extract<ForwardGuardSpec, { kind: "static-empty-parent" }> =>
+                  g.kind === "static-empty-parent" &&
+                  g.schema === stmt.schema &&
+                  g.table === stmt.table &&
+                  g.fkColumns.join("+") === target,
+              );
+              if (existing) {
+                existing.fkValueTuples.push(...fkValueTuples);
+              } else {
+                seenGuardKeys.add(key);
+                forwardGuards.push({
+                  kind: "static-empty-parent",
+                  schema: stmt.schema,
+                  table: stmt.table,
+                  fkColumns: fk.columns,
+                  fkValueTuples,
+                });
+              }
+            } else if (!seenGuardKeys.has(key)) {
+              seenGuardKeys.add(key);
+              forwardGuards.push({
+                kind: "noop-empty-parent",
+                schema: stmt.schema,
+                table: stmt.table,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    if (stmt.operation === "update" || stmt.operation === "upsert") {
+      if (strategy.kind === "literal-update-swap") {
+        const nullToValueCols = Object.keys(strategy.restoreSet).filter(
+          (c) => c !== "updated_at" && strategy.restoreSet[c] === "NULL" && strategy.matchCurrent[c] !== "NULL",
+        );
+        if (nullToValueCols.length > 0) {
+          if (!tableSchema.historyTable) {
+            throw new Error(
+              `UPDATE on demos_app.${stmt.table} populates NULL column(s) (${nullToValueCols.join(", ")}), ` +
+                `but demos_app.${stmt.table} has no history trigger in history_triggers.sql to verify whether ` +
+                "those column(s) were ever populated — use runner: psql instead",
+            );
+          }
+          emitGuardTable = true;
+          historyGuardTable = tableSchema.historyTable.tableName;
+          for (const column of nullToValueCols) {
+            addNeverPopulatedGuard(
+              stmt.schema,
+              stmt.table,
+              tableSchema.historyTable.tableName,
+              tableSchema.primaryKey,
+              column,
+            );
+            guardWarnings.push(`UPDATE on demos_app.${stmt.table} populates NULL column "${column}"`);
+          }
+        }
+      } else if (strategy.kind === "history-restore-update") {
+        const targetCols = stmt.operation === "update" ? stmt.setColumns : [];
+        for (const column of targetCols.filter((c) => c !== "updated_at")) {
+          emitGuardTable = true;
+          addNeverPopulatedGuard(
+            stmt.schema,
+            stmt.table,
+            strategy.historyTable,
+            strategy.pkColumns,
+            column,
+          );
+        }
+      } else if (strategy.kind === "history-restore-upsert") {
+        emitGuardTable = true;
+        for (const column of strategy.setColumns.filter((c) => c !== "updated_at")) {
+          addNeverPopulatedGuard(
+            stmt.schema,
+            stmt.table,
+            strategy.historyTable,
+            strategy.pkColumns,
+            column,
+          );
+        }
+      }
+    }
+
     forwardStatements.push({
       sql: stmt.rawSql,
-      historyGuardTable: isHistoryStrategy(strategy) ? strategy.historyTable : undefined,
+      historyGuardTable,
     });
     rawReversals.push(strategy);
   }
 
   const reversals = orderReversals(rawReversals, catalog);
-  const warnings = collectTriggerWarnings(statements, catalog);
+  const warnings = [...guardWarnings, ...collectTriggerWarnings(statements, catalog)];
   const baseName = `${resolvedMeta.datePrefix}_${resolvedMeta.ticket}_${resolvedMeta.slug}`;
   const forwardFileName = `${baseName}.sql`;
   const reverseFileName = `${resolvedMeta.datePrefix}_${resolvedMeta.ticket}_revert_${resolvedMeta.slug}.sql`;
@@ -552,6 +727,8 @@ export function buildGenerationPlan(
     folderName: baseName,
     meta: resolvedMeta,
     forwardStatements,
+    forwardGuards,
+    emitGuardTable,
     reversals,
     warnings,
   };

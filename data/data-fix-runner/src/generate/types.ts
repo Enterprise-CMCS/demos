@@ -1,3 +1,5 @@
+import type { DataFixGuardRecord } from "../dataFixFile";
+
 export interface GenerateMeta {
   ticket: string;
   slug: string;
@@ -8,9 +10,12 @@ export interface GenerateMeta {
   source: string;
   expectedRows: number;
   requiresMigration?: string;
+  allowGuards?: string[];
 }
 
-export type ResolvedGenerateMeta = Required<GenerateMeta>;
+export type ResolvedGenerateMeta = Omit<Required<GenerateMeta>, "allowGuards"> & {
+  allowGuards: DataFixGuardRecord[];
+};
 
 export interface ForeignKeyEdge {
   columns: string[];
@@ -119,12 +124,43 @@ export interface ForwardStatement {
   historyGuardTable?: string;
 }
 
+export type ForwardGuardSpec =
+  | {
+    kind: "history-empty-parent";
+    schema: string;
+    table: string;
+    historyTable: string;
+    fkColumns: string[];
+  }
+  | {
+    kind: "static-empty-parent";
+    schema: string;
+    table: string;
+    fkColumns: string[];
+    fkValueTuples: Record<string, string>[];
+  }
+  | {
+    kind: "noop-empty-parent";
+    schema: string;
+    table: string;
+  }
+  | {
+    kind: "history-never-populated";
+    schema: string;
+    table: string;
+    historyTable: string;
+    pkColumns: string[];
+    column: string;
+  };
+
 export interface GenerationPlan {
   forwardFileName: string;
   reverseFileName: string;
   folderName: string;
   meta: ResolvedGenerateMeta;
   forwardStatements: ForwardStatement[];
+  forwardGuards: ForwardGuardSpec[];
+  emitGuardTable: boolean;
   reversals: ReversalStrategy[];
   warnings: string[];
 }

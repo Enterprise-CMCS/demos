@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { Client } from "pg";
 import type { QueryResult } from "pg";
 
-import { lintFile, lintReversePairs, parseHeader } from "./dataFixFile";
-import type { DataFixHeader } from "./dataFixFile";
+import { formatGuardToken, lintFile, lintReversePairs, parseGuardToken, parseHeader } from "./dataFixFile";
+import type { DataFixGuardRecord, DataFixHeader } from "./dataFixFile";
 import { DEFAULT_FIX_DIR, dataFixLint, listEntries, listMigrations } from "./dataFixLint";
 import { fetchCACert, getSecret, RDS_CA_BUNDLE_URL } from "./rds";
 
@@ -33,6 +33,7 @@ type DataFixPhase =
   | "ledger check"
   | "transaction setup"
   | "fix body"
+  | "guard check"
   | "deferred constraints"
   | "ledger insert"
   | "commit"
@@ -50,6 +51,7 @@ type DataFixState = {
   connectionLost: boolean;
   outcome: DataFixOutcome;
   rowsAffected: number | null;
+  guards: DataFixGuardRecord[] | null;
   failurePhase: DataFixPhase | null;
   rollbackStatus: DataFixRollbackStatus;
   cleanupStatus: DataFixCleanupStatus;
@@ -213,6 +215,7 @@ export async function dataFix(environment: string, file: string, opts: DataFixOp
     connectionLost: false,
     outcome: "failed",
     rowsAffected: null,
+    guards: null,
     failurePhase: null,
     rollbackStatus: "not-started",
     cleanupStatus: "not-needed",
@@ -332,6 +335,63 @@ export async function dataFix(environment: string, file: string, opts: DataFixOp
       if (role.rows[0]?.current_user !== "demos_data_fix") {
         throw new DataFixError("data fix body changed current_user; refusing to continue");
       }
+      state.phase = "guard check";
+      const guardTableCheck = await client.query<{ exists: boolean }>(
+        "SELECT to_regclass('pg_temp.data_fix_guard') IS NOT NULL AS exists",
+      );
+      if (!guardTableCheck.rows[0]?.exists) {
+        state.guards = [];
+      } else {
+        const guardResult = await client.query<{
+          code: unknown;
+          table_name: unknown;
+          target: unknown;
+          count: unknown;
+        }>(
+          `SELECT code, table_name, target, sum(affected_rows)::integer AS count
+           FROM pg_temp.data_fix_guard
+           GROUP BY code, table_name, target
+           ORDER BY code, table_name, target`,
+        );
+        const guards: DataFixGuardRecord[] = [];
+        for (const row of guardResult.rows) {
+          if (
+            typeof row.code !== "string" ||
+            typeof row.table_name !== "string" ||
+            typeof row.target !== "string" ||
+            typeof row.count !== "number" ||
+            !Number.isSafeInteger(row.count) ||
+            row.count <= 0
+          ) {
+            throw new DataFixError("data_fix_guard contains an invalid guard record");
+          }
+          let record: DataFixGuardRecord;
+          try {
+            record = parseGuardToken(`${row.code}:${row.table_name}(${row.target})=${row.count}`);
+          } catch {
+            throw new DataFixError("data_fix_guard contains an invalid guard record");
+          }
+          guards.push(record);
+        }
+        state.guards = guards;
+      }
+      const allowedMap = new Map(
+        header.allowGuards.map((g) => [`${g.code}:${g.table}(${g.target})`, g.count]),
+      );
+      for (const record of state.guards) {
+        const allowed = allowedMap.get(`${record.code}:${record.table}(${record.target})`) ?? 0;
+        console.warn(`guard warning: ${formatGuardToken(record)} (allowed: ${allowed})`);
+      }
+      if (opts.apply) {
+        const unmatched = state.guards.filter(
+          (record) => record.count !== (allowedMap.get(`${record.code}:${record.table}(${record.target})`) ?? 0),
+        );
+        if (unmatched.length > 0) {
+          throw new DataFixError(
+            `guard blocked apply: unacknowledged guard(s): ${unmatched.map(formatGuardToken).join(", ")}; declare matching allow_guards in the SQL header`,
+          );
+        }
+      }
       state.phase = "deferred constraints";
       await client.query("SET CONSTRAINTS ALL IMMEDIATE");
       await client.query("RESET ROLE");
@@ -405,6 +465,7 @@ export async function dataFix(environment: string, file: string, opts: DataFixOp
         mode: opts.apply ? "apply" : "dry-run",
         outcome: state.outcome,
         rowsAffected: state.rowsAffected,
+        guards: state.guards,
         failurePhase: state.failurePhase,
         rollbackStatus: state.rollbackStatus,
         cleanupStatus: state.cleanupStatus,

@@ -52,12 +52,12 @@ class PipelineDslHarness {
     runnerResult = configuration.runnerResult ?:
       groovy.json.JsonOutput.toJson([
         version: 1, environment: 'dev', filename: fixBaseName, mode: 'dry-run', outcome: 'rolled-back',
-        rowsAffected: 2, failurePhase: null, rollbackStatus: 'acknowledged', cleanupStatus: 'succeeded'
+        rowsAffected: 2, guards: [], failurePhase: null, rollbackStatus: 'acknowledged', cleanupStatus: 'succeeded'
       ])
     runnerStatus = configuration.runnerStatus ?: 0
     applyResult = configuration.applyResult ?: groovy.json.JsonOutput.toJson([
       version: 1, environment: params.ENVIRONMENT, filename: fixBaseName, mode: 'apply', outcome: 'committed',
-      rowsAffected: 2, failurePhase: null, rollbackStatus: 'not-started', cleanupStatus: 'succeeded'
+      rowsAffected: 2, guards: [], failurePhase: null, rollbackStatus: 'not-started', cleanupStatus: 'succeeded'
     ])
     fixContents = configuration.fixContents ?: """-- ticket: DEMOS-1234
 -- author: Example Operator
@@ -306,7 +306,7 @@ def test = { String name, Closure body ->
 def resultJson = { Map overrides = [:] ->
   groovy.json.JsonOutput.toJson([
     version: 1, environment: 'dev', filename: '20261118_DEMOS-1234_safe_fix.sql', mode: 'dry-run',
-    outcome: 'rolled-back', rowsAffected: 2, failurePhase: null,
+    outcome: 'rolled-back', rowsAffected: 2, guards: [], failurePhase: null,
     rollbackStatus: 'acknowledged', cleanupStatus: 'succeeded'
   ] + overrides)
 }
@@ -518,6 +518,52 @@ test('protected apply denies stale pair approval, wrong target, revoked approval
     check(result.harness.inputCalls.size() == scenario.inputCount, 'protected confirmation ran at the wrong approval state')
     check(result.harness.jiraCalls.isEmpty(), 'a denied protected apply was audited as an attempted write')
     check(result.harness.cleanups.contains([deleteDirs: true]), 'workspace cleanup did not run after protected denial')
+  }
+}
+
+test('guard warnings are echoed in dry-run, audited on apply, and invalid guards fail closed') {
+  def guardEntry = [
+    code: 'empty_parent_insert', table: 'demos_app.application_date', target: 'application_id', count: 2
+  ]
+  def dryRunWithGuard = runPipeline([
+    runnerResult: resultJson([guards: [guardEntry]])
+  ])
+  check(dryRunWithGuard.failure == null, "dry run with valid guard failed: ${dryRunWithGuard.failure?.message}")
+  check(dryRunWithGuard.harness.consoleLines.any {
+    it.contains('Guard warning: empty_parent_insert:demos_app.application_date(application_id)=2')
+  }, 'dry run did not echo guard warning')
+
+  def applyWithGuard = runPipeline([
+    environment: 'test', apply: true,
+    runnerResult: resultJson([environment: 'test', guards: [guardEntry]]),
+    applyResult: resultJson([environment: 'test', mode: 'apply', outcome: 'committed', rollbackStatus: 'not-started', guards: [guardEntry]])
+  ])
+  check(applyWithGuard.failure == null, "apply with valid guard failed: ${applyWithGuard.failure?.message}")
+  check(applyWithGuard.harness.jiraCalls[0].content.contains(
+    'Guards acknowledged: empty_parent_insert:demos_app.application_date(application_id)=2'
+  ), 'audit comment did not include acknowledged guards')
+
+  def blockedApply = runPipeline([
+    environment: 'test', apply: true,
+    runnerResult: resultJson([environment: 'test', guards: [guardEntry]]),
+    applyResult: resultJson([
+      environment: 'test', mode: 'apply', outcome: 'failed',
+      failurePhase: 'guard check', rollbackStatus: 'acknowledged', guards: [guardEntry]
+    ]),
+    runnerStatus: 1
+  ])
+  check(blockedApply.failure != null, 'guard-blocked apply did not fail')
+
+  [
+    [guards: 'not-a-list'],
+    [guards: [[code: 'bad_code', table: 'demos_app.application_date', target: 'application_id', count: 1]]],
+    [guards: [[code: 'empty_parent_insert', table: 'public.application_date', target: 'application_id', count: 1]]],
+    [guards: [[code: 'empty_parent_insert', table: 'demos_app.application_date', target: 'application_id', count: 0]]],
+    [guards: [[code: 'empty_parent_insert', table: 'demos_app.application_date', target: 'application_id', count: 1, extra: true]]]
+  ].each { bad ->
+    def invalid = runPipeline([runnerResult: resultJson(bad)])
+    check(invalid.failure != null && invalid.harness.consoleLines.any { it.contains('malformed or contradictory') },
+      "invalid guards payload was accepted: ${bad}")
   }
 }
 

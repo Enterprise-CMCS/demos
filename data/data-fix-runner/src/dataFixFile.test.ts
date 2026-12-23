@@ -73,6 +73,7 @@ describe("parseHeader", () => {
       reverse: REVERSE,
       runner: "demosdfx",
       requiresMigration: MIGRATION,
+      allowGuards: [],
     });
   });
 
@@ -156,7 +157,7 @@ describe("lintFile", () => {
   });
 
   test("should require the temporary data_fix_result table", async () => {
-    expect(await lint("UPDATE demos_app.example SET status = 'new';\nSELECT count(*) FROM demos_app.example;")).toEqual([
+    expect(await lint("UPDATE demos_app.example SET status = 'new' WHERE status = 'old';\nSELECT count(*) FROM demos_app.example;")).toEqual([
       "missing CREATE TEMPORARY TABLE data_fix_result",
     ]);
     const problems = await lint("CREATE TABLE data_fix_result (rows_affected int);\nSELECT count(*) FROM demos_app.example;");
@@ -381,8 +382,8 @@ INSERT INTO data_fix_result (rows_affected) VALUES (2);`;
 
   test("should allow updating a column named role", async () => {
     const statements = [
-      "UPDATE demos_app.example SET role = 'reviewer' WHERE id = 1;",
-      "DO $$ BEGIN UPDATE demos_app.example SET role = 'reviewer' WHERE id = 1; END $$;",
+      "UPDATE demos_app.example SET role = 'reviewer' WHERE id = 1 AND role = 'member';",
+      "DO $$ BEGIN UPDATE demos_app.example SET role = 'reviewer' WHERE id = 1 AND role = 'member'; END $$;",
     ];
     expect(await lint(withStatements(statements.join("\n")))).toEqual([]);
   });
@@ -396,5 +397,97 @@ INSERT INTO data_fix_result (rows_affected) VALUES (2);`;
   test("should not check requires_migration on psql files", async () => {
     const sql = fixFile("BEGIN;", { ...PSQL_OVERRIDES, requires_migration: "20990101000000_unknown" });
     expect(await lintFile(FIX, sql, DIR, [])).toEqual([]);
+  });
+});
+
+describe("allow_guards header and guard contract lint", () => {
+  test("should parse single and multiple allow_guards entries", () => {
+    const header = parseHeader(
+      fixFile(VALID_BODY, {
+        allow_guards:
+          "empty_parent_insert:demos_app.application_date(application_id)=4, never_populated_update:demos_app.deliverable(due_date)=2",
+      }),
+    );
+    expect(header.allowGuards).toEqual([
+      {
+        code: "empty_parent_insert",
+        table: "demos_app.application_date",
+        target: "application_id",
+        count: 4,
+      },
+      {
+        code: "never_populated_update",
+        table: "demos_app.deliverable",
+        target: "due_date",
+        count: 2,
+      },
+    ]);
+  });
+
+  test.each([
+    ["unknown_code:demos_app.application_date(application_id)=1", "allow_guards entry is invalid"],
+    ["empty_parent_insert:public.application_date(application_id)=1", "allow_guards entry is invalid"],
+    ["empty_parent_insert:demos_app.application_date(application_id)=0", "allow_guards entry is invalid"],
+    ["empty_parent_insert:demos_app.application_date()=1", "allow_guards entry is invalid"],
+    ["", "header field allow_guards is empty"],
+    [
+      "empty_parent_insert:demos_app.application_date(application_id)=1, empty_parent_insert:demos_app.application_date(application_id)=2",
+      "duplicate allow_guards target",
+    ],
+  ])("should reject invalid allow_guards %j", (value, message) => {
+    expect(() => parseHeader(fixFile(VALID_BODY, { allow_guards: value }))).toThrow(message);
+  });
+
+  test("should reject hand-written DO INSERT without data_fix_guard", async () => {
+    const body = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;
+DO $$
+BEGIN
+  INSERT INTO demos_app.application_date (id, application_id) VALUES (1, 2);
+  INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (1);
+END
+$$;
+SELECT count(*) FROM demos_app.application_date;`;
+    expect(await lint(body)).toContain(
+      "INSERT/UPSERT fix must declare data_fix_guard and record empty_parent_insert checks (use demosdfx generate or runner: psql)",
+    );
+  });
+
+  test("should reject hand-written UPDATE with unpinned column without data_fix_guard", async () => {
+    const body = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;
+WITH updated AS (
+  UPDATE demos_app.deliverable SET due_date = '2026-01-01' WHERE id = 'abc' RETURNING id
+)
+INSERT INTO data_fix_result (rows_affected) SELECT count(*) FROM updated;
+SELECT count(*) FROM demos_app.deliverable;`;
+    expect(await lint(body)).toContain(
+      "UPDATE/UPSERT with unpinned columns must declare data_fix_guard and record never_populated_update checks (use demosdfx generate or runner: psql)",
+    );
+  });
+
+  test("should allow hand-written UPDATE pinning column non-NULL plus updated_at", async () => {
+    const body = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;
+WITH updated AS (
+  UPDATE demos_app.deliverable
+  SET due_date = '2026-01-01', updated_at = CURRENT_TIMESTAMP
+  WHERE id = 'abc' AND due_date IS NOT NULL
+  RETURNING id
+)
+INSERT INTO data_fix_result (rows_affected) SELECT count(*) FROM updated;
+SELECT count(*) FROM demos_app.deliverable;`;
+    expect(await lint(body)).toEqual([]);
+  });
+
+  test("should allow reversal files and legacy unguarded INSERT fix", async () => {
+    const insertBody = `CREATE TEMPORARY TABLE data_fix_result (rows_affected int) ON COMMIT DROP;
+DO $$
+BEGIN
+  INSERT INTO demos_app.application_date (id, application_id) VALUES (1, 2);
+  INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (1);
+END
+$$;
+SELECT count(*) FROM demos_app.application_date;`;
+    expect(await lintFile(REVERSE, fixFile(insertBody, { reverse: "none", reverses: FIX }), DIR, [MIGRATION])).toEqual([]);
+    const legacyFile = "20261112_DEMOS-3173_reference_material_insert.sql";
+    expect(await lintFile(legacyFile, fixFile(insertBody, { reverse: REVERSE }), [legacyFile, REVERSE], [MIGRATION])).toEqual([]);
   });
 });

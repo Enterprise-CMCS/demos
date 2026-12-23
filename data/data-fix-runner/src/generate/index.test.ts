@@ -674,11 +674,87 @@ describe("generateDataFix", () => {
           ...BASE_META,
           datePrefix: "20261203",
           requiresMigration: "20260101000000_init",
+          allowGuards: [],
         },
         forwardStatements: [{ sql: VALID_UPDATE }],
+        forwardGuards: [],
+        emitGuardTable: false,
         reversals: [bogusStrategy],
         warnings: [],
       }),
     ).toThrow(/unsupported reversal strategy: bogus-strategy/);
+  });
+
+  test("emits data_fix_guard and per-FK empty_parent_insert checks for INSERT on application_date", async () => {
+    const sql =
+      "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at) " +
+      "VALUES ('00000000-0000-4000-8000-000000000001', 'DT1', '2026-01-01T00:00:00Z'::timestamptz, CURRENT_TIMESTAMP);";
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+    expect(result.forwardSql).toContain("CREATE TEMPORARY TABLE data_fix_guard");
+    expect(result.forwardSql).toContain("'empty_parent_insert', 'demos_app.application_date', 'application_id'");
+    expect(result.forwardSql).toContain("application_date_history");
+    expect(result.forwardSql).not.toContain("-- allow_guards:");
+    expect(result.reverseSql).not.toContain("-- allow_guards:");
+  });
+
+  test("emits allow_guards header only on forward SQL when allowGuards is provided", async () => {
+    const sql =
+      "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at) " +
+      "VALUES ('00000000-0000-4000-8000-000000000001', 'DT1', '2026-01-01T00:00:00Z'::timestamptz, CURRENT_TIMESTAMP);";
+
+    const result = await generateDataFix({
+      sql,
+      meta: {
+        ...BASE_META,
+        allowGuards: ["empty_parent_insert:demos_app.application_date(application_id)=1"],
+      },
+      dryRun: true,
+    });
+    expect(result.forwardSql).toContain(
+      "-- allow_guards:",
+    );
+    expect(result.forwardSql).toContain(
+      "empty_parent_insert:demos_app.application_date(application_id)=1",
+    );
+    expect(result.reverseSql).not.toContain("-- allow_guards:");
+  });
+
+  test("emits both empty_parent_insert and historical-first never_populated_update guards for UPSERT", async () => {
+    const sql =
+      "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at) " +
+      "VALUES ('00000000-0000-4000-8000-000000000001', 'DT1', '2026-01-01T00:00:00Z'::timestamptz, CURRENT_TIMESTAMP) " +
+      "ON CONFLICT (application_id, date_type_id) DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;";
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+    expect(result.forwardSql).toContain("CREATE TEMPORARY TABLE data_fix_guard");
+    expect(result.forwardSql).toContain("'empty_parent_insert'");
+    expect(result.forwardSql).toContain("'never_populated_update'");
+    expect(result.forwardSql).toContain("AND p.date_value IS NOT NULL");
+  });
+
+  test("routes bijective NULL-fill UPDATE through history-never-populated guard and warns", async () => {
+    const sql =
+      "UPDATE demos_app.application SET is_migrated_from_pmda = true " +
+      "WHERE id = '00000000-0000-4000-8000-000000000001' AND is_migrated_from_pmda IS NULL;";
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+    expect(result.forwardSql).toContain("CREATE TEMPORARY TABLE data_fix_guard");
+    expect(result.forwardSql).toContain("'never_populated_update', 'demos_app.application', 'is_migrated_from_pmda'");
+    expect(result.forwardSql).toContain("AND p.is_migrated_from_pmda IS NOT NULL");
+    expect(result.warnings).toContain('UPDATE on demos_app.application populates NULL column "is_migrated_from_pmda"');
+  });
+
+  test("keeps bijective non-NULL UPDATE as single-statement CTE without data_fix_guard", async () => {
+    const result = await generateDataFix({ sql: VALID_UPDATE, meta: BASE_META, dryRun: true });
+    expect(result.forwardSql).not.toContain("data_fix_guard");
+    expect(result.forwardSql).toContain("WITH affected AS (");
+  });
+
+  test("rejects bijective NULL-fill UPDATE on non-history table", async () => {
+    const sql = "UPDATE demos_app.state SET name = 'Maryland' WHERE id = 'MD' AND name IS NULL;";
+    await expect(
+      generateDataFix({ sql, meta: BASE_META, dryRun: true }),
+    ).rejects.toThrow(/populates NULL column\(s\) \(name\).*has no history trigger in history_triggers\.sql.*use runner: psql instead/);
   });
 });
