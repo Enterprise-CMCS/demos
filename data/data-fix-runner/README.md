@@ -90,4 +90,4 @@ The launcher runs the existing devcontainer app image with a disposable PostgreS
 
 Before installing dependencies or running migrations, the app verifies `DEVCONTAINER=true`, `CURRENT_ENV=local`, `IS_TEST_MIGRATION=true`, and the complete per-run disposable database target. Missing or unexpected settings stop the run with guidance and without opening a database connection.
 
-The DEMOS-3362 integration case seeds a synthetic Flint parent and Extension renewal from `scripts/seed_demos_3362.sql`, runs the forward SQL, checks that only the renewal has the corrected dates, then runs the reversal and verifies both original states. The seed aborts if either fixed application ID already exists; use it only in a local test database.
+The DEMOS-3362 integration cases seed a synthetic Flint parent and Extension renewal from `scripts/seed_demos_3362.sql` and a synthetic Utah demonstration from `scripts/seed_demos_3362_utah.sql`. They run each state's forward SQL and reversal in the disposable database. Each seed aborts if its fixed application ID already exists; use these only in a local test database.

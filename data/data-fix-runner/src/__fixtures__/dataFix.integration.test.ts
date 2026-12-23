@@ -396,6 +396,64 @@ describe("data-fix disposable PostgreSQL integration", () => {
   const writePair = (forwardBody: string, reverseBody = body(scope.applicationId, false)) =>
     writeFixPair(temporaryDirectory, scope, requiredMigration, forwardBody, reverseBody);
 
+  test("corrects the Utah State Application Submitted Date and reverses it", async () => {
+    const seedSql = await readFile(join(ROOT, "scripts/seed_demos_3362_utah.sql"), "utf8");
+    await database.query(seedSql);
+    await expect(database.query(seedSql)).rejects.toThrow(
+      "The Utah DEMOS-3362 application ID already exists"
+    );
+
+    const fixDirectoryName = [
+      "20261223",
+      "DEMOS-3362",
+      "state",
+      "application",
+      "submitted",
+      "date",
+      "utah",
+    ].join("_");
+    const fixDirectory = join(ROOT, "server/src/data_fixes", fixDirectoryName);
+    const forwardSql = await readFile(
+      join(fixDirectory, "20261223_DEMOS-3362_reset_state_application_submitted_date_utah.sql"),
+      "utf8"
+    );
+    const reverseSql = await readFile(
+      join(fixDirectory, "20261223_DEMOS-3362_revert_state_application_submitted_date_utah.sql"),
+      "utf8"
+    );
+    const readSubmittedDate = async () =>
+      (
+        await database.query<{ utc_time: string }>(
+          `SELECT to_char(date_value AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.MS') AS utc_time
+           FROM demos_app.application_date
+           WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
+             AND date_type_id = 'State Application Submitted Date'`
+        )
+      ).rows[0]?.utc_time;
+
+    expect(await readSubmittedDate()).toBe("2026-06-30 04:00:00.000");
+
+    await database.query("BEGIN");
+    try {
+      await database.query(forwardSql);
+      const forwardCount = await database.query<{ rows_affected: number }>(
+        "SELECT rows_affected FROM pg_temp.data_fix_result"
+      );
+      expect(forwardCount.rows).toEqual([{ rows_affected: 1 }]);
+      expect(await readSubmittedDate()).toBe("2024-11-22 05:00:00.000");
+
+      await database.query("DROP TABLE pg_temp.data_fix_result");
+      await database.query(reverseSql);
+      const reverseCount = await database.query<{ rows_affected: number }>(
+        "SELECT rows_affected FROM pg_temp.data_fix_result"
+      );
+      expect(reverseCount.rows).toEqual([{ rows_affected: 1 }]);
+      expect(await readSubmittedDate()).toBe("2026-06-30 04:00:00.000");
+    } finally {
+      await database.query("ROLLBACK");
+    }
+  });
+
   test("moves the federal comment period from the parent to the Flint renewal", async () => {
     const seedSql = await readFile(join(ROOT, "scripts/seed_demos_3362.sql"), "utf8");
     await database.query(seedSql);
