@@ -1,0 +1,76 @@
+import java.math.RoundingMode
+
+pipeline {
+    agent {
+        kubernetes {
+            yaml podSpec([
+              name: 'default',
+              allowInstalls: true 
+            ])
+            defaultContainer 'default'
+            retries 2
+        }
+    }
+
+    options {
+      disableConcurrentBuilds(abortPrevious: false)
+      skipDefaultCheckout(true)
+    }
+
+    stages {
+        stage('Main') {
+            steps {
+                script {
+                    withCredentials([usernamePassword(credentialsId: 'demos-git-svc-account', usernameVariable: 'GIT_EMAIL', passwordVariable: 'GIT_PASSWORD')]) { // pragma: allowlist secret
+                    sh "apk add curl"
+                    def output = sh(script:"""
+                    curl https://api.github.com/user -H "Authorization: Bearer \$GIT_PASSWORD" -v -s -D - -o /dev/null | grep -i github-authentication-token-expiration | cut -d':' -f2-
+                    """, returnStdout: true).trim()
+                    
+                    if (!output) {
+                        slackSend(color: "danger", message: "Unable to check Jenkins GitHub credential expiration; the credential may be invalid or expired. ${env.BUILD_URL}")
+                        error("GitHub did not return a credential expiration header")
+                    }
+
+                    def sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss z")
+                    def parsedDate = sdf.parse(output)
+                    
+                    def now = new Date()
+                    def diffMills = parsedDate.time - now.time
+                    
+                    def daysbd = diffMills / (1000*60 * 60 * 24)
+                    def days = daysbd.intValue()
+                    
+                    echo "Parsed date: ${parsedDate}"
+                    
+                    def message = "The Jenkins github credentials are valid for ${days} more days"
+                    def sendNotification = false
+                    def notificationColor = "warning"
+                    
+                    if (days <= 10) {
+                        sendNotification = true
+                        if (days > 1) {
+                            message = "The Jenkins github credentials will expire in ${days} days"
+                        } else {
+                            message = "The Jenkins github credentials expire soon (${parsedDate})"
+                            notificationColor = "danger"
+                        }
+                    } 
+                    
+                    echo message
+                    if (sendNotification) {
+                        
+                        def arr = env.SLACK_DEVOPS.toString().split(",").collect { "${it.trim()}".toString() }
+                        def mentions =  arr.collect { "<@$it>" }.join(" ")
+                        
+                        slackSend(color: notificationColor, message: "${mentions} ${message}")
+                    } else {
+                        echo "no notification sent"
+                    }
+                
+                    }
+                }
+            }
+        }
+    }
+}

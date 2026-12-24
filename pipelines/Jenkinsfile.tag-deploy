@@ -26,10 +26,6 @@ pipeline {
     skipDefaultCheckout(true)
   }
 
-  parameters {
-    string(name: 'RELEASE_TAG', trim: true, description: 'Release tag to deploy')
-  }
-
   environment {
     NO_COLOR = 1
   }

@@ -1,0 +1,27 @@
+pipeline {
+  agent {
+    kubernetes {
+      yaml podSpec("default")
+      defaultContainer 'default'
+    }
+  }
+
+  options {
+    disableConcurrentBuilds()
+  }
+
+  stages {
+    stage('Process DSL Job') {
+      steps {
+        jobDsl(
+          targets: 'pipelines/jobs/**/*.groovy',
+          sandbox: true,
+          lookupStrategy: 'JENKINS_ROOT',
+          removedJobAction: 'DISABLE',
+          failOnSeedCollision: true,
+        )
+      }
+    }
+  }
+
+}
