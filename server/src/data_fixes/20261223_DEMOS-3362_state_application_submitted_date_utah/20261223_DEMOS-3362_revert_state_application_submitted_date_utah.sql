@@ -15,13 +15,38 @@ DO $$
 DECLARE
     v_rows_affected int;
 BEGIN
-    UPDATE demos_app.application_date
-    SET date_value = '2026-06-30 00:00:00-04'::timestamptz,
-        updated_at = current_timestamp
-    WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
-      AND date_type_id = 'State Application Submitted Date'
-      AND date_value = '2024-11-22 00:00:00-05'::timestamptz
-    AND is_migrated_from_pmda = true;
+    WITH changed AS (
+        SELECT history.application_id,
+               history.date_type_id,
+               max(history.revision_id) AS first_revision_id
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
+          AND history.date_type_id = 'State Application Submitted Date'
+          AND history.revision_type = 'U'
+          AND history.date_value = '2024-11-22 00:00:00-05'::timestamptz
+        GROUP BY history.application_id, history.date_type_id
+    )
+    UPDATE demos_app.application_date AS application_date
+    SET date_value = previous.date_value,
+        created_at = previous.created_at,
+        updated_at = previous.updated_at,
+        is_migrated_from_pmda = previous.is_migrated_from_pmda
+    FROM changed
+    CROSS JOIN LATERAL (
+        SELECT history.date_value,
+               history.created_at,
+               history.updated_at,
+               history.is_migrated_from_pmda
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = changed.application_id
+          AND history.date_type_id = changed.date_type_id
+          AND history.revision_id < changed.first_revision_id
+        ORDER BY history.revision_id DESC
+        LIMIT 1
+    ) AS previous
+    WHERE application_date.application_id = changed.application_id
+      AND application_date.date_type_id = changed.date_type_id
+      AND application_date.date_value = '2024-11-22 00:00:00-05'::timestamptz;
 
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected <> 1 THEN

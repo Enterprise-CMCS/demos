@@ -16,59 +16,159 @@ DECLARE
     v_rows_affected int;
     v_total_rows int := 0;
 BEGIN
-    UPDATE demos_app.application_date
-    SET date_value = '2025-12-31 00:00:00-05'::timestamptz,
-        updated_at = current_timestamp
-    WHERE application_id = 'c318427e-7f22-41f1-ac75-cf02ae484e2e'::uuid
-      AND date_type_id = 'Federal Comment Period Start Date'
-      AND date_value = '2026-01-06 00:00:00-05'::timestamptz
-      AND is_migrated_from_pmda = false;
+    WITH changed AS (
+        SELECT history.application_id,
+               history.date_type_id,
+               max(history.revision_id) AS first_revision_id
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = 'c318427e-7f22-41f1-ac75-cf02ae484e2e'::uuid
+          AND history.date_type_id = 'Federal Comment Period Start Date'
+          AND history.revision_type = 'U'
+          AND history.date_value = '2026-01-06 00:00:00-05'::timestamptz
+        GROUP BY history.application_id, history.date_type_id
+    )
+    UPDATE demos_app.application_date AS application_date
+    SET date_value = previous.date_value,
+        created_at = previous.created_at,
+        updated_at = previous.updated_at,
+        is_migrated_from_pmda = previous.is_migrated_from_pmda
+    FROM changed
+    CROSS JOIN LATERAL (
+        SELECT history.date_value,
+               history.created_at,
+               history.updated_at,
+               history.is_migrated_from_pmda
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = changed.application_id
+          AND history.date_type_id = changed.date_type_id
+          AND history.revision_id < changed.first_revision_id
+        ORDER BY history.revision_id DESC
+        LIMIT 1
+    ) AS previous
+    WHERE application_date.application_id = changed.application_id
+      AND application_date.date_type_id = changed.date_type_id
+      AND application_date.date_value = '2026-01-06 00:00:00-05'::timestamptz
+      AND application_date.is_migrated_from_pmda = false;
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected <> 1 THEN
         RAISE EXCEPTION 'Expected exactly 1 Flint renewal start-date row to revert, but % rows were affected', v_rows_affected;
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
-    UPDATE demos_app.application_date
-    SET date_value = '2026-01-30 23:59:59.999-05'::timestamptz,
-        updated_at = current_timestamp
-    WHERE application_id = 'c318427e-7f22-41f1-ac75-cf02ae484e2e'::uuid
-      AND date_type_id = 'Federal Comment Period End Date'
-      AND date_value = '2026-02-05 23:59:59.999-05'::timestamptz
-      AND is_migrated_from_pmda = false;
+    WITH changed AS (
+        SELECT history.application_id,
+               history.date_type_id,
+               max(history.revision_id) AS first_revision_id
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = 'c318427e-7f22-41f1-ac75-cf02ae484e2e'::uuid
+          AND history.date_type_id = 'Federal Comment Period End Date'
+          AND history.revision_type = 'U'
+          AND history.date_value = '2026-02-05 23:59:59.999-05'::timestamptz
+        GROUP BY history.application_id, history.date_type_id
+    )
+    UPDATE demos_app.application_date AS application_date
+    SET date_value = previous.date_value,
+        created_at = previous.created_at,
+        updated_at = previous.updated_at,
+        is_migrated_from_pmda = previous.is_migrated_from_pmda
+    FROM changed
+    CROSS JOIN LATERAL (
+        SELECT history.date_value,
+               history.created_at,
+               history.updated_at,
+               history.is_migrated_from_pmda
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = changed.application_id
+          AND history.date_type_id = changed.date_type_id
+          AND history.revision_id < changed.first_revision_id
+        ORDER BY history.revision_id DESC
+        LIMIT 1
+    ) AS previous
+    WHERE application_date.application_id = changed.application_id
+      AND application_date.date_type_id = changed.date_type_id
+      AND application_date.date_value = '2026-02-05 23:59:59.999-05'::timestamptz
+      AND application_date.is_migrated_from_pmda = false;
     GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
     IF v_rows_affected <> 1 THEN
         RAISE EXCEPTION 'Expected exactly 1 Flint renewal end-date row to revert, but % rows were affected', v_rows_affected;
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
-    INSERT INTO demos_app.application_date (
-        application_id, date_type_id, date_value, created_at, updated_at, is_migrated_from_pmda
-    ) VALUES (
-        'eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8'::uuid,
-        'Federal Comment Period Start Date',
-        '2026-01-06 00:00:00-05'::timestamptz,
-        current_timestamp,
-        current_timestamp,
-        false
-    );
-    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
+    WITH changed AS (
+        SELECT history.application_id,
+               history.date_type_id,
+               max(history.revision_id) AS deleted_revision_id
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = 'eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8'::uuid
+          AND history.date_type_id = 'Federal Comment Period Start Date'
+          AND history.revision_type = 'D'
+        GROUP BY history.application_id, history.date_type_id
+    ), inserted AS (
+        INSERT INTO demos_app.application_date (
+            application_id, date_type_id, date_value, created_at, updated_at, is_migrated_from_pmda
+        )
+        SELECT changed.application_id,
+               changed.date_type_id,
+               previous.date_value,
+               previous.created_at,
+               previous.updated_at,
+               previous.is_migrated_from_pmda
+        FROM changed
+        CROSS JOIN LATERAL (
+            SELECT history.date_value,
+                   history.created_at,
+                   history.updated_at,
+                   history.is_migrated_from_pmda
+            FROM demos_app.application_date_history AS history
+            WHERE history.application_id = changed.application_id
+              AND history.date_type_id = changed.date_type_id
+              AND history.revision_id < changed.deleted_revision_id
+            ORDER BY history.revision_id DESC
+            LIMIT 1
+        ) AS previous
+        RETURNING 1
+    )
+    SELECT count(*) INTO v_rows_affected FROM inserted;
     IF v_rows_affected <> 1 THEN
         RAISE EXCEPTION 'Expected exactly 1 Flint parent start-date row to restore, but % rows were affected', v_rows_affected;
     END IF;
     v_total_rows := v_total_rows + v_rows_affected;
 
-    INSERT INTO demos_app.application_date (
-        application_id, date_type_id, date_value, created_at, updated_at, is_migrated_from_pmda
-    ) VALUES (
-        'eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8'::uuid,
-        'Federal Comment Period End Date',
-        '2026-02-05 23:59:59.999-05'::timestamptz,
-        current_timestamp,
-        current_timestamp,
-        false
-    );
-    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
+    WITH changed AS (
+        SELECT history.application_id,
+               history.date_type_id,
+               max(history.revision_id) AS deleted_revision_id
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = 'eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8'::uuid
+          AND history.date_type_id = 'Federal Comment Period End Date'
+          AND history.revision_type = 'D'
+        GROUP BY history.application_id, history.date_type_id
+    ), inserted AS (
+        INSERT INTO demos_app.application_date (
+            application_id, date_type_id, date_value, created_at, updated_at, is_migrated_from_pmda
+        )
+        SELECT changed.application_id,
+               changed.date_type_id,
+               previous.date_value,
+               previous.created_at,
+               previous.updated_at,
+               previous.is_migrated_from_pmda
+        FROM changed
+        CROSS JOIN LATERAL (
+            SELECT history.date_value,
+                   history.created_at,
+                   history.updated_at,
+                   history.is_migrated_from_pmda
+            FROM demos_app.application_date_history AS history
+            WHERE history.application_id = changed.application_id
+              AND history.date_type_id = changed.date_type_id
+              AND history.revision_id < changed.deleted_revision_id
+            ORDER BY history.revision_id DESC
+            LIMIT 1
+        ) AS previous
+        RETURNING 1
+    )
+    SELECT count(*) INTO v_rows_affected FROM inserted;
     IF v_rows_affected <> 1 THEN
         RAISE EXCEPTION 'Expected exactly 1 Flint parent end-date row to restore, but % rows were affected', v_rows_affected;
     END IF;
