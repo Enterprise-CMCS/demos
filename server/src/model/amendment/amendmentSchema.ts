@@ -40,7 +40,6 @@ export const amendmentSchema = gql`
   }
 
   input UpdateAmendmentInput {
-    demonstrationId: ID
     name: NonEmptyString
     description: String
     effectivePlainDate: LocalDate
@@ -81,12 +80,11 @@ export interface Amendment {
 export interface CreateAmendmentInput {
   demonstrationId: string;
   name: NonEmptyString;
-  description: string | null;
-  signatureLevel?: AmendmentSignatureLevel;
+  description?: string | null;
+  signatureLevel?: AmendmentSignatureLevel | null;
 }
 
 export interface UpdateAmendmentInput {
-  demonstrationId?: string;
   name?: NonEmptyString;
   description?: string | null;
   effectivePlainDate?: string | null;

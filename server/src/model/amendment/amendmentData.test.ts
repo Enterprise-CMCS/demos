@@ -1,8 +1,21 @@
 import { Amendment as PrismaAmendment, Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationFilter, ContextUser } from "../../auth";
-import { getAmendment, getManyAmendments } from "./amendmentData";
-import { selectAmendment, selectManyAmendments } from "./queries";
+import {
+  addAmendment,
+  removeAmendment,
+  editAmendment,
+  getAmendment,
+  getManyAmendments,
+} from "./amendmentData";
+import {
+  deleteAmendmentById,
+  insertAmendment,
+  selectAmendment,
+  selectManyAmendments,
+  updateAmendmentById,
+} from "./queries";
+import { validateCreateAmendmentInput } from "./validateAmendmentInputs";
 import { log } from "../../log";
 
 vi.mock("../../auth", () => ({
@@ -15,10 +28,23 @@ vi.mock("../../log", () => ({
   },
 }));
 
+vi.mock("../demonstration/demonstrationData", () => ({
+  isAStatePointOfContactAssociatedWithDemonstration: vi.fn(),
+}));
+
+vi.mock("./validateAmendmentInputs", () => ({
+  validateCreateAmendmentInput: vi.fn(),
+}));
+
 vi.mock("./queries", () => ({
   selectAmendment: vi.fn(),
   selectManyAmendments: vi.fn(),
+  insertAmendment: vi.fn(),
+  updateAmendmentById: vi.fn(),
+  deleteAmendmentById: vi.fn(),
 }));
+
+const ACCESS_ERROR = "Requested Amendment not found or User does not have Permission to access it.";
 
 describe("amendmentData", () => {
   const user: ContextUser = {
@@ -56,9 +82,7 @@ describe("amendmentData", () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(null);
       vi.mocked(selectAmendment).mockResolvedValueOnce(null);
 
-      await expect(getAmendment(where, user)).rejects.toThrow(
-        "Requested Amendment not found or User does not have Permission to view it."
-      );
+      await expect(getAmendment(where, user)).rejects.toThrow(ACCESS_ERROR);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(selectAmendment).toHaveBeenCalledExactlyOnceWith(where, undefined);
@@ -68,9 +92,7 @@ describe("amendmentData", () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectAmendment).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
 
-      await expect(getAmendment(where, user)).rejects.toThrow(
-        "Requested Amendment not found or User does not have Permission to view it."
-      );
+      await expect(getAmendment(where, user)).rejects.toThrow(ACCESS_ERROR);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledExactlyOnceWith(user, expect.any(Function));
 
@@ -84,14 +106,28 @@ describe("amendmentData", () => {
       expect(selectAmendment).toHaveBeenNthCalledWith(2, where, undefined);
     });
 
+    it("throws a GraphQLError with the same code whether the amendment is missing or forbidden", async () => {
+      vi.mocked(buildAuthorizationFilter).mockReturnValue(authFilter);
+      const expectedError = {
+        message: ACCESS_ERROR,
+        extensions: { code: "AMENDMENT_NOT_FOUND_OR_FORBIDDEN" },
+      };
+
+      vi.mocked(selectAmendment).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+      await expect(getAmendment(where, user)).rejects.toMatchObject(expectedError);
+
+      vi.mocked(selectAmendment)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: "amendment-1" } as PrismaAmendment);
+      await expect(getAmendment(where, user)).rejects.toMatchObject(expectedError);
+    });
+
     it("logs a warning and throws not found error when amendment is found but user does not have permission to view it", async () => {
       const amendment = { id: "amendment-1" } as PrismaAmendment;
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectAmendment).mockResolvedValueOnce(null).mockResolvedValueOnce(amendment);
 
-      await expect(getAmendment(where, user)).rejects.toThrow(
-        "Requested Amendment not found or User does not have Permission to view it."
-      );
+      await expect(getAmendment(where, user)).rejects.toThrow(ACCESS_ERROR);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(buildAuthorizationFilter).toHaveBeenCalledWith(user, expect.any(Function));
@@ -184,6 +220,119 @@ describe("amendmentData", () => {
         },
         mockTransactionClient
       );
+    });
+  });
+
+  describe("addAmendment", () => {
+    const data = {
+      demonstrationId: "demonstration-1",
+      name: "New amendment",
+    };
+
+    it("validates for the user and then inserts, in that order", async () => {
+      const inserted = { id: "amendment-1" } as PrismaAmendment;
+      vi.mocked(insertAmendment).mockResolvedValueOnce(inserted);
+
+      const result = await addAmendment(data, user);
+
+      expect(validateCreateAmendmentInput).toHaveBeenCalledExactlyOnceWith(data, user, undefined);
+      expect(insertAmendment).toHaveBeenCalledExactlyOnceWith(data, undefined);
+      expect(result).toBe(inserted);
+      expect(vi.mocked(validateCreateAmendmentInput).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(insertAmendment).mock.invocationCallOrder[0]
+      );
+    });
+
+    it("passes the transaction client to the validation and the insert", async () => {
+      const mockTransactionClient = {} as any;
+
+      await addAmendment(data, user, mockTransactionClient);
+
+      expect(validateCreateAmendmentInput).toHaveBeenCalledExactlyOnceWith(
+        data,
+        user,
+        mockTransactionClient
+      );
+      expect(insertAmendment).toHaveBeenCalledExactlyOnceWith(data, mockTransactionClient);
+    });
+
+    it("does not insert if validation fails, including if the user cannot access the parent", async () => {
+      const validationError = new Error("Not accessible or not approved");
+      vi.mocked(validateCreateAmendmentInput).mockRejectedValueOnce(validationError);
+
+      await expect(addAmendment(data, user)).rejects.toThrow(validationError);
+
+      expect(insertAmendment).not.toHaveBeenCalled();
+    });
+  });
+
+  describe.each([
+    {
+      name: "editAmendment",
+      run: (tx?: any) => editAmendment("amendment-1", { name: "New name" }, user, tx),
+      write: updateAmendmentById,
+      expectedWriteArgs: (tx?: any) => ["amendment-1", { name: "New name" }, tx],
+    },
+    {
+      name: "removeAmendment",
+      run: (tx?: any) => removeAmendment("amendment-1", user, tx),
+      write: deleteAmendmentById,
+      expectedWriteArgs: (tx?: any) => ["amendment-1", tx],
+    },
+  ])("$name", ({ run, write, expectedWriteArgs }) => {
+    it("performs the write on the amendment the user is authorized for", async () => {
+      const amendment = { id: "amendment-1" } as PrismaAmendment;
+      const written = { id: "amendment-1", name: "result" } as PrismaAmendment;
+      vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
+      vi.mocked(selectAmendment).mockResolvedValueOnce(amendment);
+      vi.mocked(write).mockResolvedValueOnce(written);
+
+      const result = await run();
+
+      expect(selectAmendment).toHaveBeenCalledExactlyOnceWith(
+        { AND: [{ id: "amendment-1" }, authFilter] },
+        undefined
+      );
+      expect(write).toHaveBeenCalledExactlyOnceWith(...expectedWriteArgs());
+      expect(result).toBe(written);
+    });
+
+    it("passes the transaction client to the select and the write", async () => {
+      const mockTransactionClient = {} as any;
+      vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
+      vi.mocked(selectAmendment).mockResolvedValueOnce({ id: "amendment-1" } as PrismaAmendment);
+
+      await run(mockTransactionClient);
+
+      expect(selectAmendment).toHaveBeenCalledExactlyOnceWith(
+        { AND: [{ id: "amendment-1" }, authFilter] },
+        mockTransactionClient
+      );
+      expect(write).toHaveBeenCalledExactlyOnceWith(...expectedWriteArgs(mockTransactionClient));
+    });
+
+    it("does not write and logs a warning if the amendment exists but the user is not authorized", async () => {
+      vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
+      vi.mocked(selectAmendment)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: "amendment-1" } as PrismaAmendment);
+
+      await expect(run()).rejects.toThrow(ACCESS_ERROR);
+
+      expect(write).not.toHaveBeenCalled();
+      expect(log.warn).toHaveBeenCalledExactlyOnceWith(
+        `User ${user.id} attempted to access Amendment amendment-1 without sufficient permissions.`
+      );
+    });
+
+    it("does not write or log if the amendment does not exist", async () => {
+      vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
+      vi.mocked(selectAmendment).mockResolvedValue(null);
+
+      await expect(run()).rejects.toThrow(ACCESS_ERROR);
+
+      expect(write).not.toHaveBeenCalled();
+      expect(log.warn).not.toHaveBeenCalled();
     });
   });
 });

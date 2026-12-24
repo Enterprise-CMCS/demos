@@ -1,8 +1,17 @@
 import { Prisma, Amendment as PrismaAmendment } from "@prisma/client";
+import { GraphQLError } from "graphql";
 import { buildAuthorizationFilter, PermissionFilters, ContextUser } from "../../auth";
-import { selectAmendment, selectManyAmendments } from "./queries";
+import {
+  deleteAmendmentById,
+  insertAmendment,
+  InsertAmendmentInput,
+  selectAmendment,
+  selectManyAmendments,
+  updateAmendmentById,
+} from "./queries";
 import { PrismaTransactionClient } from "../../prismaClient";
 import { isAStatePointOfContactAssociatedWithDemonstration } from "../demonstration/demonstrationData";
+import { validateCreateAmendmentInput } from "./validateAmendmentInputs";
 import { log } from "../../log";
 
 export const isAStatePointOfContactAssociatedWithAmendment = (
@@ -24,7 +33,10 @@ const getPermissionFilters = (userId: string) =>
       isAStatePointOfContactAssociatedWithAmendment(userId),
   }) satisfies PermissionFilters<Prisma.AmendmentWhereInput>;
 
-export async function getAmendment(
+const AMENDMENT_ACCESS_ERROR =
+  "Requested Amendment not found or User does not have Permission to access it.";
+
+async function selectAuthorizedAmendment(
   where: Prisma.AmendmentWhereInput,
   user: ContextUser,
   tx?: PrismaTransactionClient
@@ -35,13 +47,7 @@ export async function getAmendment(
   );
 
   if (authFilter !== null) {
-    const authorizedAmendment = await selectAmendment(
-      {
-        AND: [where, authFilter],
-      },
-      tx
-    );
-
+    const authorizedAmendment = await selectAmendment({ AND: [where, authFilter] }, tx);
     if (authorizedAmendment) {
       return authorizedAmendment;
     }
@@ -54,7 +60,19 @@ export async function getAmendment(
     );
   }
 
-  throw new Error("Requested Amendment not found or User does not have Permission to view it.");
+  throw new GraphQLError(AMENDMENT_ACCESS_ERROR, {
+    extensions: {
+      code: "AMENDMENT_NOT_FOUND_OR_FORBIDDEN",
+    },
+  });
+}
+
+export async function getAmendment(
+  where: Prisma.AmendmentWhereInput,
+  user: ContextUser,
+  tx?: PrismaTransactionClient
+): Promise<PrismaAmendment> {
+  return await selectAuthorizedAmendment(where, user, tx);
 }
 
 export async function getManyAmendments(
@@ -76,4 +94,32 @@ export async function getManyAmendments(
     },
     tx
   );
+}
+
+export async function addAmendment(
+  data: InsertAmendmentInput,
+  user: ContextUser,
+  tx?: PrismaTransactionClient
+): Promise<PrismaAmendment> {
+  await validateCreateAmendmentInput(data, user, tx);
+  return await insertAmendment(data, tx);
+}
+
+export async function editAmendment(
+  id: string,
+  data: Prisma.AmendmentUncheckedUpdateInput,
+  user: ContextUser,
+  tx?: PrismaTransactionClient
+): Promise<PrismaAmendment> {
+  const amendment = await selectAuthorizedAmendment({ id }, user, tx);
+  return await updateAmendmentById(amendment.id, data, tx);
+}
+
+export async function removeAmendment(
+  id: string,
+  user: ContextUser,
+  tx?: PrismaTransactionClient
+): Promise<PrismaAmendment> {
+  const amendment = await selectAuthorizedAmendment({ id }, user, tx);
+  return await deleteAmendmentById(amendment.id, tx);
 }
