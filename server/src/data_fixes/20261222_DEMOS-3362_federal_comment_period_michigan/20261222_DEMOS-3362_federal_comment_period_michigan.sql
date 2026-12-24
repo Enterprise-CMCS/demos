@@ -1,7 +1,7 @@
 -- ticket:             DEMOS-3362
 -- author:             Dustin Horning
 -- data_owner:         Stephanie Hauf
--- environments:       local, prod
+-- environments:       prod
 -- expected_rows:      4
 -- source:             DEMOS-3197 correction and DEMOS-3362 database preflight
 -- runner:             demosdfx

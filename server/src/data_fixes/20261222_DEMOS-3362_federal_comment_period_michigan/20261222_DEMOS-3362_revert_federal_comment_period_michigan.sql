@@ -1,7 +1,7 @@
 -- ticket:             DEMOS-3362
 -- author:             Dustin Horning
 -- data_owner:         Stephanie Hauf
--- environments:       local, prod
+-- environments:       prod
 -- expected_rows:      4
 -- source:             Reverse parent deletion and renewal correction from DEMOS-3362
 -- runner:             demosdfx
