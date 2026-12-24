@@ -1,7 +1,6 @@
--- DEMOS-3362 synthetic Utah seed and State Application Submitted Date reset
+-- DEMOS-3362 synthetic Utah seed
 -- Application: 637b363c-aafd-4210-8a9f-0baa98bec921
 -- Seed date:   2026-06-30
--- Reset date:  2024-11-22
 -- Target rows: is_migrated_from_pmda = true
 
 BEGIN;
@@ -52,47 +51,14 @@ BEGIN
     VALUES (synthetic_person_id, application_id, 'Project Officer');
 
     INSERT INTO demos_app.application_date
-        (application_id, date_type_id, date_value, created_at, updated_at, is_migrated_from_pmda)
+        (application_id, date_type_id, date_value, updated_at, is_migrated_from_pmda)
     VALUES (
         application_id,
         'State Application Submitted Date',
         TIMESTAMP '2026-06-30 00:00:00' AT TIME ZONE 'America/New_York',
-        CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP,
         true
     );
 END
 $$;
 
--- State application Date seed for Utah DEMOS-3362
-DO $$
-DECLARE
-    v_rows_affected int;
-BEGIN
-    UPDATE demos_app.application_date
-    SET date_value = TIMESTAMP '2024-11-22 00:00:00' AT TIME ZONE 'America/New_York',
-        updated_at = CURRENT_TIMESTAMP
-    WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
-      AND date_type_id = 'State Application Submitted Date'
-      AND date_value = TIMESTAMP '2026-06-30 00:00:00' AT TIME ZONE 'America/New_York'
-      AND is_migrated_from_pmda = true;
-
-    GET DIAGNOSTICS v_rows_affected = ROW_COUNT;
-    IF v_rows_affected <> 1 THEN
-        RAISE EXCEPTION 'Expected exactly 1 Utah State Application Submitted Date row, but % rows were affected', v_rows_affected;
-    END IF;
-END
-$$;
-
-SELECT
-    application_id,
-    date_type_id,
-    date_value AT TIME ZONE 'UTC' AS date_value_utc,
-    date_value AT TIME ZONE 'America/New_York' AS date_value_eastern,
-    is_migrated_from_pmda,
-    updated_at
-FROM demos_app.application_date
-WHERE application_id = '637b363c-aafd-4210-8a9f-0baa98bec921'::uuid
-  AND date_type_id = 'State Application Submitted Date';
-
-COMMIT;

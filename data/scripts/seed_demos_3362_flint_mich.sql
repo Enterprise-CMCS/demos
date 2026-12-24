@@ -1,4 +1,5 @@
 -- DEMOS-3362 synthetic Michigan seed
+-- Added local testing data to verify the DEMOS-3362 Flint Michigan renewal
 -- Parent application: eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8
 -- Renewal application: c318427e-7f22-41f1-ac75-cf02ae484e2e
 
