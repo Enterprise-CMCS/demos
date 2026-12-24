@@ -552,6 +552,8 @@ export const APPLICATION_TAG_SUGGESTION_STATUSES = [
 
 export const UIPATH_RESULT_STATUSES = ["Pending", "Finished", "Failed"] as const;
 
+export const DOCUMENT_EXPORT_STATUSES = ["Pending", "Failed", "Succeeded"] as const;
+
 export const TAG_SOURCES = ["User", "System"] as const;
 
 export const TAG_TYPES = ["Application", "Demonstration Type", "Reference"] as const;

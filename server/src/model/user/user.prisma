@@ -16,6 +16,7 @@ model User {
   documents                     Document[]
   documentsPendingUpload        DocumentPendingUpload[]
   documentsInfected             DocumentInfected[]
+  documentExports               DocumentExport[]
   privateComments               PrivateComment[]
   publicComments                PublicComment[]
   userSessions                  UserSession[]

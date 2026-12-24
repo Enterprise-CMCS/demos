@@ -1569,6 +1569,7 @@ DECLARE
         'amendment',
         'deliverable',
         'demonstration',
+        'document_export',
         'document_infected',
         'document_pending_upload',
         'document',
@@ -1634,6 +1635,11 @@ EXECUTE FUNCTION demos_app.trim_input_text_fields();
 
 CREATE TRIGGER trim_input_text_fields
 BEFORE INSERT OR UPDATE ON demos_app.document
+FOR EACH ROW
+EXECUTE FUNCTION demos_app.trim_input_text_fields();
+
+CREATE TRIGGER trim_input_text_fields
+BEFORE INSERT OR UPDATE ON demos_app.document_export
 FOR EACH ROW
 EXECUTE FUNCTION demos_app.trim_input_text_fields();
 
