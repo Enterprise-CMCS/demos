@@ -23,8 +23,17 @@ BEGIN
       AND application_date.date_value = '2025-11-05 00:00:00-05'::timestamptz
       AND EXISTS (
           SELECT 1 FROM demos_app.extension AS extension
+          JOIN demos_app.demonstration AS demonstration
+            ON demonstration.id = extension.demonstration_id
           WHERE extension.id = application_date.application_id
             AND extension.demonstration_id = '18babc35-e94d-47ad-ac1e-4dd7a4e81ada'::uuid
+            AND demonstration.state_id = 'CO'
+      )
+      AND NOT EXISTS (
+          SELECT 1 FROM demos_app.application_date AS submitted
+          WHERE submitted.application_id = application_date.application_id
+            AND submitted.date_type_id = 'State Application Submitted Date'
+            AND submitted.date_value <= '2025-01-06 00:00:00-05'::timestamptz
       );
 
     GET DIAGNOSTICS affected_rows = ROW_COUNT;
