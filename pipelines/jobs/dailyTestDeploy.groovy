@@ -18,7 +18,7 @@ H 5 * * *''')
   }
 
   parameters {
-    booleanParam(name: 'VALIDATE_STATE', defaultValue: true, description: 'Validate that the main branch is in a successful state before deploying')
+    booleanParam('VALIDATE_STATE',true,'Validate that the main branch is in a successful state before deploying')
   }
 
   definition {
