@@ -94,20 +94,30 @@ function assertNeverStrategy(strategy: never): never {
 type HistoryRevisionType = "I" | "U" | "D";
 
 const HISTORY_STRATEGY_SPECS: Record<
-  Exclude<HistoryReversalStrategy["kind"], "history-restore-upsert">,
-  Record<"forward" | "reverse", { revisionType: HistoryRevisionType; suffix: string }>
+  HistoryReversalStrategy["kind"],
+  Record<"forward" | "reverse", readonly { revisionType: HistoryRevisionType; suffix: string }[]>
 > = {
   "history-restore-delete": {
-    forward: { revisionType: "D", suffix: "deleted_rows" },
-    reverse: { revisionType: "I", suffix: "restored_rows" },
+    forward: [{ revisionType: "D", suffix: "deleted_rows" }],
+    reverse: [{ revisionType: "I", suffix: "restored_rows" }],
   },
   "history-restore-update": {
-    forward: { revisionType: "U", suffix: "updated_rows" },
-    reverse: { revisionType: "U", suffix: "restored_rows" },
+    forward: [{ revisionType: "U", suffix: "updated_rows" }],
+    reverse: [{ revisionType: "U", suffix: "restored_rows" }],
   },
   "history-delete-inserted": {
-    forward: { revisionType: "I", suffix: "inserted_rows" },
-    reverse: { revisionType: "D", suffix: "deleted_rows" },
+    forward: [{ revisionType: "I", suffix: "inserted_rows" }],
+    reverse: [{ revisionType: "D", suffix: "deleted_rows" }],
+  },
+  "history-restore-upsert": {
+    forward: [
+      { revisionType: "I", suffix: "inserted_rows" },
+      { revisionType: "U", suffix: "updated_rows" },
+    ],
+    reverse: [
+      { revisionType: "D", suffix: "deleted_rows" },
+      { revisionType: "U", suffix: "restored_rows" },
+    ],
   },
 };
 
@@ -174,51 +184,15 @@ function renderEvidenceSelect(
       }
       case "history-restore-delete":
       case "history-restore-update":
-      case "history-delete-inserted": {
-        const { revisionType, suffix } = HISTORY_STRATEGY_SPECS[strategy.kind][direction];
-        addMetric(
-          `${strategy.schema}.${strategy.historyTable}:${revisionType}:${suffix}`,
-          strategy.schema,
-          strategy.historyTable,
-          `${strategy.table}_${suffix}`,
-          `count(*) FILTER (WHERE revision_type = '${revisionType}')`,
-          "modified_at = CURRENT_TIMESTAMP",
-        );
-        break;
-      }
+      case "history-delete-inserted":
       case "history-restore-upsert": {
-        if (direction === "forward") {
+        for (const { revisionType, suffix } of HISTORY_STRATEGY_SPECS[strategy.kind][direction]) {
           addMetric(
-            `${strategy.schema}.${strategy.historyTable}:I:inserted_rows`,
+            `${strategy.schema}.${strategy.historyTable}:${revisionType}:${suffix}`,
             strategy.schema,
             strategy.historyTable,
-            `${strategy.table}_inserted_rows`,
-            "count(*) FILTER (WHERE revision_type = 'I')",
-            "modified_at = CURRENT_TIMESTAMP",
-          );
-          addMetric(
-            `${strategy.schema}.${strategy.historyTable}:U:updated_rows`,
-            strategy.schema,
-            strategy.historyTable,
-            `${strategy.table}_updated_rows`,
-            "count(*) FILTER (WHERE revision_type = 'U')",
-            "modified_at = CURRENT_TIMESTAMP",
-          );
-        } else {
-          addMetric(
-            `${strategy.schema}.${strategy.historyTable}:D:deleted_rows`,
-            strategy.schema,
-            strategy.historyTable,
-            `${strategy.table}_deleted_rows`,
-            "count(*) FILTER (WHERE revision_type = 'D')",
-            "modified_at = CURRENT_TIMESTAMP",
-          );
-          addMetric(
-            `${strategy.schema}.${strategy.historyTable}:U:restored_rows`,
-            strategy.schema,
-            strategy.historyTable,
-            `${strategy.table}_restored_rows`,
-            "count(*) FILTER (WHERE revision_type = 'U')",
+            `${strategy.table}_${suffix}`,
+            `count(*) FILTER (WHERE revision_type = '${revisionType}')`,
             "modified_at = CURRENT_TIMESTAMP",
           );
         }
@@ -237,15 +211,6 @@ function renderEvidenceSelect(
     whereClause: joinOrPredicates(entry.predicates),
   }));
 
-  if (metrics.length === 1) {
-    const [metric] = metrics;
-    return [
-      `SELECT ${metric.countExpr} AS ${metric.alias}`,
-      `FROM ${formatIdentifier(metric.schema)}.${formatIdentifier(metric.table)}`,
-      `WHERE ${metric.whereClause};`,
-    ].join("\n");
-  }
-
   const [firstMetric] = metrics;
   const shareSingleSource = metrics.every(
     (metric) =>
@@ -254,10 +219,12 @@ function renderEvidenceSelect(
       metric.whereClause === firstMetric.whereClause,
   );
   if (shareSingleSource) {
-    const projections = metrics.map((metric) => `  ${metric.countExpr} AS ${metric.alias}`);
+    const selectClause =
+      metrics.length === 1
+        ? `SELECT ${firstMetric.countExpr} AS ${firstMetric.alias}`
+        : `SELECT\n${metrics.map((metric) => `  ${metric.countExpr} AS ${metric.alias}`).join(",\n")}`;
     return [
-      "SELECT",
-      projections.join(",\n"),
+      selectClause,
       `FROM ${formatIdentifier(firstMetric.schema)}.${formatIdentifier(firstMetric.table)}`,
       `WHERE ${firstMetric.whereClause};`,
     ].join("\n");
@@ -310,7 +277,7 @@ function renderHistoryRestoreDelete(
     `SELECT ${selectList}`,
     `FROM ${schema}.${historyTable} AS history`,
     "WHERE history.modified_at = v_applied_at",
-    `  AND history.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward.revisionType}'`,
+    `  AND history.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward[0].revisionType}'`,
   ].join("\n");
 }
 
@@ -360,7 +327,7 @@ function renderHistoryRestoreUpdate(
     `    ${changedSelectCols}`,
     `  FROM ${schema}.${historyTable} AS cur`,
     "  WHERE cur.modified_at = v_applied_at",
-    `    AND cur.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward.revisionType}'`,
+    `    AND cur.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward[0].revisionType}'`,
     `  ORDER BY ${curPkCols}, cur.revision_id ASC`,
     ") AS changed",
     "CROSS JOIN LATERAL (",
@@ -391,7 +358,7 @@ function renderHistoryDeleteInserted(
     `  SELECT DISTINCT ${hPkCols}`,
     `  FROM ${schema}.${historyTable} AS h`,
     "  WHERE h.modified_at = v_applied_at",
-    `    AND h.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward.revisionType}'`,
+    `    AND h.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward[0].revisionType}'`,
     ") AS inserted",
     `WHERE ${targetPkMatch}`,
   ].join("\n");

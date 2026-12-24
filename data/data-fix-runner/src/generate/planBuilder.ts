@@ -13,6 +13,7 @@ import type {
   ReversalStrategy,
   SchemaCatalog,
   TableSchema,
+  TriggerEvent,
 } from "./types";
 
 const TICKET_PATTERN = /^DEMOS-\d+$/;
@@ -447,7 +448,7 @@ function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog
   return reversed;
 }
 
-function relevantTriggerEvents(operation: AnalyzedStatement["operation"]): string[] {
+function relevantTriggerEvents(operation: AnalyzedStatement["operation"]): TriggerEvent[] {
   switch (operation) {
     case "update":
       return ["UPDATE"];
