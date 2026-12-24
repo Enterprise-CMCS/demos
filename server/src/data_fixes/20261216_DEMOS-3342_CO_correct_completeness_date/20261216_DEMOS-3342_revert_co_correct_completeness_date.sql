@@ -16,27 +16,38 @@ DECLARE
     affected_rows int;
     expected_rows int := 1;
 BEGIN
+    WITH changed AS (
+        SELECT history.application_id,
+               history.date_type_id,
+               max(history.revision_id) AS first_revision_id
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = 'f46e20ca-93ac-4975-b388-3f017b6e924e'::uuid
+          AND history.date_type_id = 'State Application Deemed Complete'
+          AND history.revision_type = 'U'
+          AND history.date_value = '2025-01-06 00:00:00-05'::timestamptz
+        GROUP BY history.application_id, history.date_type_id
+    )
     UPDATE demos_app.application_date AS application_date
-    SET date_value = '2025-11-05 00:00:00-05':timestamptz,
-        updated_at = CURRENT_TIMESTAMP
-    WHERE application_date.application_id = 'f46e20ca-93ac-4975-b388-3f017b6e924e'::uuid
-      AND application_date.date_type_id = 'State Application Deemed Complete'
-      AND application_date.date_value = '2025-01-06 00:00:00-05':timestamptz
-      AND EXISTS (
-          SELECT 1 FROM demos_app.application_date_history AS history
-          JOIN demos_app.data_fix_log AS fix
-            ON fix.file_name = '20261216_DEMOS-3342_co_correct_completeness_date.sql'
-           AND history.modified_at = fix.applied_at
-          WHERE history.application_id = application_date.application_id
-            AND history.date_type_id = application_date.date_type_id
-            AND history.revision_type = 'U'
-            AND history.date_value = application_date.date_value
-            AND history.revision_id = (
-                SELECT max(latest.revision_id) FROM demos_app.application_date_history AS latest
-                WHERE latest.application_id = history.application_id
-                  AND latest.date_type_id = history.date_type_id
-            )
-      );
+    SET date_value = previous.date_value,
+        created_at = previous.created_at,
+        updated_at = previous.updated_at,
+        is_migrated_from_pmda = previous.is_migrated_from_pmda
+    FROM changed
+    CROSS JOIN LATERAL (
+        SELECT history.date_value,
+               history.created_at,
+               history.updated_at,
+               history.is_migrated_from_pmda
+        FROM demos_app.application_date_history AS history
+        WHERE history.application_id = changed.application_id
+          AND history.date_type_id = changed.date_type_id
+          AND history.revision_id < changed.first_revision_id
+        ORDER BY history.revision_id DESC
+        LIMIT 1
+    ) AS previous
+    WHERE application_date.application_id = changed.application_id
+      AND application_date.date_type_id = changed.date_type_id
+      AND application_date.date_value = '2025-01-06 00:00:00-05'::timestamptz;
 
     GET DIAGNOSTICS affected_rows = ROW_COUNT;
     IF affected_rows <> expected_rows THEN

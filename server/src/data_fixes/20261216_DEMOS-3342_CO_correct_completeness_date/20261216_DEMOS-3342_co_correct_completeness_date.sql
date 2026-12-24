@@ -16,11 +16,11 @@ DECLARE
     expected_rows int := 1;
 BEGIN
     UPDATE demos_app.application_date AS application_date
-    SET date_value = '2025-01-06 00:00:00-05':timestamptz,
+    SET date_value = '2025-01-06 00:00:00-05'::timestamptz,
         updated_at = CURRENT_TIMESTAMP
     WHERE application_date.application_id = 'f46e20ca-93ac-4975-b388-3f017b6e924e'::uuid
       AND application_date.date_type_id = 'State Application Deemed Complete'
-      AND application_date.date_value = '2025-11-05 00:00:00-05':timestamptz
+      AND application_date.date_value = '2025-11-05 00:00:00-05'::timestamptz
       AND EXISTS (
           SELECT 1 FROM demos_app.extension AS extension
           WHERE extension.id = application_date.application_id
