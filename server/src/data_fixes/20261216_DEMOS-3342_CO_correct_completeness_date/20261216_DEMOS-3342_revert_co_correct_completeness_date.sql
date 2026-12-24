@@ -7,7 +7,7 @@
 -- runner:             demosdfx
 -- requires_migration: 20261104004932_add_data_fix_log
 -- reverse:            none
--- reverses:           20261216_DEMOS-3342_CO_correct_completeness_date.sql
+-- reverses:           20261216_DEMOS-3342_co_correct_completeness_date.sql
 
 CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;
 
