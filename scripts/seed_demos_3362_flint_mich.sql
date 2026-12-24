@@ -1,3 +1,7 @@
+-- DEMOS-3362 synthetic Michigan seed
+-- Parent application: eaa4c828-7fb3-4a90-8b74-8aee0bc5b1b8
+-- Renewal application: c318427e-7f22-41f1-ac75-cf02ae484e2e
+
 DO $$
 DECLARE
     synthetic_person_id uuid := gen_random_uuid();

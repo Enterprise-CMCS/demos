@@ -1,4 +1,4 @@
--- Utah synthetic seed and State Application Submitted Date reset
+-- DEMOS-3362 synthetic Utah seed and State Application Submitted Date reset
 -- Application: 637b363c-aafd-4210-8a9f-0baa98bec921
 -- Seed date:   2026-06-30
 -- Reset date:  2024-11-22
@@ -6,6 +6,9 @@
 
 BEGIN;
 
+
+-- Seed synthetic Utah demonstration and application date for DEMOS-3362
+-- This was fixed with DEMOS-3197, so this might not be needed. See the next SQL Block for state app
 DO $$
 DECLARE
     synthetic_person_id uuid := gen_random_uuid();
@@ -61,6 +64,7 @@ BEGIN
 END
 $$;
 
+-- State application Date seed for Utah DEMOS-3362
 DO $$
 DECLARE
     v_rows_affected int;
