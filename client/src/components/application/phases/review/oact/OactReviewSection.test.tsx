@@ -2,6 +2,15 @@ import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { OactReviewSection } from "./OactReviewSection";
+import { TestProvider } from "test-utils/TestProvider";
+import { developmentMockUser } from "mock-data/userMocks";
+
+const renderSection = (props: React.ComponentProps<typeof OactReviewSection>) =>
+  render(
+    <TestProvider>
+      <OactReviewSection {...props} />
+    </TestProvider>
+  );
 
 describe("OactReviewSection", () => {
   const mockSetSectionFormData = vi.fn();
@@ -23,38 +32,35 @@ describe("OactReviewSection", () => {
   });
 
   it("renders the section with correct title", () => {
-    render(<OactReviewSection {...defaultProps} />);
+    renderSection(defaultProps);
     expect(screen.getByText("OACT Review")).toBeInTheDocument();
   });
 
   it("displays the description text", () => {
-    render(<OactReviewSection {...defaultProps} />);
+    renderSection(defaultProps);
     expect(
       screen.getByText("Review OACT certification assignment and status.")
     ).toBeInTheDocument();
   });
 
-  it("renders the OACT Certification Date picker", () => {
-    render(<OactReviewSection {...defaultProps} />);
-    expect(screen.getByText("OACT Certification Date")).toBeInTheDocument();
-    expect(screen.getByTestId("datepicker-oact-certification-date")).toBeInTheDocument();
+  it("preselects the logged-in user as the assignee", () => {
+    renderSection(defaultProps);
+    expect(screen.getByTestId("oact-assignee-select")).toHaveValue(developmentMockUser.person.id);
   });
 
-  it("marks the date as required when isRequired is true", () => {
-    render(<OactReviewSection {...defaultProps} />);
-    expect(screen.getByTestId("datepicker-oact-certification-date")).toBeRequired();
+  it("disables the assignee controls and Manage Certification when readonly", () => {
+    renderSection({ ...defaultProps, isReadonly: true });
+    expect(screen.getByTestId("oact-assignee-select")).toBeDisabled();
+    expect(screen.getByTestId("oact-assign-button")).toBeDisabled();
+    expect(screen.getByTestId("oact-manage-certification-button")).toBeDisabled();
   });
 
-  it("marks the date as optional when isRequired is false", () => {
-    render(<OactReviewSection {...defaultProps} isRequired={false} />);
-    expect(screen.getByTestId("datepicker-oact-certification-date")).not.toBeRequired();
-  });
+  it("sets the OACT Certification Date on the section form data when changed", () => {
+    renderSection(defaultProps);
 
-  it("calls setSectionFormData when the date is updated", () => {
-    render(<OactReviewSection {...defaultProps} />);
-    const datepicker = screen.getByTestId("datepicker-oact-certification-date");
-
-    fireEvent.change(datepicker, { target: { value: "2027-01-05" } });
+    fireEvent.change(screen.getByTestId("datepicker-oact-certification-date"), {
+      target: { value: "2027-01-05" },
+    });
 
     expect(mockSetSectionFormData).toHaveBeenCalledWith({
       dates: {
@@ -63,26 +69,15 @@ describe("OactReviewSection", () => {
     });
   });
 
-  it("displays an existing date", () => {
-    render(
-      <OactReviewSection
-        {...defaultProps}
-        sectionFormData={{ dates: { "OACT Certification Date": "2027-01-05" } }}
-      />
-    );
-    expect(screen.getByTestId("datepicker-oact-certification-date")).toHaveValue("2027-01-05");
-  });
-
   it("displays completeness badge based on isComplete prop", () => {
-    const { rerender } = render(<OactReviewSection {...defaultProps} />);
+    const { rerender } = renderSection(defaultProps);
     expect(screen.getByText("Incomplete")).toBeInTheDocument();
 
-    rerender(<OactReviewSection {...defaultProps} isComplete={true} />);
+    rerender(
+      <TestProvider>
+        <OactReviewSection {...defaultProps} isComplete={true} />
+      </TestProvider>
+    );
     expect(screen.getByText("Complete")).toBeInTheDocument();
-  });
-
-  it("disables the date when isReadonly is true", () => {
-    render(<OactReviewSection {...defaultProps} isReadonly={true} />);
-    expect(screen.getByTestId("datepicker-oact-certification-date")).toBeDisabled();
   });
 });

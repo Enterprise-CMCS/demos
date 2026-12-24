@@ -1,10 +1,11 @@
 import React from "react";
-import { ReviewPhaseFormData } from "components/application/phases/review/ReviewPhase";
-import { DatePicker } from "components/input/date/DatePicker";
 import { CompletableSection } from "layout/completableSection";
+import { OactCertificationDate } from "./OactCertificationDate";
+import { OactAssigneePicker } from "./OactAssigneePicker";
+import { ManageOactCertificationButton } from "./ManageOactCertificationButton";
 
 type OactReviewSectionFormData = {
-  dates: Pick<ReviewPhaseFormData["dates"], "OACT Certification Date">;
+  dates: { "OACT Certification Date"?: string };
 };
 
 export const OactReviewSection = ({
@@ -20,29 +21,29 @@ export const OactReviewSection = ({
   isRequired: boolean;
   isReadonly: boolean;
 }) => {
+  const setOactCertificationDate = (date: string) =>
+    setSectionFormData({
+      ...sectionFormData,
+      dates: { ...sectionFormData.dates, "OACT Certification Date": date },
+    });
+
   return (
     <CompletableSection title="OACT Review" isComplete={isComplete}>
       <p className="text-sm text-text-placeholder mt-1 mb-2">
         Review OACT certification assignment and status.
       </p>
-      <div className="grid grid-cols-4 gap-8 text-sm text-text-placeholder">
-        <div className="flex flex-col">
-          <DatePicker
-            label="OACT Certification Date"
-            name="datepicker-oact-certification-date"
-            value={sectionFormData.dates["OACT Certification Date"]}
+      <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-2 items-end gap-1">
+          <OactAssigneePicker isReadonly={isReadonly} />
+          <OactCertificationDate
+            certificationDate={sectionFormData.dates["OACT Certification Date"] ?? ""}
+            setCertificationDate={setOactCertificationDate}
             isRequired={isRequired}
-            onChange={(val) =>
-              setSectionFormData({
-                ...sectionFormData,
-                dates: {
-                  ...sectionFormData.dates,
-                  "OACT Certification Date": val,
-                },
-              })
-            }
-            isDisabled={isReadonly}
+            isReadonly={isReadonly}
           />
+        </div>
+        <div className="w-fit self">
+          <ManageOactCertificationButton isReadonly={isReadonly} />
         </div>
       </div>
     </CompletableSection>
