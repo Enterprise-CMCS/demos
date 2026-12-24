@@ -14,22 +14,33 @@ CREATE TEMPORARY TABLE data_fix_result (rows_affected INT) ON COMMIT DROP;
 DO $$
 DECLARE
     affected_rows int;
+    expected_rows int := 1;
 BEGIN
     UPDATE demos_app.application_date AS application_date
-    SET date_value = TIMESTAMP '2025-11-05 00:00:00' AT TIME ZONE 'America/New_York',
+    SET date_value = '2025-11-05 00:00:00-05':timestamptz,
         updated_at = CURRENT_TIMESTAMP
     WHERE application_date.application_id = 'f46e20ca-93ac-4975-b388-3f017b6e924e'::uuid
       AND application_date.date_type_id = 'State Application Deemed Complete'
-      AND application_date.date_value = TIMESTAMP '2025-01-06 00:00:00' AT TIME ZONE 'America/New_York'
+      AND application_date.date_value = '2025-01-06 00:00:00-05':timestamptz
       AND EXISTS (
-          SELECT 1 FROM demos_app.extension AS extension
-          WHERE extension.id = application_date.application_id
-            AND extension.demonstration_id = '18babc35-e94d-47ad-ac1e-4dd7a4e81ada'::uuid
+          SELECT 1 FROM demos_app.application_date_history AS history
+          JOIN demos_app.data_fix_log AS fix
+            ON fix.file_name = '20261216_DEMOS-3342_co_correct_completeness_date.sql'
+           AND history.modified_at = fix.applied_at
+          WHERE history.application_id = application_date.application_id
+            AND history.date_type_id = application_date.date_type_id
+            AND history.revision_type = 'U'
+            AND history.date_value = application_date.date_value
+            AND history.revision_id = (
+                SELECT max(latest.revision_id) FROM demos_app.application_date_history AS latest
+                WHERE latest.application_id = history.application_id
+                  AND latest.date_type_id = history.date_type_id
+            )
       );
 
     GET DIAGNOSTICS affected_rows = ROW_COUNT;
-    IF affected_rows <> 1 THEN
-        RAISE EXCEPTION 'expected to revert one state application deemed complete date; reverted %', affected_rows;
+    IF affected_rows <> expected_rows THEN
+        RAISE EXCEPTION 'Expected % rows affected, got %', expected_rows, affected_rows;
     END IF;
 
     INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (affected_rows);
