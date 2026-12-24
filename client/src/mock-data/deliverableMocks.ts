@@ -7,6 +7,7 @@ import {
 import { DELIVERABLES_PAGE_QUERY } from "pages/deliverables/useDeliverables";
 import { DEMONSTRATION_DELIVERABLE_TAB } from "pages/DemonstrationDetail/deliverables/DeliverablesTab";
 import { DELIVERABLE_CAN_BE_DELETED_QUERY } from "pages/deliverables/sections/DeliverableManagementButtons";
+import { EDIT_DELIVERABLE_DIALOG_QUERY } from "components/dialog/deliverable/EditDeliverableDialog";
 
 export const MOCK_DELIVERABLE_1: DeliverableDetailsManagementDeliverable = {
   id: "1",
@@ -33,7 +34,7 @@ export const MOCK_DELIVERABLE_1: DeliverableDetailsManagementDeliverable = {
   demonstrationTypes: [],
   dueDate: new Date("2024-08-15"),
   status: "Upcoming",
-  latestSubmissionDate: null,
+  latestSubmissionDate: "2000-01-01",
   resubmissionCount: 1,
   stateDocuments: [
     {
@@ -130,6 +131,18 @@ export const deliverableMocks: MockedResponse[] = [
   {
     request: {
       query: DELIVERABLE_DETAILS_QUERY,
+      variables: { id: MOCK_DELIVERABLE_1.id },
+    },
+    result: {
+      data: {
+        deliverable: MOCK_DELIVERABLE_1,
+      },
+    },
+    maxUsageCount: Number.POSITIVE_INFINITY,
+  },
+  {
+    request: {
+      query: EDIT_DELIVERABLE_DIALOG_QUERY,
       variables: { id: MOCK_DELIVERABLE_1.id },
     },
     result: {

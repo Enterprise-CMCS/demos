@@ -42,7 +42,7 @@ export const DeliverableActionButtons: React.FC<{
         disabled={!editEnabled}
         onClick={() => {
           if (oneSelectedDeliverable) {
-            showEditDeliverableDialog(oneSelectedDeliverable);
+            showEditDeliverableDialog(oneSelectedDeliverable.id);
           }
         }}
       >

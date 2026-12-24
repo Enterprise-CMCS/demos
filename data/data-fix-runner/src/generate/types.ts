@@ -10,21 +10,12 @@ export interface GenerateMeta {
   requiresMigration?: string;
 }
 
-export interface ResolvedGenerateMeta {
-  ticket: string;
-  slug: string;
-  datePrefix: string;
-  author: string;
-  dataOwner: string;
-  environments: string;
-  source: string;
-  expectedRows: number;
-  requiresMigration: string;
-}
+export type ResolvedGenerateMeta = Required<GenerateMeta>;
 
 export interface ForeignKeyEdge {
   columns: string[];
   referencesTable: string;
+  onDeleteCascade: boolean;
 }
 
 export interface HistoryTableInfo {
@@ -74,7 +65,8 @@ export interface AnalyzedInsertStatement {
   table: string;
   rawSql: string;
   columns: string[];
-  hasWithClause: boolean;
+  valuesRows: Record<string, string | null>[] | null;
+  hasOnConflictNothing: boolean;
   hasReturning: boolean;
 }
 
@@ -84,7 +76,6 @@ export interface AnalyzedDeleteStatement {
   table: string;
   rawSql: string;
   whereColumns: string[];
-  hasWithClause: boolean;
   hasReturning: boolean;
 }
 
@@ -103,18 +94,31 @@ export type ReversalStrategy =
     restoreSet: Record<string, string>;
     matchCurrent: Record<string, string>;
   }
-  | { kind: "history-delete-inserted"; schema: string; table: string; pkColumns: string[] }
-  | { kind: "history-restore-delete"; schema: string; table: string; columns: string[] }
-  | { kind: "history-restore-update"; schema: string; table: string; pkColumns: string[]; columns: string[] }
-  | { kind: "history-restore-upsert"; schema: string; table: string; pkColumns: string[]; columns: string[] };
+  | { kind: "history-delete-inserted"; schema: string; table: string; historyTable: string; pkColumns: string[] }
+  | { kind: "history-restore-delete"; schema: string; table: string; historyTable: string; columns: string[] }
+  | { kind: "history-restore-update"; schema: string; table: string; historyTable: string; pkColumns: string[]; setColumns: string[] };
+
+export type HistoryReversalStrategy = Extract<
+  ReversalStrategy,
+  {
+    kind:
+      | "history-delete-inserted"
+      | "history-restore-delete"
+      | "history-restore-update";
+  }
+>;
+
+export interface ForwardStatement {
+  sql: string;
+  historyGuardTable?: string;
+}
 
 export interface GenerationPlan {
   forwardFileName: string;
   reverseFileName: string;
   folderName: string;
   meta: ResolvedGenerateMeta;
-  forwardSlices: string[];
-  historyGuardTables: string[];
+  forwardStatements: ForwardStatement[];
   reversals: ReversalStrategy[];
   warnings: string[];
 }
@@ -129,6 +133,7 @@ export interface GenerateOptions {
   meta: GenerateMeta;
   outDir?: string;
   modelsDir?: string;
+  historyTriggersPath?: string;
   migrationsDir?: string;
   dryRun?: boolean;
   force?: boolean;

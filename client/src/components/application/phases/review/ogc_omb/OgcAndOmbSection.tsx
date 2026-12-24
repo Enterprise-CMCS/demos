@@ -1,122 +1,120 @@
 import React from "react";
-import { PO_AND_OGD_DATE_TYPES, ReviewPhaseFormData } from "./ReviewPhase";
+import {
+  OGC_AND_OMB_DATE_TYPES,
+  ReviewPhaseFormData,
+} from "components/application/phases/review/ReviewPhase";
 import { DatePicker } from "components/input/date/DatePicker";
 import { Textarea } from "components/input";
 import { CompletableSection } from "layout/completableSection";
 
-type PoAndOgdFormData = {
-  dates: Pick<ReviewPhaseFormData["dates"], (typeof PO_AND_OGD_DATE_TYPES)[number]>;
-  notes: Pick<ReviewPhaseFormData["notes"], "PO and OGD">;
+type OmbAndOgcSectionFormData = {
+  dates: Pick<ReviewPhaseFormData["dates"], (typeof OGC_AND_OMB_DATE_TYPES)[number]>;
+  notes: Pick<ReviewPhaseFormData["notes"], "OGC and OMB">;
 };
 
-export const PoAndOgdSection = ({
+export const OgcAndOmbSection = ({
   sectionFormData,
   setSectionFormData,
   isComplete,
   isReadonly,
   hideNotes = false,
 }: {
-  sectionFormData: PoAndOgdFormData;
-  setSectionFormData: (data: PoAndOgdFormData) => void;
+  sectionFormData: OmbAndOgcSectionFormData;
+  setSectionFormData: (data: OmbAndOgcSectionFormData) => void;
   isComplete: boolean;
   isReadonly: boolean;
   hideNotes?: boolean;
 }) => {
   return (
-    <CompletableSection title="Internal Review" isComplete={isComplete}>
+    <CompletableSection title="OGC & OMB" isComplete={isComplete}>
       <p className="text-sm text-text-placeholder mt-1 mb-2">
         Record the Sign-Off for the edits End Date.
       </p>
       <div className="grid grid-cols-4 gap-8 text-sm text-text-placeholder">
         <div className="flex flex-col">
           <DatePicker
-            label="OGD Approval To Share with SMEs"
-            name="datepicker-ogc-approval-to-share-date"
-            value={sectionFormData.dates["OGD Approval to Share with SMEs"]}
+            label="BN PMT Approval to Send to OMB"
+            name="datepicker-bn-pmt-approval-received-date"
+            value={sectionFormData.dates["BN PMT Approval to Send to OMB"]}
             isRequired
             onChange={(val) =>
               setSectionFormData({
                 ...sectionFormData,
                 dates: {
                   ...sectionFormData.dates,
-                  "OGD Approval to Share with SMEs": val,
+                  "BN PMT Approval to Send to OMB": val,
                 },
               })
             }
             isDisabled={isReadonly}
           />
         </div>
-
         <div className="flex flex-col">
           <DatePicker
-            label="Draft Approval Package to Prep"
-            name="datepicker-draft-approval-package-to-prep-date"
-            value={sectionFormData.dates["Draft Approval Package to Prep"]}
+            label="Draft Approval Package Shared"
+            name="datepicker-draft-approval-package-shared-date"
+            value={sectionFormData.dates["Draft Approval Package Shared"]}
             isRequired
             onChange={(val) =>
               setSectionFormData({
                 ...sectionFormData,
                 dates: {
                   ...sectionFormData.dates,
-                  "Draft Approval Package to Prep": val,
+                  "Draft Approval Package Shared": val,
                 },
               })
             }
             isDisabled={isReadonly}
           />
         </div>
-
         <div className="flex flex-col">
           <DatePicker
-            label="DDME Approval Received"
-            name="datepicker-ddme-approval-received-date"
-            value={sectionFormData.dates["DDME Approval Received"]}
+            label="Receive OMB Concurrence"
+            name="datepicker-receive-omb-concurrence-date"
+            value={sectionFormData.dates["Receive OMB Concurrence"]}
             isRequired
             onChange={(val) =>
               setSectionFormData({
                 ...sectionFormData,
                 dates: {
                   ...sectionFormData.dates,
-                  "DDME Approval Received": val,
+                  "Receive OMB Concurrence": val,
                 },
               })
             }
             isDisabled={isReadonly}
           />
         </div>
-
         <div className="flex flex-col">
           <DatePicker
-            label="State Concurrence"
-            name="datepicker-state-concurrence-date"
-            value={sectionFormData.dates["State Concurrence"]}
-            isRequired
+            label="Receive OGC Legal Clearance"
+            name="datepicker-receive-ogc-legal-clearance-date"
+            value={sectionFormData.dates["Receive OGC Legal Clearance"]}
             onChange={(val) =>
               setSectionFormData({
                 ...sectionFormData,
                 dates: {
                   ...sectionFormData.dates,
-                  "State Concurrence": val,
+                  "Receive OGC Legal Clearance": val,
                 },
               })
             }
             isDisabled={isReadonly}
           />
         </div>
-
         {!hideNotes && (
           <div className="col-span-2 flex flex-col">
             <Textarea
-              name="input-po-ogd-notes"
+              name="input-ogc-omb-notes"
               label="Notes"
               placeholder="Enter notes..."
-              value={sectionFormData.notes["PO and OGD"] || ""}
+              value={sectionFormData.notes["OGC and OMB"] || ""}
               onChange={(val) =>
                 setSectionFormData({
                   ...sectionFormData,
                   notes: {
                     ...sectionFormData.notes,
-                    "PO and OGD": val,
+                    "OGC and OMB": val,
                   },
                 })
               }

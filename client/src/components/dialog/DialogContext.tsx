@@ -17,6 +17,7 @@ import { ExistingContactType, ManageContactsDialog } from "./ManageContactsDialo
 import {
   AddDocumentToApplicationDialog,
   AddDocumentToDeliverableDialog,
+  AddDocumentToPhaseDialog,
   EditApplicationDocumentDialog,
   EditDeliverableCmsDocumentDialog,
   EditDeliverableStateDocumentDialog,
@@ -24,12 +25,6 @@ import {
   RemoveDeliverableCmsDocumentsDialog,
   RemoveDeliverableStateDocumentsDialog,
 } from "./document";
-import { ApplicationIntakeUploadDialog } from "./document/phases/ApplicationIntakeUploadDialog";
-import { CompletenessDocumentUploadDialog } from "./document/phases/CompletenessDocumentUploadDialog";
-import { ConceptPreSubmissionUploadDialog } from "./document/phases/ConceptPreSubmissionUploadDialog";
-import { FederalCommentUploadDialog } from "./document/phases/FederalCommentUploadDialog";
-import { SdgPreparationUploadDialog } from "./document/phases/SdgPreparationUploadDialog";
-import { ApprovalPackageUploadDialog } from "./document/phases/ApprovalPackageUploadDialog";
 import { DeclareIncompleteDialog, DeclareIncompleteForm } from "./DeclareIncompleteDialog";
 import { ApplyDemonstrationTypesDialog } from "./DemonstrationTypes/ApplyDemonstrationTypesDialog";
 import { CreateTypeTagDialog } from "./typeTag/CreateTypeTagDialog";
@@ -45,13 +40,8 @@ import {
   RequestExtensionDeliverableDialog,
   RequestExtensionDeliverableDialogDeliverable,
 } from "./deliverable/RequestExtensionDeliverableDialog";
-import type {
-  EditDeliverableDialogDeliverable,
-  EditDeliverableInput,
-} from "./deliverable/EditDeliverableDialog";
 import { WorkflowApplicationType } from "components/application";
 import { AddDeliverableSlotDemonstration } from "./deliverable/AddDeliverableSlotDialog";
-import type { DeliverableTableRow } from "components/table/tables/DeliverableTable";
 import {
   RequestResubmissionDeliverableDialog,
   RequestResubmissionDeliverableDialogDeliverable,
@@ -71,16 +61,9 @@ import { ApproveTypeTagDialog } from "./typeTag/ApproveTypeTagDialog";
 import { DeleteTypeTagDialog } from "./typeTag/DeleteTypeTagDialog";
 import { ConfirmSuggestedSparklyTagDialog } from "./ConfirmSuggestedSparklyTagDialog";
 
-type EditDeliverableDialogSource = Pick<
-  DeliverableTableRow,
-  | "id"
-  | "name"
-  | "deliverableType"
-  | "dueDate"
-  | "cmsOwner"
-  | "demonstrationTypes"
-  | "demonstration"
->;
+import { DEMONSTRATION_DETAIL_QUERY } from "pages/DemonstrationDetail/DemonstrationDetail";
+import { GET_WORKFLOW_DEMONSTRATION_QUERY } from "components/application/demonstration/DemonstrationWorkflow";
+import {GET_AMENDMENT_WORKFLOW_QUERY, GET_RENEWAL_WORKFLOW_QUERY } from "components/application";
 
 type DialogContextType = {
   content: React.ReactNode | null;
@@ -246,37 +229,90 @@ export const useDialog = () => {
 
   const showApplicationIntakeDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <ApplicationIntakeUploadDialog onClose={context.hideDialog} applicationId={applicationId} />
+      <AddDocumentToPhaseDialog
+        onClose={context.hideDialog}
+        applicationId={applicationId}
+        documentTypeSubset={["State Application", "General File"]}
+        titleOverride="Add State Application"
+        refetchQueries={[GET_WORKFLOW_DEMONSTRATION_QUERY, DEMONSTRATION_DETAIL_QUERY]}
+        phaseName="Application Intake"
+      />
     );
   };
 
   const showCompletenessDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <CompletenessDocumentUploadDialog
+      <AddDocumentToPhaseDialog
         applicationId={applicationId}
         onClose={context.hideDialog}
+        documentTypeSubset={[
+          "Application Completeness Letter",
+          "General File",
+          "Internal Completeness Review Form",
+        ]}
+        titleOverride="Add Completeness Document"
+        phaseName="Completeness"
+        refetchQueries={[
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+        ]}
       />
     );
   };
 
   const showConceptPreSubmissionDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <ConceptPreSubmissionUploadDialog
+      <AddDocumentToPhaseDialog
         applicationId={applicationId}
         onClose={context.hideDialog}
+        documentTypeSubset={["Pre-Submission", "General File"]}
+        titleOverride="Pre-Submission Document"
+        refetchQueries={[
+          DEMONSTRATION_DETAIL_QUERY,
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+        ]}
+        phaseName="Concept"
       />
     );
   };
 
   const showFederalCommentDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <FederalCommentUploadDialog onClose={context.hideDialog} applicationId={applicationId} />
+      <AddDocumentToPhaseDialog
+        onClose={context.hideDialog}
+        documentTypeSubset={[
+          "Federal Comment Internal Analysis Document",
+          "General File",
+        ]}
+        applicationId={applicationId}
+        titleOverride="Add Federal Comment Document"
+        refetchQueries={[
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+        ]}
+        phaseName="Federal Comment"
+      />
     );
   };
 
   const showSdgPreparationDocumentUploadDialog = (applicationId: string) => {
     context.showDialog(
-      <SdgPreparationUploadDialog onClose={context.hideDialog} applicationId={applicationId} />
+      <AddDocumentToPhaseDialog
+        onClose={context.hideDialog}
+        documentTypeSubset={["General File"]}
+        applicationId={applicationId}
+        titleOverride="Add Draft Document"
+        refetchQueries={[
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+        ]}
+        phaseName="SDG Preparation"
+      />
     );
   };
 
@@ -291,10 +327,17 @@ export const useDialog = () => {
     documentType: DocumentType
   ) => {
     context.showDialog(
-      <ApprovalPackageUploadDialog
+      <AddDocumentToPhaseDialog
         onClose={context.hideDialog}
         applicationId={applicationId}
-        documentType={documentType}
+        documentTypeSubset={[documentType]}
+        titleOverride="Add Approval Package Document(s)"
+        refetchQueries={[
+          GET_WORKFLOW_DEMONSTRATION_QUERY,
+          GET_AMENDMENT_WORKFLOW_QUERY,
+          GET_RENEWAL_WORKFLOW_QUERY,
+        ]}
+        phaseName="Approval Package"
       />
     );
   };
@@ -409,32 +452,9 @@ export const useDialog = () => {
     );
   };
 
-  const showEditDeliverableDialog = (
-    deliverable: EditDeliverableDialogSource,
-    onSave?: (input: EditDeliverableInput, reasonForChange?: string) => Promise<void> | void
-  ) => {
-    const dialogDeliverable: EditDeliverableDialogDeliverable = {
-      id: deliverable.id,
-      name: deliverable.name,
-      deliverableType: deliverable.deliverableType,
-      dueDate: deliverable.dueDate,
-      cmsOwner: { id: deliverable.cmsOwner.id },
-      demonstrationTypes: deliverable.demonstrationTypes,
-    };
-    const demonstrationTypeTags: Tag[] = deliverable.demonstration.demonstrationTypes.map(
-      (dt: { demonstrationTypeName: string; approvalStatus: "Approved" | "Unapproved" }) => ({
-        tagName: dt.demonstrationTypeName,
-        approvalStatus: dt.approvalStatus,
-      })
-    );
-
+  const showEditDeliverableDialog = (deliverableId: string) => {
     context.showDialog(
-      <EditDeliverableDialog
-        onClose={context.hideDialog}
-        deliverable={dialogDeliverable}
-        demonstrationTypeTags={demonstrationTypeTags}
-        onSave={onSave}
-      />
+      <EditDeliverableDialog onClose={context.hideDialog} deliverableId={deliverableId} />
     );
   };
 

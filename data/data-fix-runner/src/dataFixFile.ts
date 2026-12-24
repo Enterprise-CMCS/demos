@@ -19,9 +19,9 @@ export type DataFixHeader = {
 };
 
 const HEADER_LINE = /^--\s*([a-z][a-z0-9_]*)\s*:\s*(.*?)\s*$/;
-const PLACEHOLDER = /<[^>]*>/;
+export const PLACEHOLDER = /<[^>]*>/;
 const SQL_FILE_NAME = /^[^/\\]+\.sql$/;
-const FOLDER_NAME = /^[^/\\]+$/;
+export const FOLDER_NAME = /^[^/\\]+$/;
 
 const REQUIRED_KEYS = ["ticket", "author", "data_owner", "environments", "expected_rows", "source", "reverse"];
 const HEADER_KEYS = [...REQUIRED_KEYS, "override", "mapping_sha256", "reverses", "runner", "requires_migration"];
@@ -36,7 +36,7 @@ const DO_BODY_STATEMENTS: Record<string, string> = {
 const TOP_LEVEL_STATEMENTS: Record<string, string> = { DoStmt: "DO", ...DO_BODY_STATEMENTS };
 
 // Readable names for rejected parser node types; any other type is reported by its node name
-const REJECTED_STATEMENTS: Record<string, string> = {
+export const REJECTED_STATEMENTS: Record<string, string> = {
   TransactionStmt: "transaction control (BEGIN, COMMIT, ROLLBACK, SAVEPOINT)",
   VariableSetStmt: "SET/RESET",
   AlterTableStmt: "ALTER TABLE",
@@ -175,7 +175,7 @@ function walk(node: unknown, visit: (key: string, value: unknown) => void): void
 }
 
 // Collects every string value in the parse tree; comments never reach it
-function stringValues(node: unknown): string[] {
+export function stringValues(node: unknown): string[] {
   const values: string[] = [];
   walk(node, (key, value) => {
     if (key === "sval" && typeof value === "string") {
@@ -410,6 +410,9 @@ function isDataFixResultRowsAffected(columnRef: ColumnRef, ctx: EvidenceExprCont
   return false;
 }
 
+const UNSAFE_EXPR: EvidenceExprResult = { safe: false, hasAggregate: false, hasDemosApp: false };
+const SAFE_LITERAL_EXPR: EvidenceExprResult = { safe: true, hasAggregate: false, hasDemosApp: false };
+
 function combineExprResults(nodes: (Node | undefined)[], ctx: EvidenceExprContext): EvidenceExprResult {
   let safe = true;
   let hasAggregate = false;
@@ -427,22 +430,18 @@ function combineExprResults(nodes: (Node | undefined)[], ctx: EvidenceExprContex
 }
 
 function inspectEvidenceExpr(node: Node, ctx: EvidenceExprContext): EvidenceExprResult {
-  if (ctx.groupByKeys.has(canonicalAst(node)) && !containsStar(node)) {
-    return { safe: true, hasAggregate: false, hasDemosApp: false };
+  if (ctx.groupByKeys.size > 0 && ctx.groupByKeys.has(canonicalAst(node)) && !containsStar(node)) {
+    return SAFE_LITERAL_EXPR;
   }
   if ("A_Const" in node || "ParamRef" in node || "SQLValueFunction" in node) {
-    return { safe: true, hasAggregate: false, hasDemosApp: false };
+    return SAFE_LITERAL_EXPR;
   }
   if ("ColumnRef" in node) {
-    return {
-      safe: isDataFixResultRowsAffected(node.ColumnRef, ctx),
-      hasAggregate: false,
-      hasDemosApp: false,
-    };
+    return isDataFixResultRowsAffected(node.ColumnRef, ctx) ? SAFE_LITERAL_EXPR : UNSAFE_EXPR;
   }
   if ("FuncCall" in node) {
     if (node.FuncCall.over !== undefined) {
-      return { safe: false, hasAggregate: false, hasDemosApp: false };
+      return UNSAFE_EXPR;
     }
     if (isAggregateFuncCall(node.FuncCall)) {
       return { safe: true, hasAggregate: true, hasDemosApp: false };
@@ -452,7 +451,7 @@ function inspectEvidenceExpr(node: Node, ctx: EvidenceExprContext): EvidenceExpr
   if ("SubLink" in node) {
     const { subLinkType, subselect } = node.SubLink;
     if (subLinkType !== "EXPR_SUBLINK" || subselect === undefined || !("SelectStmt" in subselect)) {
-      return { safe: false, hasAggregate: false, hasDemosApp: false };
+      return UNSAFE_EXPR;
     }
     const sub = analyzeEvidenceSelect(subselect.SelectStmt);
     return {
@@ -461,28 +460,24 @@ function inspectEvidenceExpr(node: Node, ctx: EvidenceExprContext): EvidenceExpr
       hasDemosApp: sub.hasDemosApp,
     };
   }
-  if ("TypeCast" in node) {
-    return node.TypeCast.arg ? inspectEvidenceExpr(node.TypeCast.arg, ctx) : { safe: false, hasAggregate: false, hasDemosApp: false };
+  if ("TypeCast" in node || "NullTest" in node || "BooleanTest" in node) {
+    const arg = "TypeCast" in node
+      ? node.TypeCast.arg
+      : "NullTest" in node
+        ? node.NullTest.arg
+        : node.BooleanTest.arg;
+    return arg ? inspectEvidenceExpr(arg, ctx) : UNSAFE_EXPR;
   }
   if ("A_Expr" in node) {
     return combineExprResults([node.A_Expr.lexpr, node.A_Expr.rexpr], ctx);
   }
-  if ("BoolExpr" in node) {
-    return combineExprResults(node.BoolExpr.args ?? [], ctx);
-  }
-  if ("NullTest" in node) {
-    return node.NullTest.arg ? inspectEvidenceExpr(node.NullTest.arg, ctx) : { safe: false, hasAggregate: false, hasDemosApp: false };
-  }
-  if ("BooleanTest" in node) {
-    return node.BooleanTest.arg
-      ? inspectEvidenceExpr(node.BooleanTest.arg, ctx)
-      : { safe: false, hasAggregate: false, hasDemosApp: false };
-  }
-  if ("CoalesceExpr" in node) {
-    return combineExprResults(node.CoalesceExpr.args ?? [], ctx);
-  }
-  if ("MinMaxExpr" in node) {
-    return combineExprResults(node.MinMaxExpr.args ?? [], ctx);
+  if ("BoolExpr" in node || "CoalesceExpr" in node || "MinMaxExpr" in node) {
+    const args = "BoolExpr" in node
+      ? node.BoolExpr.args
+      : "CoalesceExpr" in node
+        ? node.CoalesceExpr.args
+        : node.MinMaxExpr.args;
+    return combineExprResults(args ?? [], ctx);
   }
   if ("CaseExpr" in node) {
     const children: (Node | undefined)[] = [node.CaseExpr.arg, node.CaseExpr.defresult];
@@ -490,12 +485,12 @@ function inspectEvidenceExpr(node: Node, ctx: EvidenceExprContext): EvidenceExpr
       if ("CaseWhen" in whenNode) {
         children.push(whenNode.CaseWhen.expr, whenNode.CaseWhen.result);
       } else {
-        return { safe: false, hasAggregate: false, hasDemosApp: false };
+        return UNSAFE_EXPR;
       }
     }
     return combineExprResults(children, ctx);
   }
-  return { safe: false, hasAggregate: false, hasDemosApp: false };
+  return UNSAFE_EXPR;
 }
 
 function analyzeEvidenceSelect(select: SelectStmt): EvidenceSelectAnalysis {
@@ -532,7 +527,9 @@ function analyzeEvidenceSelect(select: SelectStmt): EvidenceSelectAnalysis {
   }
   const ctx: EvidenceExprContext = { dataFixResultAliases, hasDirectDemosAppFrom, groupByKeys };
 
-  let hasDemosApp = referencesDemosApp([select.fromClause, select.whereClause, select.withClause]);
+  let hasDemosApp =
+    hasDirectDemosAppFrom ||
+    referencesDemosApp([select.fromClause, select.whereClause, select.withClause]);
   let hasAggregate = false;
   let allTargetsSafe = true;
 

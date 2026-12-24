@@ -17,7 +17,6 @@ const baseDeliverable: Omit<DeliverableTableRow, "id" | "name" | "dueDate" | "st
     id: "demo-1",
     name: "Demo 1",
     state: { id: "NY", name: "New York" },
-    demonstrationTypes: [],
   },
   deliverableType: "Monitoring Protocol",
   cmsOwner: {
@@ -27,7 +26,6 @@ const baseDeliverable: Omit<DeliverableTableRow, "id" | "name" | "dueDate" | "st
       fullName: "CMS A",
     },
   },
-  demonstrationTypes: [],
   extensionRequests: [],
   latestSubmissionDate: null,
   resubmissionCount: 0,
@@ -180,7 +178,7 @@ describe("DemonstrationDeliverableTable", () => {
     expect(screen.getByLabelText(/Edit Deliverable/i)).not.toBeDisabled();
 
     await user.click(screen.getByLabelText(/Edit Deliverable/i));
-    expect(showEditDeliverableDialog).toHaveBeenCalledWith(deliverable);
+    expect(showEditDeliverableDialog).toHaveBeenCalledWith(deliverable.id);
   });
 
   it("uses multiselect filter inputs for configured categorical fields", async () => {
