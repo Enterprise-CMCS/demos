@@ -4,7 +4,7 @@ model SignatureLevel {
 
   demonstrations Demonstration[]
   amendments     Amendment[]
-  extension      Extension[]
+  renewals       Renewal[]
 
   @@id([id])
   @@map("signature_level")

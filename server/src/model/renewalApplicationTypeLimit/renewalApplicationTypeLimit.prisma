@@ -1,9 +1,9 @@
 // Flags: TYPE_LIMITER
-model ExtensionApplicationTypeLimit {
+model RenewalApplicationTypeLimit {
   id String @id
 
   applicationType ApplicationType @relation(fields: [id], references: [id])
-  extensions      Extension[]
+  renewals        Renewal[]
 
-  @@map("extension_application_type_limit")
+  @@map("renewal_application_type_limit")
 }

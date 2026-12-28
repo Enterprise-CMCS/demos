@@ -8,7 +8,7 @@ model Phase {
   phaseNoteTypes     PhaseNoteType[]
   amendments         Amendment[]
   demonstrations     Demonstration[]
-  extensions         Extension[]
+  renewals           Renewal[]
   phasePhaseStatuses PhasePhaseStatus[]
 
   @@id([id])

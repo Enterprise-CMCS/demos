@@ -4,7 +4,7 @@ model ClearanceLevel {
 
   demonstrations Demonstration[]
   amendments     Amendment[]
-  extensions     Extension[]
+  renewals       Renewal[]
 
   @@id([id])
   @@map("clearance_level")
