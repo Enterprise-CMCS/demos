@@ -1,16 +1,32 @@
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import { AuthContext, AuthContextProps } from "react-oidc-context";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router-dom";
 import { User } from "oidc-client-ts";
 import { afterEach, expect, it, vi } from "vitest";
+import type { PersonType } from "demos-server";
+import { TestUserProvider } from "components/user/UserProvider";
+import { developmentMockUser } from "mock-data/userMocks";
 import { DemosLayoutProvider } from "./DemosLayoutProvider";
 import { LOCAL_COGNITO_CONFIG } from "./cognitoConfig";
 
 vi.unmock("react-oidc-context");
-vi.mock("config/env", () => ({ shouldUseMocks: () => false }));
+vi.mock("config/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("config/env")>()),
+  shouldUseMocks: () => false,
+}));
 vi.mock("layout/PrimaryLayout", () => ({
-  PrimaryLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  PrimaryLayout: ({
+    children,
+    showSideNav,
+  }: {
+    children: React.ReactNode;
+    showSideNav: boolean;
+  }) => (
+    <div data-testid="primary-layout" data-show-side-nav={showSideNav}>
+      {children}
+    </div>
+  ),
 }));
 
 afterEach(() => {
@@ -59,8 +75,39 @@ it("returns a logged-out email visitor to the linked route after login", async (
     })
   );
   auth.isAuthenticated = true;
-  render(app());
+  render(<TestUserProvider currentUser={developmentMockUser}>{app()}</TestUserProvider>);
   expect(screen.getByTestId("linked-page")).toBeInTheDocument();
   expect(window.location.pathname + window.location.search + window.location.hash).toBe(returnUrl);
   expect(signinRedirect).toHaveBeenCalledOnce();
+});
+
+it.each<[PersonType, boolean, boolean]>([
+  ["demos-cms-user", true, true],
+  ["demos-cms-user", false, false],
+  ["demos-state-user", true, false],
+  ["demos-state-user", false, false],
+])("for %s with showSideNav=%s passes showSideNav=%s", (personType, showSideNav, expected) => {
+  const currentUser = {
+    ...developmentMockUser,
+    person: { ...developmentMockUser.person, personType },
+  };
+  const auth = { isAuthenticated: true, isLoading: false } as unknown as AuthContextProps;
+  render(
+    <AuthContext.Provider value={auth}>
+      <TestUserProvider currentUser={currentUser}>
+        <MemoryRouter>
+          <Routes>
+            <Route
+              path="/"
+              element={<DemosLayoutProvider header={() => null} showSideNav={showSideNav} />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </TestUserProvider>
+    </AuthContext.Provider>
+  );
+  expect(screen.getByTestId("primary-layout")).toHaveAttribute(
+    "data-show-side-nav",
+    String(expected)
+  );
 });
