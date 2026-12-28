@@ -255,6 +255,10 @@ describe("DemosRouter", () => {
     ["/references", "ReferencesHeader", false],
     ["/admin", "AdminHeader", false],
     ["/not-a-page", "DefaultHeaderLower", true],
+    ["/admin/not-a-page", "DefaultHeaderLower", false],
+    ["/references/not-a-page", "DefaultHeaderLower", false],
+    ["/demonstrations/demo-1/not-a-page", "DefaultHeaderLower", false],
+    ["/deliverables/deliverable-1/not-a-page", "DefaultHeaderLower", false],
   ])("composes the layout for %s with %s and showSideNav=%s", (path, header, showSideNav) => {
     currentUserState.currentUser.person.personType = "demos-admin";
     window.history.pushState({}, "", path);
@@ -262,6 +266,18 @@ describe("DemosRouter", () => {
     const layout = screen.getByTestId("primary-layout");
     expect(layout).toHaveAttribute("data-header", header);
     expect(layout).toHaveAttribute("data-show-side-nav", String(showSideNav));
+  });
+
+  it.each([
+    "/not-a-page",
+    "/admin/not-a-page",
+    "/references/not-a-page",
+    "/demonstrations/demo-1/not-a-page",
+    "/deliverables/deliverable-1/not-a-page",
+  ])("renders the 404 page at %s", (path) => {
+    window.history.pushState({}, "", path);
+    render(<DemosRouter />);
+    expect(screen.getByText("404: Page Not Found")).toBeInTheDocument();
   });
 
   describe("admin", () => {
