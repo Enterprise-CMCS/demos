@@ -39,8 +39,6 @@ const DELIVERABLES_ACCESS_ROLES: PersonType[] = [...ALL_ROUTES_ACCESS_ROLES, "de
 
 const REPORTS_ACCESS_ROLES: PersonType[] = [...ALL_ROUTES_ACCESS_ROLES, "demos-oact-user"];
 
-const NotFound = () => <div>404: Page Not Found</div>;
-
 const HomePage = () => {
   const { currentUser } = getCurrentUser();
 
@@ -62,7 +60,7 @@ export const DemosRouter: React.FC = () => {
               <Route
                 element={<DemosLayoutProvider header={DefaultHeaderLower} showSideNav={true} />}
               >
-                <Route path="*" element={<NotFound />} />
+                <Route path="*" element={<div>404: Page Not Found</div>} />
                 <Route path="/" element={<HomePage />} />
                 <Route
                   path="demonstrations"
@@ -97,14 +95,6 @@ export const DemosRouter: React.FC = () => {
                     <Route path="tables" element={<TablesSandbox />} />
                   </>
                 )}
-              </Route>
-              <Route
-                element={<DemosLayoutProvider header={DefaultHeaderLower} showSideNav={false} />}
-              >
-                <Route path="admin/*" element={<NotFound />} />
-                <Route path="references/*" element={<NotFound />} />
-                <Route path="demonstrations/:demonstrationId/*" element={<NotFound />} />
-                <Route path="deliverables/:deliverableId/*" element={<NotFound />} />
               </Route>
               <Route
                 element={<DemosLayoutProvider header={ReferencesHeader} showSideNav={false} />}
