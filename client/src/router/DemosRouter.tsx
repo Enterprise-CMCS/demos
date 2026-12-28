@@ -57,7 +57,9 @@ export const DemosRouter: React.FC = () => {
           <BrowserRouter>
             <Routes>
               <Route path="document/:id" element={<DocumentDetailPage />} />
-              <Route element={<DemosLayoutProvider header={DefaultHeaderLower} />}>
+              <Route
+                element={<DemosLayoutProvider header={DefaultHeaderLower} showSideNav={true} />}
+              >
                 <Route path="*" element={<div>404: Page Not Found</div>} />
                 <Route path="/" element={<HomePage />} />
                 <Route
@@ -94,10 +96,16 @@ export const DemosRouter: React.FC = () => {
                   </>
                 )}
               </Route>
-              <Route element={<DemosLayoutProvider header={ReferencesHeader} />}>
+              <Route
+                element={<DemosLayoutProvider header={ReferencesHeader} showSideNav={false} />}
+              >
                 <Route path="references" element={<ReferencesPage />} />
               </Route>
-              <Route element={<DemosLayoutProvider header={DemonstrationDetailHeader} />}>
+              <Route
+                element={
+                  <DemosLayoutProvider header={DemonstrationDetailHeader} showSideNav={false} />
+                }
+              >
                 <Route
                   path="demonstrations/:demonstrationId"
                   element={
@@ -107,7 +115,11 @@ export const DemosRouter: React.FC = () => {
                   }
                 />
               </Route>
-              <Route element={<DemosLayoutProvider header={DeliverableDetailHeader} />}>
+              <Route
+                element={
+                  <DemosLayoutProvider header={DeliverableDetailHeader} showSideNav={false} />
+                }
+              >
                 <Route
                   path="deliverables/:deliverableId"
                   element={
@@ -117,7 +129,7 @@ export const DemosRouter: React.FC = () => {
                   }
                 />
               </Route>
-              <Route element={<DemosLayoutProvider header={AdminHeader} />}>
+              <Route element={<DemosLayoutProvider header={AdminHeader} showSideNav={false} />}>
                 <Route
                   path="admin"
                   element={

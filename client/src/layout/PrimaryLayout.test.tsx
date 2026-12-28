@@ -1,60 +1,45 @@
+import React from "react";
+import { render, screen } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
-import { shouldHideSideNav } from "./PrimaryLayout";
+import type { CurrentUser } from "components/user/UserContext";
+import { developmentMockUser } from "mock-data/userMocks";
+import { AdminHeader } from "pages/admin/AdminHeader";
+import { TestProvider } from "test-utils/TestProvider";
+import { PrimaryLayout } from "./PrimaryLayout";
 
-describe("shouldHideSideNav", () => {
-  describe("demonstration detail routes", () => {
-    it("returns true for a numeric id", () => {
-      expect(shouldHideSideNav("/demonstrations/123")).toBe(true);
-    });
+const STATE_USER: CurrentUser = {
+  ...developmentMockUser,
+  person: { ...developmentMockUser.person, personType: "demos-state-user" },
+};
 
-    it("returns true for a string id", () => {
-      expect(shouldHideSideNav("/demonstrations/abc-def")).toBe(true);
-    });
+const renderLayout = (showSideNav: boolean, currentUser: CurrentUser = developmentMockUser) =>
+  render(
+    <TestProvider currentUser={currentUser}>
+      <PrimaryLayout header={AdminHeader} showSideNav={showSideNav}>
+        <div data-testid="page-content" />
+      </PrimaryLayout>
+    </TestProvider>
+  );
 
-    it("returns false for a bare trailing slash", () => {
-      expect(shouldHideSideNav("/demonstrations/")).toBe(false);
-    });
+describe("PrimaryLayout", () => {
+  it("renders the given header and page content", () => {
+    renderLayout(false);
+    expect(screen.getByTestId("close-admin")).toBeInTheDocument();
+    expect(screen.getByTestId("page-content")).toBeInTheDocument();
   });
 
-  describe("deliverable detail routes", () => {
-    it("returns true for a numeric id", () => {
-      expect(shouldHideSideNav("/deliverables/456")).toBe(true);
-    });
-
-    it("returns true for a string id", () => {
-      expect(shouldHideSideNav("/deliverables/abc-def")).toBe(true);
-    });
-
-    it("returns false for a bare trailing slash", () => {
-      expect(shouldHideSideNav("/deliverables/")).toBe(false);
-    });
+  it("renders the side nav when showSideNav is true", () => {
+    renderLayout(true);
+    expect(screen.getByTestId("collapse-sidenav")).toBeInTheDocument();
   });
 
-  describe("list / other routes", () => {
-    it("returns false for the demonstrations list page", () => {
-      expect(shouldHideSideNav("/demonstrations")).toBe(false);
-    });
-
-    it("returns false for the deliverables list page", () => {
-      expect(shouldHideSideNav("/deliverables")).toBe(false);
-    });
-
-    it("returns false for the root route", () => {
-      expect(shouldHideSideNav("/")).toBe(false);
-    });
-
-    it("returns false for an unrelated route", () => {
-      expect(shouldHideSideNav("/settings")).toBe(false);
-    });
+  it("does not render the side nav when showSideNav is false", () => {
+    renderLayout(false);
+    expect(screen.queryByTestId("collapse-sidenav")).not.toBeInTheDocument();
   });
 
-  describe("state users", () => {
-    it("returns true for the root route", () => {
-      expect(shouldHideSideNav("/", "demos-state-user")).toBe(true);
-    });
-
-    it("returns true for the deliverables list page", () => {
-      expect(shouldHideSideNav("/deliverables", "demos-state-user")).toBe(true);
-    });
+  it("never renders the side nav for state users", () => {
+    renderLayout(true, STATE_USER);
+    expect(screen.queryByTestId("collapse-sidenav")).not.toBeInTheDocument();
   });
 });

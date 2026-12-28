@@ -33,7 +33,7 @@ it("returns a logged-out email visitor to the linked route after login", async (
     <AuthContext.Provider value={auth}>
       <BrowserRouter>
         <Routes>
-          <Route element={<DemosLayoutProvider header={() => null} />}>
+          <Route element={<DemosLayoutProvider header={() => null} showSideNav={false} />}>
             <Route
               path="/deliverables/:id"
               element={<div data-testid="linked-page">Deliverable</div>}

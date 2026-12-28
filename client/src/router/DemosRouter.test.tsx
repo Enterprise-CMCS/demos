@@ -98,8 +98,18 @@ vi.mock("pages/debug/AuthDebugComponent", () => ({
   AuthDebugComponent: () => <div>AuthDebugComponent</div>,
 }));
 vi.mock("layout/PrimaryLayout", () => ({
-  PrimaryLayout: ({ children }: { children: React.ReactNode }) => (
-    <div>PrimaryLayout{children}</div>
+  PrimaryLayout: ({
+    children,
+    header,
+    showSideNav,
+  }: {
+    children: React.ReactNode;
+    header: React.FC;
+    showSideNav: boolean;
+  }) => (
+    <div data-testid="primary-layout" data-header={header.name} data-show-side-nav={showSideNav}>
+      PrimaryLayout{children}
+    </div>
   ),
 }));
 vi.mock("pages/DemonstrationsPage", () => ({
@@ -233,6 +243,25 @@ describe("DemosRouter", () => {
     window.history.pushState({}, "Components", "/components");
     render(<DemosRouter />);
     expect(screen.queryByText("ComponentLibrary")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["/", "DefaultHeaderLower", true],
+    ["/demonstrations", "DefaultHeaderLower", true],
+    ["/demonstrations/demo-1", "DemonstrationDetailHeader", false],
+    ["/deliverables", "DefaultHeaderLower", true],
+    ["/deliverables/deliverable-1", "DeliverableDetailHeader", false],
+    ["/reports", "DefaultHeaderLower", true],
+    ["/references", "ReferencesHeader", false],
+    ["/admin", "AdminHeader", false],
+    ["/not-a-page", "DefaultHeaderLower", true],
+  ])("composes the layout for %s with %s and showSideNav=%s", (path, header, showSideNav) => {
+    currentUserState.currentUser.person.personType = "demos-admin";
+    window.history.pushState({}, "", path);
+    render(<DemosRouter />);
+    const layout = screen.getByTestId("primary-layout");
+    expect(layout).toHaveAttribute("data-header", header);
+    expect(layout).toHaveAttribute("data-show-side-nav", String(showSideNav));
   });
 
   describe("admin", () => {
