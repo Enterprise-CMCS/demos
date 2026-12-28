@@ -8,9 +8,10 @@ nvm use default
 python -m venv /opt/demos-data
 /opt/demos-data/bin/pip install --upgrade pip
 /opt/demos-data/bin/pip install -r ./.devcontainer/python/requirements.txt
+/opt/demos-data/bin/pip install pre-commit==4.2.0
 
 # Install pre-commit hooks
-pre-commit install
+/opt/demos-data/bin/pre-commit install
 
 # Make terminals automatically run inside the virtual environment
 echo 'source /opt/demos-data/bin/activate' >> ~/.bashrc

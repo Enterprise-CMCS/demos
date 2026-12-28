@@ -189,5 +189,36 @@ echo "✅ Emailer queue created"
 echo "   Queue ARN: $EMAILER_QUEUE_ARN"
 echo "   DLQ ARN: $EMAILER_DLQ_ARN"
 
+# ============================================================================
+# Document Export Queue
+# ============================================================================
+echo "Creating Document Export queue..."
+
+DOCUMENT_EXPORT_DLQ_URL=$($AWS_CMD sqs create-queue \
+    --queue-name document-export-dlq \
+    --attributes '{"MessageRetentionPeriod":"1209600"}' \
+    --output text --query 'QueueUrl')
+
+DOCUMENT_EXPORT_DLQ_ARN=$($AWS_CMD sqs get-queue-attributes \
+    --queue-url "$DOCUMENT_EXPORT_DLQ_URL" \
+    --attribute-names QueueArn \
+    --output text --query 'Attributes.QueueArn')
+
+DOCUMENT_EXPORT_REDRIVE_POLICY="{\"deadLetterTargetArn\":\"$DOCUMENT_EXPORT_DLQ_ARN\",\"maxReceiveCount\":\"5\"}"
+
+DOCUMENT_EXPORT_QUEUE_URL=$($AWS_CMD sqs create-queue \
+    --queue-name document-export-queue \
+    --attributes "{\"RedrivePolicy\":\"$(echo "$DOCUMENT_EXPORT_REDRIVE_POLICY" | sed 's/"/\\"/g')\",\"MessageRetentionPeriod\":\"1209600\",\"VisibilityTimeout\":\"5400\"}" \
+    --output text --query 'QueueUrl')
+
+DOCUMENT_EXPORT_QUEUE_ARN=$($AWS_CMD sqs get-queue-attributes \
+    --queue-url "$DOCUMENT_EXPORT_QUEUE_URL" \
+    --attribute-names QueueArn \
+    --output text --query 'Attributes.QueueArn')
+
+echo "✅ Document Export queue created"
+echo "   Queue ARN: $DOCUMENT_EXPORT_QUEUE_ARN"
+echo "   DLQ ARN: $DOCUMENT_EXPORT_DLQ_ARN"
+
 echo ""
 echo "✅ All SQS queues setup complete"

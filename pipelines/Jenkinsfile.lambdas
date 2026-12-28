@@ -52,6 +52,7 @@ stages {
             snykScan('lambdas/UIPath')
             snykScan('lambdas/budgetNeutrality')
             snykScan('lambdas/dataConnectExport')
+            snykScan('lambdas/documentExport')
           }
         }
       }
@@ -71,7 +72,8 @@ stages {
               [name: 'Delete Infected File', dir: 'lambdas/deleteinfectedfile'],
               [name: 'Emailer', dir: 'lambdas/emailer'],
               [name: 'Budget Neutrality', dir: 'lambdas/budgetNeutrality'],
-              [name: 'Data Connect Export', dir: 'lambdas/dataConnectExport']
+              [name: 'Data Connect Export', dir: 'lambdas/dataConnectExport'],
+              [name: 'Document Export', dir: 'lambdas/documentExport']
             ]
 
             def maxParallel = 3
