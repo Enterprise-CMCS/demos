@@ -1,10 +1,10 @@
 const dataFetchQuery = `
-WITH active_extensions AS (
+WITH active_renewals AS (
     SELECT
         demonstration_id,
-        'Yes' AS extension_in_progress
+        'Yes' AS renewal_in_progress
     FROM
-        demos_app.extension
+        demos_app.renewal
     WHERE
         status_id IN ('Pre-Submission', 'Under Review', 'On-hold')
     GROUP BY
@@ -72,7 +72,7 @@ SELECT
     coalesce(demo.signature_level_id, '-') AS signature_level,
     coalesce(to_char(demo.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-') AS effective_date,
     coalesce(to_char(demo.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-') AS expiration_date,
-    coalesce(active_extensions.extension_in_progress, 'No') AS renewal_in_progress,
+    coalesce(active_renewals.renewal_in_progress, 'No') AS renewal_in_progress,
     coalesce(active_approved_amendments.amendment_in_progress, 'No') AS amendment_in_progress,
     coalesce(active_approved_amendments.approved_amendment_applications::INT, 0) AS approved_amendment_applications,
     primary_project_officer.full_name AS primary_project_officer,
@@ -101,11 +101,11 @@ LEFT JOIN
         demo.id = demo_type.demonstration_id
         AND demo_type.tag_name_id = 'Children''s Health Insurance Program (CHIP)'
 
--- Not all demonstrations have extensions in progress
+-- Not all demonstrations have renewals in progress
 LEFT JOIN
-    active_extensions
+    active_renewals
     ON
-        demo.id = active_extensions.demonstration_id
+        demo.id = active_renewals.demonstration_id
 
 -- Not all demonstrations have amendments
 LEFT JOIN

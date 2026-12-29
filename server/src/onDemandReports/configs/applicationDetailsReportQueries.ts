@@ -38,32 +38,32 @@ WITH applications_and_parents AS (
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.id
             WHEN 'Amendment' THEN amd.demonstration_id
-            WHEN 'Extension' THEN ext.demonstration_id
+            WHEN 'Extension' THEN renewal.demonstration_id
         END AS parent_demonstration_id,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.name
             WHEN 'Amendment' THEN amd.name
-            WHEN 'Extension' THEN ext.name
+            WHEN 'Extension' THEN renewal.name
         END AS application_title,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.status_id
             WHEN 'Amendment' THEN amd.status_id
-            WHEN 'Extension' THEN ext.status_id
+            WHEN 'Extension' THEN renewal.status_id
         END AS status,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.signature_level_id
             WHEN 'Amendment' THEN amd.signature_level_id
-            WHEN 'Extension' THEN ext.signature_level_id
+            WHEN 'Extension' THEN renewal.signature_level_id
         END AS signature_level,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.effective_date
             WHEN 'Amendment' THEN amd.effective_date
-            WHEN 'Extension' THEN ext.effective_date
+            WHEN 'Extension' THEN renewal.effective_date
         END AS effective_date,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.clearance_level_id
             WHEN 'Amendment' THEN amd.clearance_level_id
-            WHEN 'Extension' THEN ext.clearance_level_id
+            WHEN 'Extension' THEN renewal.clearance_level_id
         END AS clearance_level_comms_or_osora
     FROM
         demos_app.application AS app
@@ -78,9 +78,9 @@ WITH applications_and_parents AS (
         ON
             app.id = amd.id
     LEFT JOIN
-        demos_app.extension AS ext
+        demos_app.renewal AS renewal
         ON
-            app.id = ext.id
+            app.id = renewal.id
 ),
 
 primary_roles AS (
