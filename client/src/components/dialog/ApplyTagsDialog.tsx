@@ -31,7 +31,7 @@ export const SET_APPLICATION_TAGS_MUTATION: TypedDocumentNode<
           approvalStatus
         }
       }
-      ... on Extension {
+      ... on Renewal {
         id
         tags {
           tagName

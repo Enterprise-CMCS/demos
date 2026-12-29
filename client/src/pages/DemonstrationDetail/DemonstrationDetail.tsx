@@ -73,7 +73,7 @@ export const DEMONSTRATION_DETAIL_QUERY = gql`
           }
         }
       }
-      renewals: extensions {
+      renewals {
         id
         name
         description

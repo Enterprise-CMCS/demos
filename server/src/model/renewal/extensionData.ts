@@ -29,10 +29,7 @@ export async function getExtension(
   user: ContextUser,
   tx?: PrismaTransactionClient
 ): Promise<PrismaExtension> {
-  const authFilter = buildAuthorizationFilter<Prisma.RenewalWhereInput>(
-    user,
-    getPermissionFilters
-  );
+  const authFilter = buildAuthorizationFilter<Prisma.RenewalWhereInput>(user, getPermissionFilters);
 
   if (authFilter !== null) {
     const authorizedExtension = await selectExtension(
@@ -54,17 +51,14 @@ export async function getExtension(
     );
   }
 
-  throw new Error("Requested Extension not found or User does not have Permission to view it.");
+  throw new Error("Requested Renewal not found or User does not have Permission to view it.");
 }
 export async function getManyExtensions(
   where: Prisma.RenewalWhereInput,
   user: ContextUser,
   tx?: PrismaTransactionClient
 ): Promise<PrismaExtension[]> {
-  const authFilter = buildAuthorizationFilter<Prisma.RenewalWhereInput>(
-    user,
-    getPermissionFilters
-  );
+  const authFilter = buildAuthorizationFilter<Prisma.RenewalWhereInput>(user, getPermissionFilters);
 
   if (authFilter === null) {
     return [];

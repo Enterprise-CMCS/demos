@@ -260,11 +260,11 @@ describe("demonstrationResolvers", () => {
     });
   });
 
-  describe("Demonstration.extensions", () => {
+  describe("Demonstration.renewals", () => {
     it("delegates to the extensionsByDemonstrationId loader", async () => {
       const extensions = [{ id: "extension1" }] as PrismaExtension[];
       vi.mocked(mockLoaders.extensionsByDemonstrationId.load).mockResolvedValue(extensions);
-      const result = await demonstrationResolvers.Demonstration.extensions(
+      const result = await demonstrationResolvers.Demonstration.renewals(
         { id: "demonstrationId" } as PrismaDemonstration,
         undefined,
         mockContext

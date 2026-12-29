@@ -38,7 +38,7 @@ const SET_APPLICATION_CLEARANCE_LEVEL = gql`
         id
         clearanceLevel
       }
-      ... on Extension {
+      ... on Renewal {
         id
         clearanceLevel
       }

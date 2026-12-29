@@ -3,7 +3,7 @@ import { ApplicationStatus } from "../../types";
 
 export function checkDemonstrationStatus(
   demonstration: PrismaDemonstration,
-  subjectName: "deliverable" | "amendment" | "extension"
+  subjectName: "deliverable" | "amendment" | "renewal"
 ): string | undefined {
   const approvedStatus: ApplicationStatus = "Approved";
   if (demonstration.statusId !== approvedStatus) {

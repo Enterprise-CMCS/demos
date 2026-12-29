@@ -4,11 +4,11 @@ import { BaseCreateModificationDialog } from "./BaseCreateModificationDialog";
 import { ModificationFormData } from "./ModificationForm";
 
 export const CREATE_RENEWAL_MUTATION = gql`
-  mutation CreateRenewal($input: CreateExtensionInput!) {
-    createRenewal: createExtension(input: $input) {
+  mutation CreateRenewal($input: CreateRenewalInput!) {
+    createRenewal(input: $input) {
       demonstration {
         id
-        renewals: extensions {
+        renewals {
           id
         }
       }

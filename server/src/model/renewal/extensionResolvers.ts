@@ -8,13 +8,13 @@ import { prisma } from "../../prismaClient";
 import {
   ApplicationStatus,
   ClearanceLevel,
-  CreateExtensionInput,
+  CreateRenewalInput,
   PhaseName,
   SignatureLevel,
   Tag,
   TagStatus,
   UiPathResultStatus,
-  UpdateExtensionInput,
+  UpdateRenewalInput,
 } from "../../types";
 import { checkOptionalNotNullFields } from "../../errors/checkOptionalNotNullFields";
 import { handlePrismaError } from "../../errors/handlePrismaError";
@@ -32,7 +32,7 @@ import { formatDateToPlainDate } from "../../dateUtilities";
 
 export async function __updateExtension(
   parent: unknown,
-  { id, input }: { id: string; input: UpdateExtensionInput }
+  { id, input }: { id: string; input: UpdateRenewalInput }
 ): Promise<PrismaExtension> {
   const { effectiveDate } = parseAndValidateEffectiveAndExpirationDates(input);
   checkOptionalNotNullFields(["demonstrationId", "name"], input);
@@ -65,7 +65,7 @@ export async function deleteExtension(
 
 export const extensionResolvers = {
   Query: {
-    extension: (
+    renewal: (
       parent: unknown,
       args: { id: string },
       context: GraphQLContext
@@ -73,18 +73,18 @@ export const extensionResolvers = {
   },
 
   Mutation: {
-    createExtension: (parent: unknown, args: { input: CreateExtensionInput }) =>
+    createRenewal: (parent: unknown, args: { input: CreateRenewalInput }) =>
       createExtension({
         demonstrationId: args.input.demonstrationId,
         name: args.input.name,
         description: args.input.description,
         signatureLevelId: args.input.signatureLevel,
       }),
-    updateExtension: __updateExtension,
-    deleteExtension: deleteExtension,
+    updateRenewal: __updateExtension,
+    deleteRenewal: deleteExtension,
   },
 
-  Extension: {
+  Renewal: {
     demonstration: (
       parent: PrismaExtension,
       args: unknown,

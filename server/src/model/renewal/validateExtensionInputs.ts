@@ -13,6 +13,6 @@ export async function validateCreateExtensionInput(
   });
 
   const errors: (string | undefined)[] = [];
-  errors.push(checkDemonstrationStatus(demonstration, "extension"));
-  cleanErrorsAndThrow(errors, "createExtension", "CREATE_EXTENSION_VALIDATION_FAILED");
+  errors.push(checkDemonstrationStatus(demonstration, "renewal"));
+  cleanErrorsAndThrow(errors, "createRenewal", "CREATE_RENEWAL_VALIDATION_FAILED");
 }

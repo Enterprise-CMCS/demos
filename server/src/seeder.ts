@@ -17,7 +17,7 @@ import {
   CreateDemonstrationInput,
   UpdateDemonstrationInput,
   UpdateAmendmentInput,
-  UpdateExtensionInput,
+  UpdateRenewalInput,
   SetApplicationDatesInput,
   CreateDeliverableInput,
   PersonType,
@@ -905,7 +905,7 @@ async function seedExtensions() {
   const extensions = await getManyApplications("Extension");
   for (const extension of extensions!) {
     const randomDates = randomDateRange();
-    const updatePayload: UpdateExtensionInput = {
+    const updatePayload: UpdateRenewalInput = {
       effectivePlainDate: formatDateToPlainDate(randomDates["start"]),
     };
     const updateInput = {

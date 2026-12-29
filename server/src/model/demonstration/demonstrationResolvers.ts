@@ -277,7 +277,7 @@ export const demonstrationResolvers = {
       args: unknown,
       context: GraphQLContext
     ): Promise<PrismaAmendment[]> => context.loaders.amendmentsByDemonstrationId.load(parent.id),
-    extensions: (
+    renewals: (
       parent: PrismaDemonstration,
       args: unknown,
       context: GraphQLContext

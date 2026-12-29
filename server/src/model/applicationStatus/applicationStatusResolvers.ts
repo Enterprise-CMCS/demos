@@ -5,6 +5,6 @@ export const applicationStatusResolvers = {
   ApplicationStatus: generateCustomSetScalar(
     APPLICATION_STATUS,
     "ApplicationStatus",
-    "A string representing the status of a demonstration, amendment, or extension."
+    "A string representing the status of a demonstration, amendment, or renewal."
   ),
 };

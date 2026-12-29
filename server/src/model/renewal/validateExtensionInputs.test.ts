@@ -58,7 +58,7 @@ describe("validateExtensionInputs", () => {
       await validateCreateExtensionInput(testInput, mockTransaction);
       expect(checkDemonstrationStatus).toHaveBeenCalledExactlyOnceWith(
         mockDemonstration,
-        "extension"
+        "renewal"
       );
     });
 
@@ -71,10 +71,8 @@ describe("validateExtensionInputs", () => {
       } catch (e) {
         expect(e).toBeInstanceOf(GraphQLError);
         const error = e as GraphQLError;
-        expect(error.message).toBe(
-          "One or more validation checks for createExtension have failed."
-        );
-        expect(error.extensions.code).toBe("CREATE_EXTENSION_VALIDATION_FAILED");
+        expect(error.message).toBe("One or more validation checks for createRenewal have failed.");
+        expect(error.extensions.code).toBe("CREATE_RENEWAL_VALIDATION_FAILED");
         expect(error.extensions.originalMessages).toStrictEqual(["The demo status check failed"]);
       }
     });
@@ -88,10 +86,8 @@ describe("validateExtensionInputs", () => {
       } catch (e) {
         expect(e).toBeInstanceOf(GraphQLError);
         const error = e as GraphQLError;
-        expect(error.message).toBe(
-          "One or more validation checks for createExtension have failed."
-        );
-        expect(error.extensions.code).toBe("CREATE_EXTENSION_VALIDATION_FAILED");
+        expect(error.message).toBe("One or more validation checks for createRenewal have failed.");
+        expect(error.extensions.code).toBe("CREATE_RENEWAL_VALIDATION_FAILED");
         expect(error.extensions.originalMessages).toStrictEqual(["The demo status check failed"]);
       }
     });

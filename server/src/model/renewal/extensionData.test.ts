@@ -57,7 +57,7 @@ describe("extensionData", () => {
       vi.mocked(selectExtension).mockResolvedValueOnce(null);
 
       await expect(getExtension(where, user)).rejects.toThrow(
-        "Requested Extension not found or User does not have Permission to view it."
+        "Requested Renewal not found or User does not have Permission to view it."
       );
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
@@ -69,7 +69,7 @@ describe("extensionData", () => {
       vi.mocked(selectExtension).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
 
       await expect(getExtension(where, user)).rejects.toThrow(
-        "Requested Extension not found or User does not have Permission to view it."
+        "Requested Renewal not found or User does not have Permission to view it."
       );
 
       expect(buildAuthorizationFilter).toHaveBeenCalledExactlyOnceWith(user, expect.any(Function));
@@ -90,7 +90,7 @@ describe("extensionData", () => {
       vi.mocked(selectExtension).mockResolvedValueOnce(null).mockResolvedValueOnce(extension);
 
       await expect(getExtension(where, user)).rejects.toThrow(
-        "Requested Extension not found or User does not have Permission to view it."
+        "Requested Renewal not found or User does not have Permission to view it."
       );
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();

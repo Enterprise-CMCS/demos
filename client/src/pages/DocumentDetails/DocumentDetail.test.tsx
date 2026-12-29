@@ -109,7 +109,7 @@ describe("ApplicationLink", () => {
 
   it("renders link for Renewal with demonstration context", () => {
     const application = {
-      __typename: "Extension" as const,
+      __typename: "Renewal" as const,
       id: "ext-123",
       name: "Renewal X",
       demonstration: {

@@ -10,11 +10,11 @@ import {
   ClearanceLevel,
   Tag,
   TagName,
-  ExtensionSignatureLevel,
+  RenewalSignatureLevel,
 } from "../../types.js";
 
 export const extensionSchema = gql`
-  type Extension {
+  type Renewal {
     id: ID!
     demonstration: Demonstration!
     name: NonEmptyString!
@@ -26,41 +26,40 @@ export const extensionSchema = gql`
     documents: [Document!]! @auth(requires: ["Access CMS Field"])
     clearanceLevel: ClearanceLevel! @auth(requires: ["Access CMS Field"])
     tags: [Tag!]! @auth(requires: ["Access CMS Field"])
-    signatureLevel: ExtensionSignatureLevel
+    signatureLevel: RenewalSignatureLevel
     suggestedApplicationTags: [TagName!]! @auth(requires: ["Access CMS Field"])
     createdAt: DateTime!
     updatedAt: DateTime!
   }
 
-  input CreateExtensionInput {
+  input CreateRenewalInput {
     demonstrationId: ID!
     name: NonEmptyString!
     description: String
-    signatureLevel: ExtensionSignatureLevel
+    signatureLevel: RenewalSignatureLevel
   }
 
-  input UpdateExtensionInput {
+  input UpdateRenewalInput {
     demonstrationId: ID
     name: NonEmptyString
     description: String
     effectivePlainDate: LocalDate
-    signatureLevel: ExtensionSignatureLevel
+    signatureLevel: RenewalSignatureLevel
   }
 
   type Mutation {
-    createExtension(input: CreateExtensionInput!): Extension!
+    createRenewal(input: CreateRenewalInput!): Renewal! @auth(requires: ["Modify Applications"])
+    updateRenewal(id: ID!, input: UpdateRenewalInput!): Renewal!
       @auth(requires: ["Modify Applications"])
-    updateExtension(id: ID!, input: UpdateExtensionInput!): Extension!
-      @auth(requires: ["Modify Applications"])
-    deleteExtension(id: ID!): Extension! @auth(requires: ["Modify Applications"])
+    deleteRenewal(id: ID!): Renewal! @auth(requires: ["Modify Applications"])
   }
 
   type Query {
-    extension(id: ID!): Extension! @auth(requires: ["Access CMS Query"])
+    renewal(id: ID!): Renewal! @auth(requires: ["Access CMS Query"])
   }
 `;
 
-export interface Extension {
+export interface Renewal {
   id: string;
   demonstration: Demonstration;
   name: NonEmptyString;
@@ -72,23 +71,23 @@ export interface Extension {
   documents: Document[];
   clearanceLevel: ClearanceLevel;
   tags: Tag[];
-  signatureLevel?: ExtensionSignatureLevel;
+  signatureLevel?: RenewalSignatureLevel;
   suggestedApplicationTags: TagName[];
   createdAt: Date;
   updatedAt: Date;
 }
 
-export interface CreateExtensionInput {
+export interface CreateRenewalInput {
   demonstrationId: string;
   name: NonEmptyString;
   description: string | null;
-  signatureLevel?: ExtensionSignatureLevel;
+  signatureLevel?: RenewalSignatureLevel;
 }
 
-export interface UpdateExtensionInput {
+export interface UpdateRenewalInput {
   demonstrationId?: string;
   name?: NonEmptyString;
   description?: string | null;
   effectivePlainDate?: string | null;
-  signatureLevel?: ExtensionSignatureLevel | null;
+  signatureLevel?: RenewalSignatureLevel | null;
 }

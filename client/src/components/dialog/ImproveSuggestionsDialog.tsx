@@ -41,7 +41,7 @@ export const REPLACE_APPLICATION_TAG_SUGGESTION_MUTATION: TypedDocumentNode<
         }
         suggestedApplicationTags
       }
-      ... on Extension {
+      ... on Renewal {
         id
         tags {
           tagName

@@ -6,7 +6,11 @@ export const applicationResolvers = {
     setApplicationClearanceLevel: setApplicationClearanceLevel,
   },
   Application: {
-    __resolveType: (parent: PrismaApplication): ApplicationType =>
-      parent.applicationTypeId as ApplicationType,
+    __resolveType: (
+      parent: PrismaApplication
+    ): Exclude<ApplicationType, "Extension"> | "Renewal" =>
+      parent.applicationTypeId === "Extension"
+        ? "Renewal"
+        : (parent.applicationTypeId as Exclude<ApplicationType, "Extension">),
   },
 };
