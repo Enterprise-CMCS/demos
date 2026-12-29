@@ -24,10 +24,10 @@ describe("application emails", () => {
         });
         expect(email.to).toEqual([]);
         expect(email.bcc).toEqual(basePayload.recipients.bcc);
-        expect(email.subject).toBe(
-          "CMS DEMOS: Application Status Changed to Under Review"
+        expect(email.subject).toBe("CMS DEMOS: Application Status Changed to Under Review");
+        expect(email.text).toContain(
+          `Application Type: ${applicationTypeId === "Extension" ? "Renewal" : applicationTypeId}`
         );
-        expect(email.text).toContain(`Application Type: ${applicationTypeId}`);
         expect(email.text).toContain("Demonstration: Demo title");
         expect(email.text).toContain("State: Maryland");
         expect(email.text).toContain("Status: Under Review");
@@ -40,9 +40,7 @@ describe("application emails", () => {
             `${applicationTypeId === "Amendment" ? "amendment" : "renewal"}=app-1`
           );
         }
-        expect(email.text).toContain(
-          "10:30:00 AM EDT"
-        );
+        expect(email.text).toContain("10:30:00 AM EDT");
       }
     );
   }

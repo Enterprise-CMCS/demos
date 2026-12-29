@@ -27,4 +27,9 @@ describe("getApplicationData", () => {
     expect(query).toHaveBeenCalledExactlyOnceWith(APPLICABLE_APPLICATIONS_QUERY);
     expect(result).toBe(sampleRows);
   });
+
+  it("joins the renewal table for renewal applications", () => {
+    expect(APPLICABLE_APPLICATIONS_QUERY).toContain("demos_app.renewal");
+    expect(APPLICABLE_APPLICATIONS_QUERY).not.toContain("demos_app.extension");
+  });
 });

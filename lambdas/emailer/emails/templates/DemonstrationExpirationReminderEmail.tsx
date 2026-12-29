@@ -57,11 +57,11 @@ export function renderDemonstrationExpirationReminderEmail(
         </Text>
         {isStateUser ? (
           <Text style={textStyle}>
-            Please reach out to your project officer to discuss an extension or other actions.
+            Please reach out to your project officer to discuss a renewal or other actions.
           </Text>
         ) : (
           <Text style={textStyle}>
-            View this demonstration and any extension details in the DEMOS system:{" "}
+            View this demonstration and any renewal details in the DEMOS system:{" "}
             <Link href={link}>{link}</Link>.
           </Text>
         )}

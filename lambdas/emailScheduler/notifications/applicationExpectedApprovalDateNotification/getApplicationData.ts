@@ -6,7 +6,7 @@ export const APPLICABLE_APPLICATIONS_QUERY = `
           select
             application.id,
             application.application_type_id,
-            coalesce(demonstration.name, amendment.name, extension.name) as name,
+            coalesce(demonstration.name, amendment.name, renewal.name) as name,
             state.name as state_name,
             parent.name as parent_demonstration_name,
             parent.id as parent_demonstration_id,
@@ -17,9 +17,9 @@ export const APPLICABLE_APPLICATIONS_QUERY = `
           from ${DB_SCHEMA}.application
           left join ${DB_SCHEMA}.demonstration on demonstration.id = application.id
           left join ${DB_SCHEMA}.amendment on amendment.id = application.id
-          left join ${DB_SCHEMA}.extension on extension.id = application.id
+          left join ${DB_SCHEMA}.renewal on renewal.id = application.id
           left join ${DB_SCHEMA}.demonstration as parent
-            on parent.id = coalesce(amendment.demonstration_id, extension.demonstration_id)
+            on parent.id = coalesce(amendment.demonstration_id, renewal.demonstration_id)
           join ${DB_SCHEMA}.state
             on state.id = coalesce(demonstration.state_id, parent.state_id)
           join ${DB_SCHEMA}.application_date

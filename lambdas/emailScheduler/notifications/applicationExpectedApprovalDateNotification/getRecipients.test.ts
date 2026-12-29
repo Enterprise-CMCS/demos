@@ -34,4 +34,9 @@ describe("getRecipients", () => {
 
     expect(result).toBe(sampleRows);
   });
+
+  it("joins the renewal table to find the parent demonstration", () => {
+    expect(EMAIL_RECIPIENTS_QUERY).toContain("demos_app.renewal");
+    expect(EMAIL_RECIPIENTS_QUERY).not.toContain("demos_app.extension");
+  });
 });

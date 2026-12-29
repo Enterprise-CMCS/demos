@@ -23,6 +23,7 @@ function renderApplicationEmail(rawPayload: unknown, emailType: "Application Sta
   if (!["Demonstration", "Amendment", "Extension"].includes(applicationType)) {
     throw new Error(`Unsupported application type for email: ${applicationType}`);
   }
+  const applicationTypeLabel = applicationType === "Extension" ? "Renewal" : applicationType;
   const title =
     applicationType === "Demonstration"
       ? undefined
@@ -64,7 +65,7 @@ function renderApplicationEmail(rawPayload: unknown, emailType: "Application Sta
           <strong>State:</strong> {state}
         </Text>
         <Text>
-          <strong>Application Type:</strong> {applicationType}
+          <strong>Application Type:</strong> {applicationTypeLabel}
         </Text>
         {title !== undefined && (
           <Text>

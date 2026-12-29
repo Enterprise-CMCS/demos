@@ -242,6 +242,25 @@ describe("renderEmail", () => {
     }
   });
 
+  it.each([
+    [true, "discuss a renewal or other actions"],
+    [false, "View this demonstration and any renewal details"],
+  ])(
+    "uses renewal terminology in expiration reminders for state user %s",
+    async (isStateUser, text) => {
+      const payload = await renderEmail("Demonstration Expiration Date Reminder", {
+        recipients: deliverableInput.recipients,
+        demonstration: {
+          ...deliverableInput.demonstration,
+          expirationDate: "2026-06-01T12:00:00.000Z",
+        },
+        reminderStage: "Thirty Days Prior",
+        isStateUser,
+      });
+      expect(payload.text).toContain(text);
+    }
+  );
+
   it.each(["Demonstration", "Amendment", "Extension"])(
     "renders bold expected approval reminder labels for %s",
     async (applicationTypeId) => {
