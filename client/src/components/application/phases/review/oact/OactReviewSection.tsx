@@ -57,9 +57,6 @@ const CertifyOactStep = ({
         isRequired={isRequired}
         isReadonly={isReadonly}
       />
-      <div className="self-end">
-        <ManageOactCertificationButton isReadonly={isReadonly} />
-      </div>
     </div>
   </div>
 );
@@ -80,14 +77,19 @@ export const OactReviewSection = ({
   return (
     <CompletableSection title="OACT Review" isComplete={isComplete}>
       <p className="text-sm text-text-placeholder mt-1 mb-2">{SECTION_MAIN_MESSAGE}</p>
-      <div className="grid grid-cols-2 gap-2 divide-x-2 divide divide-border-rules">
-        <AssignOactLeadStep isReadonly={isReadonly} isRequired={isRequired} />
-        <CertifyOactStep
-          sectionFormData={sectionFormData}
-          setSectionFormData={setSectionFormData}
-          isReadonly={isReadonly}
-          isRequired={isRequired}
-        />
+      <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-2 gap-2 divide-x-2 divide divide-border-rules">
+          <AssignOactLeadStep isReadonly={isReadonly} isRequired={isRequired} />
+          <CertifyOactStep
+            sectionFormData={sectionFormData}
+            setSectionFormData={setSectionFormData}
+            isReadonly={isReadonly}
+            isRequired={isRequired}
+          />
+        </div>
+        <div className="self-end">
+          <ManageOactCertificationButton isReadonly={isReadonly} />
+        </div>
       </div>
     </CompletableSection>
   );
