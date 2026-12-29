@@ -24,7 +24,7 @@ export const OactAssigneePicker = ({
       <div className="col-span-3">
         <Select
           id="oact-assignee-select"
-          label="Assigned OACT Lead"
+          label="OACT Lead"
           options={assigneeOptions}
           value={assigneeId}
           onSelect={setAssigneeId}
