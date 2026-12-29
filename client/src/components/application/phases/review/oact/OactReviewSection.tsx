@@ -11,8 +11,8 @@ type OactFormData = {
 };
 
 const SECTION_MAIN_MESSAGE = "Complete the assignment and certification steps below.";
-const STEP_ONE_MESSAGE = "Select an OACT Lead and lcick Assign to notify them of their assignment.";
-const STEP_TWO_MESSAGE = "Upload the OACT Certification Memo and enter the certification date.s";
+const STEP_ONE_MESSAGE = "Select an OACT Lead and click Assign to notify them of their assignment.";
+const STEP_TWO_MESSAGE = "Upload the OACT Certification Memo and enter the certification date.";
 
 const AssignOactLeadStep = ({
   isReadonly,
