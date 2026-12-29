@@ -439,7 +439,7 @@ describe("extensionResolvers", () => {
       await deleteExtension(undefined, testInput);
       expect(deleteApplication).toHaveBeenCalledExactlyOnceWith(
         testExtensionId,
-        "Extension",
+        "Renewal",
         mockTransaction
       );
     });

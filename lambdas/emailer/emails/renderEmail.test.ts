@@ -261,7 +261,7 @@ describe("renderEmail", () => {
     }
   );
 
-  it.each(["Demonstration", "Amendment", "Extension"])(
+  it.each(["Demonstration", "Amendment", "Extension", "Renewal"])(
     "renders bold expected approval reminder labels for %s",
     async (applicationTypeId) => {
       const isDemonstration = applicationTypeId === "Demonstration";
@@ -292,6 +292,10 @@ describe("renderEmail", () => {
       if (isDemonstration) {
         expect(payload.html).not.toContain("Application Title:");
         expect(payload.text).not.toContain("Application Title:");
+      } else {
+        expect(payload.html).toContain(
+          `${applicationTypeId === "Amendment" ? "amendment" : "renewal"}=application-1`
+        );
       }
     }
   );

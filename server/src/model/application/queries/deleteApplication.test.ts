@@ -44,7 +44,7 @@ describe("deleteApplication", () => {
   const testApplicationId = "8167c039-9c08-4203-b7d2-9e35ec156993";
   const testDemonstrationApplicationTypeId: ApplicationType = "Demonstration";
   const testAmendmentApplicationTypeId: ApplicationType = "Amendment";
-  const testExtensionApplicationTypeId: ApplicationType = "Extension";
+  const testExtensionApplicationTypeId: ApplicationType = "Renewal";
 
   beforeEach(() => {
     vi.resetAllMocks();

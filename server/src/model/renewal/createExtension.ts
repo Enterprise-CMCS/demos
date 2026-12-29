@@ -3,7 +3,7 @@ import { prisma } from "../../prismaClient";
 import { validateCreateExtensionInput } from ".";
 import { ApplicationStatus, ApplicationType, PhaseName } from "../../types";
 
-const extensionApplicationType: ApplicationType = "Extension";
+const extensionApplicationType: ApplicationType = "Renewal";
 const conceptPhaseName: PhaseName = "Concept";
 const newApplicationStatusId: ApplicationStatus = "Pre-Submission";
 

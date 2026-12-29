@@ -18,7 +18,7 @@ export async function getManyApplications(
 ): Promise<PrismaAmendment[]>;
 
 export async function getManyApplications(
-  applicationTypeId: "Extension",
+  applicationTypeId: "Renewal",
   tx?: PrismaTransactionClient
 ): Promise<PrismaExtension[]>;
 

@@ -90,10 +90,7 @@ const overviewFields: readonly ReportField[] = [
 
 const applicationFields: readonly ReportField[] = [
   applicationField("state", "demo_state.name"),
-  applicationField(
-    "application_type",
-    "CASE WHEN app.application_type_id = 'Extension' THEN 'Renewal' ELSE app.application_type_id END"
-  ),
+  applicationField("application_type", "app.application_type_id"),
   applicationField("application_title", "app.application_title"),
   applicationField("demonstration_number", "demo.medicaid_id"),
   applicationField(
@@ -416,22 +413,22 @@ applications_and_parents AS (
     SELECT app.id, app.application_type_id,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.id WHEN 'Amendment' THEN amd.demonstration_id
-            WHEN 'Extension' THEN renewal.demonstration_id END AS parent_demonstration_id,
+            WHEN 'Renewal' THEN renewal.demonstration_id END AS parent_demonstration_id,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.name WHEN 'Amendment' THEN amd.name
-            WHEN 'Extension' THEN renewal.name END AS application_title,
+            WHEN 'Renewal' THEN renewal.name END AS application_title,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.status_id WHEN 'Amendment' THEN amd.status_id
-            WHEN 'Extension' THEN renewal.status_id END AS status,
+            WHEN 'Renewal' THEN renewal.status_id END AS status,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.signature_level_id WHEN 'Amendment' THEN amd.signature_level_id
-            WHEN 'Extension' THEN renewal.signature_level_id END AS signature_level,
+            WHEN 'Renewal' THEN renewal.signature_level_id END AS signature_level,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.effective_date WHEN 'Amendment' THEN amd.effective_date
-            WHEN 'Extension' THEN renewal.effective_date END AS effective_date,
+            WHEN 'Renewal' THEN renewal.effective_date END AS effective_date,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.clearance_level_id WHEN 'Amendment' THEN amd.clearance_level_id
-            WHEN 'Extension' THEN renewal.clearance_level_id END AS clearance_level_comms_or_osora
+            WHEN 'Renewal' THEN renewal.clearance_level_id END AS clearance_level_comms_or_osora
     FROM demos_app.application AS app
     LEFT JOIN demos_app.demonstration AS demo ON app.id = demo.id
     LEFT JOIN demos_app.amendment AS amd ON app.id = amd.id

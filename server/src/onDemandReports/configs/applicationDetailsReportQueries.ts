@@ -38,32 +38,32 @@ WITH applications_and_parents AS (
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.id
             WHEN 'Amendment' THEN amd.demonstration_id
-            WHEN 'Extension' THEN renewal.demonstration_id
+            WHEN 'Renewal' THEN renewal.demonstration_id
         END AS parent_demonstration_id,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.name
             WHEN 'Amendment' THEN amd.name
-            WHEN 'Extension' THEN renewal.name
+            WHEN 'Renewal' THEN renewal.name
         END AS application_title,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.status_id
             WHEN 'Amendment' THEN amd.status_id
-            WHEN 'Extension' THEN renewal.status_id
+            WHEN 'Renewal' THEN renewal.status_id
         END AS status,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.signature_level_id
             WHEN 'Amendment' THEN amd.signature_level_id
-            WHEN 'Extension' THEN renewal.signature_level_id
+            WHEN 'Renewal' THEN renewal.signature_level_id
         END AS signature_level,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.effective_date
             WHEN 'Amendment' THEN amd.effective_date
-            WHEN 'Extension' THEN renewal.effective_date
+            WHEN 'Renewal' THEN renewal.effective_date
         END AS effective_date,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.clearance_level_id
             WHEN 'Amendment' THEN amd.clearance_level_id
-            WHEN 'Extension' THEN renewal.clearance_level_id
+            WHEN 'Renewal' THEN renewal.clearance_level_id
         END AS clearance_level_comms_or_osora
     FROM
         demos_app.application AS app
@@ -155,10 +155,7 @@ app_notes AS (
 
 SELECT
     demo_state.name AS state,
-    CASE
-        WHEN app.application_type_id = 'Extension' THEN 'Renewal'
-        ELSE app.application_type_id
-    END AS application_type,
+    app.application_type_id AS application_type,
     app.application_title,
     demo.medicaid_id AS demonstration_number,
     CASE WHEN demo_type.demonstration_id IS NOT NULL THEN demo.chip_id ELSE '-' END AS chip_id,

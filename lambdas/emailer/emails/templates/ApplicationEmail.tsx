@@ -20,7 +20,7 @@ function renderApplicationEmail(rawPayload: unknown, emailType: "Application Sta
     "application.applicationTypeId",
     emailType
   );
-  if (!["Demonstration", "Amendment", "Extension"].includes(applicationType)) {
+  if (!["Demonstration", "Amendment", "Extension", "Renewal"].includes(applicationType)) {
     throw new Error(`Unsupported application type for email: ${applicationType}`);
   }
   const applicationTypeLabel = applicationType === "Extension" ? "Renewal" : applicationType;

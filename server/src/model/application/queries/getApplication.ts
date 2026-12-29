@@ -20,7 +20,7 @@ export async function getApplication(
 
 export async function getApplication(
   applicationId: string,
-  options: { applicationTypeId: "Extension"; tx?: PrismaTransactionClient }
+  options: { applicationTypeId: "Renewal"; tx?: PrismaTransactionClient }
 ): Promise<PrismaExtension>;
 
 export async function getApplication(

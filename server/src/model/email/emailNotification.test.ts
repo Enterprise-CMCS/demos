@@ -88,7 +88,7 @@ describe("enqueueAndTrackRealtimeEmail", () => {
     };
     await enqueueAndTrackRealtimeEmail(
       applicationMessage,
-      { applicationId: message.entityId, applicationTypeId: "Extension" },
+      { applicationId: message.entityId, applicationTypeId: "Renewal" },
       recipients
     );
     expect(create).toHaveBeenCalledExactlyOnceWith({
@@ -99,7 +99,7 @@ describe("enqueueAndTrackRealtimeEmail", () => {
         statusId: "Pending",
         payload: message.payload,
         recipients: { create: recipients },
-        applicationTypeId: "Extension",
+        applicationTypeId: "Renewal",
       },
     });
     expect(enqueueEmail).toHaveBeenCalledExactlyOnceWith({

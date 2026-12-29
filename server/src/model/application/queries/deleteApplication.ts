@@ -22,7 +22,7 @@ export async function deleteApplication(
 
 export async function deleteApplication(
   applicationId: string,
-  applicationTypeId: "Extension",
+  applicationTypeId: "Renewal",
   tx: PrismaTransactionClient
 ): Promise<PrismaExtension>;
 
@@ -51,7 +51,7 @@ export async function deleteApplication(
             id: applicationId,
           },
         });
-      case "Extension":
+      case "Renewal":
         return await tx.renewal.delete({
           where: {
             id: applicationId,

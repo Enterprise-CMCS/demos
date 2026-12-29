@@ -17,7 +17,7 @@ import { validateCreateExtensionInput } from ".";
 describe("createExtension", () => {
   const testDemonstrationId = "518aa497-d547-422e-95a0-02076c7f7698";
   const testExtensionName = "The Extension";
-  const testExtensionTypeId: ApplicationType = "Extension";
+  const testExtensionTypeId: ApplicationType = "Renewal";
   const testExtensionStatusId: ApplicationStatus = "Pre-Submission";
   const testExtensionPhaseId: PhaseName = "Concept";
 

@@ -902,7 +902,7 @@ async function seedExtensions() {
     };
     await createExtension(createInput);
   }
-  const extensions = await getManyApplications("Extension");
+  const extensions = await getManyApplications("Renewal");
   for (const extension of extensions!) {
     const randomDates = randomDateRange();
     const updatePayload: UpdateRenewalInput = {

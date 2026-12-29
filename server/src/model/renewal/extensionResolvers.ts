@@ -59,7 +59,7 @@ export async function deleteExtension(
   { id }: { id: string }
 ): Promise<PrismaExtension> {
   return await prisma().$transaction(async (tx) => {
-    return await deleteApplication(id, "Extension", tx);
+    return await deleteApplication(id, "Renewal", tx);
   });
 }
 

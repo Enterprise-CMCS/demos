@@ -14,7 +14,7 @@ const basePayload = {
 };
 
 describe("application emails", () => {
-  for (const applicationTypeId of ["Demonstration", "Amendment", "Extension"]) {
+  for (const applicationTypeId of ["Demonstration", "Amendment", "Extension", "Renewal"]) {
     it.each(["Application Status Updated"])(
       `renders %s for ${applicationTypeId}`,
       async (emailType) => {
@@ -56,5 +56,14 @@ describe("application emails", () => {
     });
     expect(email.html).not.toContain("<script>bad</script>");
     expect(email.html).toContain("&lt;script&gt;");
+  });
+
+  it("rejects unsupported application types", async () => {
+    await expect(
+      renderEmail("Application Status Updated", {
+        ...basePayload,
+        application: { ...basePayload.application, applicationTypeId: "Unknown" },
+      })
+    ).rejects.toThrow("Unsupported application type for email: Unknown");
   });
 });

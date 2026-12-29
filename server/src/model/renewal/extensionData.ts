@@ -13,14 +13,14 @@ export const isAStatePointOfContactAssociatedWithExtension = (
 
 const getPermissionFilters = (userId: string) =>
   ({
-    "View All Extensions": {
+    "View All Renewals": {
       NOT: {
         id: {
           in: [],
         },
       },
     },
-    "View Extensions on Assigned Demonstrations":
+    "View Renewals on Assigned Demonstrations":
       isAStatePointOfContactAssociatedWithExtension(userId),
   }) satisfies PermissionFilters<Prisma.RenewalWhereInput>;
 
@@ -47,7 +47,7 @@ export async function getExtension(
   const extension = await selectExtension(where, tx);
   if (extension) {
     log.warn(
-      `User ${user.id} attempted to access Extension ${extension.id} without sufficient permissions.`
+      `User ${user.id} attempted to access Renewal ${extension.id} without sufficient permissions.`
     );
   }
 

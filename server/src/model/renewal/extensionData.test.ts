@@ -1,6 +1,7 @@
 import { Renewal as PrismaExtension, Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationFilter, ContextUser } from "../../auth";
+import { buildAuthorizationFilter as buildRealAuthorizationFilter } from "../../auth/buildAuthorizationFilter";
 import { getExtension, getManyExtensions } from "./extensionData";
 import { selectExtension, selectManyExtensions } from "./queries";
 import { log } from "../../log";
@@ -25,7 +26,7 @@ describe("extensionData", () => {
     id: "user-1",
     cognitoSubject: "sub-1",
     personTypeId: "demos-state-user",
-    permissions: ["View Extensions on Assigned Demonstrations"],
+    permissions: ["View Renewals on Assigned Demonstrations"],
   };
 
   const where: Prisma.RenewalWhereInput = {
@@ -104,7 +105,7 @@ describe("extensionData", () => {
       );
       expect(selectExtension).toHaveBeenNthCalledWith(2, where, undefined);
       expect(log.warn).toHaveBeenCalledExactlyOnceWith(
-        `User ${user.id} attempted to access Extension ${extension.id} without sufficient permissions.`
+        `User ${user.id} attempted to access Renewal ${extension.id} without sufficient permissions.`
       );
     });
 
@@ -144,6 +145,37 @@ describe("extensionData", () => {
   });
 
   describe("getManyExtensions", () => {
+    it("uses the renamed all-renewals permission for unrestricted access", async () => {
+      vi.mocked(buildAuthorizationFilter).mockImplementation(buildRealAuthorizationFilter);
+      vi.mocked(selectManyExtensions).mockResolvedValueOnce([]);
+
+      await getManyExtensions(where, { ...user, permissions: ["View All Renewals"] });
+
+      expect(selectManyExtensions).toHaveBeenCalledExactlyOnceWith(
+        { AND: [where, { OR: [{ NOT: { id: { in: [] } } }] }] },
+        undefined
+      );
+    });
+
+    it("limits the renamed assigned-renewals permission to the user's demonstrations", async () => {
+      vi.mocked(buildAuthorizationFilter).mockImplementation(buildRealAuthorizationFilter);
+      vi.mocked(selectManyExtensions).mockResolvedValueOnce([]);
+
+      await getManyExtensions(where, user);
+
+      expect(selectManyExtensions).toHaveBeenCalledExactlyOnceWith(
+        { AND: [where, { OR: [authorizedWhereClause] }] },
+        undefined
+      );
+    });
+
+    it("does not query renewals when the user has no renewal permission", async () => {
+      vi.mocked(buildAuthorizationFilter).mockImplementation(buildRealAuthorizationFilter);
+
+      await expect(getManyExtensions(where, { ...user, permissions: [] })).resolves.toEqual([]);
+      expect(selectManyExtensions).not.toHaveBeenCalled();
+    });
+
     it("returns an empty array when authorization filter returns null", async () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(null);
 

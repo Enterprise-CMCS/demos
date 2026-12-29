@@ -441,7 +441,7 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM demos_app.demonstration WHERE demonstration.id = NEW.id) THEN
             RAISE EXCEPTION 'No matching record in demos_app.demonstration for application %', NEW.id;
         END IF;
-    ELSIF NEW.application_type_id = 'Extension' THEN
+    ELSIF NEW.application_type_id = 'Renewal' THEN
         IF NOT EXISTS (SELECT 1 FROM demos_app.renewal WHERE renewal.id = NEW.id) THEN
             RAISE EXCEPTION 'No matching record in demos_app.renewal for application %', NEW.id;
         END IF;
@@ -535,7 +535,7 @@ BEGIN
             updated_at = CURRENT_TIMESTAMP
         WHERE
             id = NEW.application_id;
-    ELSIF v_application_type_id = 'Extension' THEN
+    ELSIF v_application_type_id = 'Renewal' THEN
         UPDATE
             demos_app.renewal
         SET
@@ -592,7 +592,7 @@ BEGIN
             demos_app.amendment
         WHERE
             id = NEW.application_id;
-    ELSIF v_application_type = 'Extension' THEN
+    ELSIF v_application_type = 'Renewal' THEN
         SELECT
             status_id INTO v_current_application_status
         FROM
@@ -642,7 +642,7 @@ BEGIN
                 updated_at = CURRENT_TIMESTAMP
             WHERE
                 id = NEW.application_id;
-        ELSIF v_application_type = 'Extension' THEN
+        ELSIF v_application_type = 'Renewal' THEN
             UPDATE
                 demos_app.renewal
             SET

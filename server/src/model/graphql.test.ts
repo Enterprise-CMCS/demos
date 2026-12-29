@@ -44,7 +44,7 @@ describe("graphql", () => {
     schema.getMutationType()!.getFields().setApplicationClearanceLevel.resolve = () => ({
       id: "renewal-1",
       name: "Renewal",
-      applicationTypeId: "Extension",
+      applicationTypeId: "Renewal",
     });
     const auth = schema.getDirective("auth")!;
     const queryFields = schema.getQueryType()!.getFields();

@@ -78,7 +78,7 @@ describe("getApplication", () => {
   });
 
   it("returns the renewal for an extension application", async () => {
-    const renewal = { id: testApplicationId, applicationTypeId: "Extension" };
+    const renewal = { id: testApplicationId, applicationTypeId: "Renewal" };
     regularMocks.application.findUnique.mockResolvedValueOnce({
       demonstration: null,
       amendment: null,
@@ -86,7 +86,7 @@ describe("getApplication", () => {
     });
 
     await expect(
-      getApplication(testApplicationId, { applicationTypeId: "Extension" })
+      getApplication(testApplicationId, { applicationTypeId: "Renewal" })
     ).resolves.toEqual(renewal);
   });
 

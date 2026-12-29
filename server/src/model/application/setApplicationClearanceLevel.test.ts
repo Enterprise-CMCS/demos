@@ -72,7 +72,7 @@ describe("setApplicationClearanceLevel", () => {
   };
   const mockExtension = {
     id: testApplicationId,
-    applicationTypeId: "Extension" satisfies ApplicationType,
+    applicationTypeId: "Renewal" satisfies ApplicationType,
   };
 
   beforeEach(() => {
