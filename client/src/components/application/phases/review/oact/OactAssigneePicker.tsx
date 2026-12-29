@@ -2,7 +2,13 @@ import React, { useState } from "react";
 import { Select } from "components/input/select/Select";
 import { SecondaryButton } from "components/button";
 
-export const OactAssigneePicker = ({ isReadonly }: { isReadonly: boolean }) => {
+export const OactAssigneePicker = ({
+  isReadonly,
+  isRequired,
+}: {
+  isReadonly: boolean;
+  isRequired: boolean;
+}) => {
   const [assigneeId, setAssigneeId] = useState("temp");
 
   // todo during integration story, wait until assignment is possible
@@ -23,6 +29,7 @@ export const OactAssigneePicker = ({ isReadonly }: { isReadonly: boolean }) => {
           value={assigneeId}
           onSelect={setAssigneeId}
           isDisabled={isReadonly}
+          isRequired={isRequired}
         />
       </div>
       <div className="col-span-1">
