@@ -5,7 +5,11 @@ import { log } from "../log";
 export type DocumentExportQueueMessage = {
   documentExportId: string;
   s3Path: string;
-  documents: { id: string; s3Path: string }[];
+  deliverables: {
+    id: string;
+    name: string;
+    documents: { id: string; name: string; s3Path: string }[];
+  }[];
 };
 
 const sqsClient = new SQSClient({

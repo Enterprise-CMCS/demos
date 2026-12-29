@@ -121,3 +121,12 @@ VALUES
 INSERT INTO demos_app.document_export_status_id_succeeded_limit ("id")
 VALUES
     ('Succeeded');
+
+INSERT INTO demos_app.permission ("id", "grant_level_id")
+VALUES
+    ('Export Documents', 'System');
+
+INSERT INTO demos_app.role_permission ("role_id", "grant_level_id", "permission_id")
+VALUES
+    ('Admin', 'System', 'Export Documents'),
+    ('CMS User', 'System', 'Export Documents');

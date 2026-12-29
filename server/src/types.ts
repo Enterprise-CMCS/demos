@@ -75,6 +75,11 @@ export type {
 } from "./model/document/documentSchema.js";
 
 export type {
+  DocumentExport,
+  ExportDocumentsResult,
+} from "./model/documentExport/documentExportSchema.js";
+
+export type {
   DocumentPendingUpload,
   UploadDocumentToApplicationInput,
   UploadDocumentToPhaseInput,

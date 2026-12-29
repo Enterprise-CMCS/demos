@@ -15,9 +15,15 @@ vi.mock("@aws-sdk/client-sqs", async (importOriginal) => {
 const message = {
   documentExportId: "archive-1",
   s3Path: "exports/archive-1",
-  documents: [
-    { id: "document-1", s3Path: "documents/document-1" },
-    { id: "document-2", s3Path: "documents/document-2" },
+  deliverables: [
+    {
+      id: "deliverable-1",
+      name: "Deliverable",
+      documents: [
+        { id: "document-1", name: "One", s3Path: "documents/document-1" },
+        { id: "document-2", name: "Two", s3Path: "documents/document-2" },
+      ],
+    },
   ],
 };
 

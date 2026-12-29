@@ -605,6 +605,7 @@ export const PERMISSIONS = [
   "Modify Documents",
   "Modify Deliverable CMS Documents",
   "Modify Deliverable State Documents",
+  "Export Documents",
 ] as const;
 
 export const SYSTEM_ROLES = [
