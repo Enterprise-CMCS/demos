@@ -3,7 +3,7 @@ import { ApplicationType } from "../../../types";
 import {
   Demonstration as PrismaDemonstration,
   Amendment as PrismaAmendment,
-  Extension as PrismaExtension,
+  Renewal as PrismaExtension,
 } from "@prisma/client";
 import { PrismaApplication } from "..";
 
@@ -34,13 +34,13 @@ export async function getManyApplications(
     include: {
       demonstration: true,
       amendment: true,
-      extension: true,
+      renewal: true,
     },
   });
 
   const results: PrismaApplication[] = [];
   for (const application of applications) {
-    results.push((application.demonstration ?? application.amendment ?? application.extension)!);
+    results.push((application.demonstration ?? application.amendment ?? application.renewal)!);
   }
   return results;
 }

@@ -77,8 +77,8 @@ import { documentPendingUploadResolvers } from "./documentPendingUpload/document
 import { documentTypeSchema } from "./documentType/documentTypeSchema.js";
 import { documentTypeResolvers } from "./documentType/documentTypeResolvers.js";
 
-import { extensionSchema } from "./extension/extensionSchema.js";
-import { extensionResolvers } from "./extension/extensionResolvers.js";
+import { extensionSchema } from "./renewal/extensionSchema.js";
+import { extensionResolvers } from "./renewal/extensionResolvers.js";
 
 import { noteTypeSchema } from "./noteType/noteTypeSchema.js";
 import { noteTypeResolvers } from "./noteType/noteTypeResolvers.js";

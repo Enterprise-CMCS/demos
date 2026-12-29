@@ -35,7 +35,7 @@ export async function setApplicationClearanceLevel(
             data: { clearanceLevelId: input.clearanceLevel },
           });
         case "Extension":
-          return await tx.extension.update({
+          return await tx.renewal.update({
             where: { id: input.applicationId },
             data: { clearanceLevelId: input.clearanceLevel },
           });

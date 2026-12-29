@@ -32,7 +32,7 @@ vi.mock("../demonstration", () => ({
   getManyDemonstrations: vi.fn(),
 }));
 
-vi.mock("../extension", () => ({
+vi.mock("../renewal", () => ({
   getManyExtensions: vi.fn(),
 }));
 
@@ -51,7 +51,7 @@ import {
 import { getManyAmendments } from "../amendment";
 import { getManyDeliverables } from "../deliverable";
 import { getManyDemonstrations } from "../demonstration";
-import { getManyExtensions } from "../extension";
+import { getManyExtensions } from "../renewal";
 import { selectManyReferenceConfigurations } from "../referenceConfiguration/queries";
 
 describe("tagResolvers", () => {

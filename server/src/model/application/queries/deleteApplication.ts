@@ -3,7 +3,7 @@ import { ApplicationType } from "../../../types";
 import {
   Demonstration as PrismaDemonstration,
   Amendment as PrismaAmendment,
-  Extension as PrismaExtension,
+  Renewal as PrismaExtension,
 } from "@prisma/client";
 import { handlePrismaError } from "../../../errors/handlePrismaError";
 import { PrismaApplication } from "..";
@@ -52,7 +52,7 @@ export async function deleteApplication(
           },
         });
       case "Extension":
-        return await tx.extension.delete({
+        return await tx.renewal.delete({
           where: {
             id: applicationId,
           },

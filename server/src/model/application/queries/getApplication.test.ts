@@ -48,7 +48,7 @@ describe("getApplication", () => {
       include: {
         demonstration: true,
         amendment: true,
-        extension: true,
+        renewal: true,
       },
     };
     await getApplication(testApplicationId, {
@@ -67,7 +67,7 @@ describe("getApplication", () => {
       include: {
         demonstration: true,
         amendment: true,
-        extension: true,
+        renewal: true,
       },
     };
     await getApplication(testApplicationId, {
@@ -75,6 +75,19 @@ describe("getApplication", () => {
       tx: mockTransaction,
     });
     expect(transactionMocks.application.findUnique).toHaveBeenCalledExactlyOnceWith(expectedCall);
+  });
+
+  it("returns the renewal for an extension application", async () => {
+    const renewal = { id: testApplicationId, applicationTypeId: "Extension" };
+    regularMocks.application.findUnique.mockResolvedValueOnce({
+      demonstration: null,
+      amendment: null,
+      renewal,
+    });
+
+    await expect(
+      getApplication(testApplicationId, { applicationTypeId: "Extension" })
+    ).resolves.toEqual(renewal);
   });
 
   it("should throw if nothing is returned, and specify the type if available", async () => {
@@ -87,7 +100,7 @@ describe("getApplication", () => {
       include: {
         demonstration: true,
         amendment: true,
-        extension: true,
+        renewal: true,
       },
     };
     await expect(
@@ -108,7 +121,7 @@ describe("getApplication", () => {
       include: {
         demonstration: true,
         amendment: true,
-        extension: true,
+        renewal: true,
       },
     };
     await expect(getApplication(testApplicationId)).rejects.toThrowError(

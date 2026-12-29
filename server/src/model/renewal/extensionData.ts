@@ -1,4 +1,4 @@
-import { Prisma, Extension as PrismaExtension } from "@prisma/client";
+import { Prisma, Renewal as PrismaExtension } from "@prisma/client";
 import { buildAuthorizationFilter, PermissionFilters, ContextUser } from "../../auth";
 import { selectExtension, selectManyExtensions } from "./queries";
 import { PrismaTransactionClient } from "../../prismaClient";
@@ -7,7 +7,7 @@ import { log } from "../../log";
 
 export const isAStatePointOfContactAssociatedWithExtension = (
   userId: string
-): Prisma.ExtensionWhereInput => ({
+): Prisma.RenewalWhereInput => ({
   demonstration: isAStatePointOfContactAssociatedWithDemonstration(userId),
 });
 
@@ -22,14 +22,14 @@ const getPermissionFilters = (userId: string) =>
     },
     "View Extensions on Assigned Demonstrations":
       isAStatePointOfContactAssociatedWithExtension(userId),
-  }) satisfies PermissionFilters<Prisma.ExtensionWhereInput>;
+  }) satisfies PermissionFilters<Prisma.RenewalWhereInput>;
 
 export async function getExtension(
-  where: Prisma.ExtensionWhereInput,
+  where: Prisma.RenewalWhereInput,
   user: ContextUser,
   tx?: PrismaTransactionClient
 ): Promise<PrismaExtension> {
-  const authFilter = buildAuthorizationFilter<Prisma.ExtensionWhereInput>(
+  const authFilter = buildAuthorizationFilter<Prisma.RenewalWhereInput>(
     user,
     getPermissionFilters
   );
@@ -57,11 +57,11 @@ export async function getExtension(
   throw new Error("Requested Extension not found or User does not have Permission to view it.");
 }
 export async function getManyExtensions(
-  where: Prisma.ExtensionWhereInput,
+  where: Prisma.RenewalWhereInput,
   user: ContextUser,
   tx?: PrismaTransactionClient
 ): Promise<PrismaExtension[]> {
-  const authFilter = buildAuthorizationFilter<Prisma.ExtensionWhereInput>(
+  const authFilter = buildAuthorizationFilter<Prisma.RenewalWhereInput>(
     user,
     getPermissionFilters
   );

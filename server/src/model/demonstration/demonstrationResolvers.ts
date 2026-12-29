@@ -3,7 +3,7 @@ import {
   ApplicationPhase as PrismaApplicationPhase,
   DemonstrationRoleAssignment as PrismaDemonstrationRoleAssignment,
   Document as PrismaDocument,
-  Extension as PrismaExtension,
+  Renewal as PrismaExtension,
   Demonstration as PrismaDemonstration,
   Person as PrismaPerson,
   State as PrismaState,

@@ -1,10 +1,10 @@
-import { Extension as PrismaExtension, Prisma } from "@prisma/client";
+import { Renewal as PrismaExtension, Prisma } from "@prisma/client";
 import { prisma, PrismaTransactionClient } from "../../../prismaClient";
 
 export async function selectManyExtensions(
-  where: Prisma.ExtensionWhereInput,
+  where: Prisma.RenewalWhereInput,
   tx?: PrismaTransactionClient
 ): Promise<PrismaExtension[]> {
   const prismaClient = tx ?? prisma();
-  return await prismaClient.extension.findMany({ where });
+  return await prismaClient.renewal.findMany({ where });
 }

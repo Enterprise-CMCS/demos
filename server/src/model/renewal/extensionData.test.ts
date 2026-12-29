@@ -1,4 +1,4 @@
-import { Extension as PrismaExtension, Prisma } from "@prisma/client";
+import { Renewal as PrismaExtension, Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationFilter, ContextUser } from "../../auth";
 import { getExtension, getManyExtensions } from "./extensionData";
@@ -28,11 +28,11 @@ describe("extensionData", () => {
     permissions: ["View Extensions on Assigned Demonstrations"],
   };
 
-  const where: Prisma.ExtensionWhereInput = {
+  const where: Prisma.RenewalWhereInput = {
     id: "extension-1",
   };
 
-  const authorizedWhereClause: Prisma.ExtensionWhereInput = {
+  const authorizedWhereClause: Prisma.RenewalWhereInput = {
     demonstration: {
       demonstrationRoleAssignments: {
         some: {

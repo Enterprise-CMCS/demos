@@ -4,7 +4,7 @@ import { ApplicationType, ClearanceLevel } from "../../types";
 import {
   Demonstration as PrismaDemonstration,
   Amendment as PrismaAmendment,
-  Extension as PrismaExtension,
+  Renewal as PrismaExtension,
 } from "@prisma/client";
 
 // Mock imports
@@ -40,7 +40,7 @@ describe("setApplicationClearanceLevel", () => {
     amendment: {
       update: vi.fn(),
     },
-    extension: {
+    renewal: {
       update: vi.fn(),
     },
   };
@@ -51,8 +51,8 @@ describe("setApplicationClearanceLevel", () => {
     amendment: {
       update: transactionMocks.amendment.update,
     },
-    extension: {
-      update: transactionMocks.extension.update,
+    renewal: {
+      update: transactionMocks.renewal.update,
     },
   };
   const mockPrismaClient = {
@@ -103,7 +103,7 @@ describe("setApplicationClearanceLevel", () => {
       data: { clearanceLevelId: testClearanceLevel },
     });
     expect(transactionMocks.amendment.update).not.toHaveBeenCalled();
-    expect(transactionMocks.extension.update).not.toHaveBeenCalled();
+    expect(transactionMocks.renewal.update).not.toHaveBeenCalled();
   });
 
   it("should update clearance level for an amendment", async () => {
@@ -126,7 +126,7 @@ describe("setApplicationClearanceLevel", () => {
       where: { id: testApplicationId },
       data: { clearanceLevelId: testClearanceLevel },
     });
-    expect(transactionMocks.extension.update).not.toHaveBeenCalled();
+    expect(transactionMocks.renewal.update).not.toHaveBeenCalled();
   });
 
   it("should update clearance level for an extension", async () => {
@@ -146,7 +146,7 @@ describe("setApplicationClearanceLevel", () => {
     );
     expect(transactionMocks.demonstration.update).not.toHaveBeenCalled();
     expect(transactionMocks.amendment.update).not.toHaveBeenCalled();
-    expect(transactionMocks.extension.update).toHaveBeenCalledExactlyOnceWith({
+    expect(transactionMocks.renewal.update).toHaveBeenCalledExactlyOnceWith({
       where: { id: testApplicationId },
       data: { clearanceLevelId: testClearanceLevel },
     });
@@ -186,7 +186,7 @@ describe("setApplicationClearanceLevel", () => {
     await expect(setApplicationClearanceLevel(undefined, { input })).rejects.toThrowError();
     expect(transactionMocks.demonstration.update).not.toHaveBeenCalled();
     expect(transactionMocks.amendment.update).not.toHaveBeenCalled();
-    expect(transactionMocks.extension.update).not.toHaveBeenCalled();
+    expect(transactionMocks.renewal.update).not.toHaveBeenCalled();
   });
 
   it("should prevent clearance level update when Review phase is finished", async () => {
@@ -203,7 +203,7 @@ describe("setApplicationClearanceLevel", () => {
     );
     expect(transactionMocks.demonstration.update).not.toHaveBeenCalled();
     expect(transactionMocks.amendment.update).not.toHaveBeenCalled();
-    expect(transactionMocks.extension.update).not.toHaveBeenCalled();
+    expect(transactionMocks.renewal.update).not.toHaveBeenCalled();
   });
 
   it("should allow clearance level update when Review phase is not finished", async () => {
@@ -221,7 +221,7 @@ describe("setApplicationClearanceLevel", () => {
     await setApplicationClearanceLevel(undefined, { input });
     expect(transactionMocks.demonstration.update).not.toHaveBeenCalled();
     expect(transactionMocks.amendment.update).not.toHaveBeenCalled();
-    expect(transactionMocks.extension.update).toHaveBeenCalledExactlyOnceWith({
+    expect(transactionMocks.renewal.update).toHaveBeenCalledExactlyOnceWith({
       where: { id: testApplicationId },
       data: { clearanceLevelId: testClearanceLevel },
     });

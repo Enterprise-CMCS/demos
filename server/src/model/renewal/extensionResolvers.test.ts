@@ -10,7 +10,7 @@ import {
 } from "../../types";
 import {
   ApplicationTagSuggestion as PrismaApplicationTagSuggestion,
-  Extension as PrismaExtension,
+  Renewal as PrismaExtension,
 } from "@prisma/client";
 import { TZDate } from "@date-fns/tz";
 
@@ -102,7 +102,7 @@ vi.mock(".", () => ({
 
 describe("extensionResolvers", () => {
   const regularMocks = {
-    extension: {
+    renewal: {
       update: vi.fn(),
     },
   };
@@ -110,8 +110,8 @@ describe("extensionResolvers", () => {
   const mockTransaction = {};
   const mockPrismaClient = {
     $transaction: vi.fn((callback) => callback(mockTransaction)),
-    extension: {
-      update: regularMocks.extension.update,
+    renewal: {
+      update: regularMocks.renewal.update,
     },
   };
 
@@ -350,7 +350,7 @@ describe("extensionResolvers", () => {
 
       await __updateExtension(undefined, testInput);
 
-      expect(regularMocks.extension.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
+      expect(regularMocks.renewal.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
       expect(checkOptionalNotNullFields).toHaveBeenCalledExactlyOnceWith(
         expectedCheckOptionalNotNullFieldList,
         testInput.input
@@ -389,7 +389,7 @@ describe("extensionResolvers", () => {
         expectedCheckOptionalNotNullFieldList,
         testInput.input
       );
-      expect(regularMocks.extension.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
+      expect(regularMocks.renewal.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
       expect(parseLocalDateToEasternTZDate).not.toHaveBeenCalled();
       expect(checkInputDateIsStartOfDay).not.toHaveBeenCalled();
       expect(checkInputDateIsEndOfDay).not.toHaveBeenCalled();
@@ -420,7 +420,7 @@ describe("extensionResolvers", () => {
 
     it("should properly handle an error if it occurs", async () => {
       const testError = new Error("Database connection failed");
-      regularMocks.extension.update.mockRejectedValueOnce(testError);
+      regularMocks.renewal.update.mockRejectedValueOnce(testError);
 
       await expect(__updateExtension(undefined, testInput)).rejects.toThrowError(
         testHandlePrismaError

@@ -2,7 +2,7 @@ import {
   ApplicationPhase as PrismaApplicationPhase,
   Demonstration as PrismaDemonstration,
   Document as PrismaDocument,
-  Extension as PrismaExtension,
+  Renewal as PrismaExtension,
 } from "@prisma/client";
 import { prisma } from "../../prismaClient";
 import {
@@ -37,7 +37,7 @@ export async function __updateExtension(
   const { effectiveDate } = parseAndValidateEffectiveAndExpirationDates(input);
   checkOptionalNotNullFields(["demonstrationId", "name"], input);
   try {
-    return await prisma().extension.update({
+    return await prisma().renewal.update({
       where: {
         id: id,
       },

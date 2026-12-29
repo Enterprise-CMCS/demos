@@ -64,7 +64,7 @@ export type {
   Extension,
   CreateExtensionInput,
   UpdateExtensionInput,
-} from "./model/extension/extensionSchema.js";
+} from "./model/renewal/extensionSchema.js";
 
 export type {
   BudgetNeutralityValidationError,

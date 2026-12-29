@@ -7,7 +7,7 @@ import {
   DeliverableExtension as PrismaDeliverableExtension,
   Demonstration as PrismaDemonstration,
   Document as PrismaDocument,
-  Extension as PrismaExtension,
+  Renewal as PrismaExtension,
   Person as PrismaPerson,
   PrivateComment as PrismaPrivateComment,
   PublicComment as PrismaPublicComment,
@@ -37,7 +37,7 @@ import { selectManyDeliverableActions } from "../model/deliverableAction/queries
 import { selectDocumentTypesForDeliverableTypes } from "../model/deliverableTypeDocumentType/selectDocumentTypesForDeliverableTypes";
 import { getManyDocuments } from "../model/document/documentData";
 import { getManyAmendments } from "../model/amendment/amendmentData";
-import { getManyExtensions } from "../model/extension/extensionData";
+import { getManyExtensions } from "../model/renewal/extensionData";
 
 // Query-result row shapes (type-only imports; erased at build time).
 import type { DemonstrationRoleAssignmentQueryResult } from "../model/demonstrationRoleAssignment/queries";

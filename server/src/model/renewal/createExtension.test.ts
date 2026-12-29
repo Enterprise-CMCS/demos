@@ -25,7 +25,7 @@ describe("createExtension", () => {
     application: {
       create: vi.fn(),
     },
-    extension: {
+    renewal: {
       create: vi.fn(),
     },
   };
@@ -34,8 +34,8 @@ describe("createExtension", () => {
     application: {
       create: transactionMocks.application.create,
     },
-    extension: {
-      create: transactionMocks.extension.create,
+    renewal: {
+      create: transactionMocks.renewal.create,
     },
   };
 
@@ -59,7 +59,7 @@ describe("createExtension", () => {
       applicationTypeId: testExtensionTypeId,
     });
     const testInput: Pick<
-      Prisma.ExtensionUncheckedCreateInput,
+      Prisma.RenewalUncheckedCreateInput,
       "demonstrationId" | "name" | "description" | "signatureLevelId"
     > = {
       demonstrationId: testDemonstrationId,
@@ -82,7 +82,7 @@ describe("createExtension", () => {
         applicationTypeId: testExtensionTypeId,
       },
     });
-    expect(transactionMocks.extension.create).toHaveBeenCalledExactlyOnceWith({
+    expect(transactionMocks.renewal.create).toHaveBeenCalledExactlyOnceWith({
       data: {
         id: testExtensionId,
         applicationTypeId: testExtensionTypeId,

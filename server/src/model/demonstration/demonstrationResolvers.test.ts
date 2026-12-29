@@ -24,7 +24,7 @@ import {
   ApplicationTagSuggestion as PrismaApplicationTagSuggestion,
   Demonstration as PrismaDemonstration,
   Document as PrismaDocument,
-  Extension as PrismaExtension,
+  Renewal as PrismaExtension,
   Person as PrismaPerson,
   State as PrismaState,
 } from "@prisma/client";

@@ -2,7 +2,7 @@ import type {
   Amendment as PrismaAmendment,
   Deliverable as PrismaDeliverable,
   Demonstration as PrismaDemonstration,
-  Extension as PrismaExtension,
+  Renewal as PrismaExtension,
 } from "@prisma/client";
 import {
   approveTags,
@@ -18,7 +18,7 @@ import type { Tag, TagName, TagStatus } from "../../types";
 import { getManyAmendments } from "../amendment";
 import { getManyDeliverables } from "../deliverable";
 import { getManyDemonstrations } from "../demonstration";
-import { getManyExtensions } from "../extension";
+import { getManyExtensions } from "../renewal";
 import type { SelectManyReferenceConfigurationsResult } from "../referenceConfiguration/queries";
 import { selectManyReferenceConfigurations } from "../referenceConfiguration/queries";
 

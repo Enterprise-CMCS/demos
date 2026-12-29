@@ -1,4 +1,4 @@
-import { Prisma, Extension as PrismaExtension } from "@prisma/client";
+import { Prisma, Renewal as PrismaExtension } from "@prisma/client";
 import { prisma } from "../../prismaClient";
 import { validateCreateExtensionInput } from ".";
 import { ApplicationStatus, ApplicationType, PhaseName } from "../../types";
@@ -9,7 +9,7 @@ const newApplicationStatusId: ApplicationStatus = "Pre-Submission";
 
 export async function createExtension(
   data: Pick<
-    Prisma.ExtensionUncheckedCreateInput,
+    Prisma.RenewalUncheckedCreateInput,
     "demonstrationId" | "name" | "description" | "signatureLevelId"
   >
 ): Promise<PrismaExtension> {
@@ -22,7 +22,7 @@ export async function createExtension(
       },
     });
 
-    return await tx.extension.create({
+    return await tx.renewal.create({
       data: {
         ...data,
         id: application.id,
