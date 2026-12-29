@@ -410,17 +410,24 @@ function extractOnConflictSetColumns(stmt: InsertStmt): string[] {
   return [...cols];
 }
 
-function extractOnConflictColumns(stmt: InsertStmt): string[] {
+function extractOnConflictColumns(stmt: InsertStmt, tableName: string, aliasName?: string): string[] {
   const clause = stmt.onConflictClause;
   if (!clause) {
     return [];
   }
   const cols = new Set<string>();
   for (const elem of clause.infer?.indexElems ?? []) {
-    if ("IndexElem" in elem && elem.IndexElem.name) {
-      cols.add(elem.IndexElem.name);
+    if ("IndexElem" in elem) {
+      if (elem.IndexElem.name) {
+        cols.add(elem.IndexElem.name);
+      }
+      if (elem.IndexElem.expr) {
+        collectColumnRefs(elem.IndexElem.expr, tableName, aliasName, cols);
+      }
     }
   }
+  collectColumnRefs(clause.infer?.whereClause, tableName, aliasName, cols);
+  collectColumnRefs(clause.whereClause, tableName, aliasName, cols);
   for (const col of extractOnConflictSetColumns(stmt)) {
     cols.add(col);
   }
@@ -447,7 +454,7 @@ function analyzeInsert(stmt: InsertStmt, rawSql: string): AnalyzedInsertStatemen
     table: relation.relname,
     rawSql,
     columns,
-    onConflictColumns: extractOnConflictColumns(stmt),
+    onConflictColumns: extractOnConflictColumns(stmt, relation.relname, relation.alias?.aliasname),
     onConflictSetColumns: extractOnConflictSetColumns(stmt),
     valuesRows: extractInsertValuesRows(stmt, columns),
     hasOnConflictNothing,

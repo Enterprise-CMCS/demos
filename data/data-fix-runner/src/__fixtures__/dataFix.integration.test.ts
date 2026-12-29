@@ -723,4 +723,117 @@ DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at
     assert.match(reversedRun.output, /application_date_restored_rows/);
     assert.deepEqual(await readDates(), [{ id: dtExisting, iso: originalExistingDate }]);
   });
+
+  test("aborts UPSERT reversal when inserted row is edited or updated row is replaced", async () => {
+    const dateTypes = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.date_type ORDER BY id LIMIT 2",
+    );
+    assert.equal(dateTypes.rows.length, 2, "expected at least 2 seeded date_type rows");
+    const [dtExisting, dtNew] = dateTypes.rows.map((row) => row.id);
+
+    const originalExistingDate = "2026-04-20T04:00:00.000Z";
+    const updatedExistingDate = "2026-08-01T04:00:00.000Z";
+    const insertedNewDate = "2026-09-15T04:00:00.000Z";
+    const postFixNewDate = "2026-10-01T04:00:00.000Z";
+    const appIdLit = quoteFixtureUuid(scope.applicationId);
+
+    const readRows = async (types: string[]) => {
+      const res = await database.query<{ date_type_id: string; date_value: Date; is_migrated_from_pmda: boolean }>(
+        `SELECT date_type_id, date_value, is_migrated_from_pmda FROM demos_app.application_date
+         WHERE application_id = $1 AND date_type_id = ANY($2::text[]) ORDER BY date_type_id`,
+        [scope.applicationId, types],
+      );
+      return res.rows.map((row) => ({
+        id: row.date_type_id,
+        iso: row.date_value.toISOString(),
+        pmda: row.is_migrated_from_pmda,
+      }));
+    };
+
+    // Case 1: Inserted row edited after fix → reversal aborts and rolls back.
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, originalExistingDate],
+    );
+
+    const mixedSql = `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+VALUES
+  (${appIdLit}, '${dtExisting}', '${updatedExistingDate}'::timestamptz, CURRENT_TIMESTAMP),
+  (${appIdLit}, '${dtNew}', '${insertedNewDate}'::timestamptz, CURRENT_TIMESTAMP)
+ON CONFLICT (application_id, date_type_id)
+DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;
+`;
+    const mixedPair = await generateIntegrationPair(mixedSql, "gen_ups_div_ins", 2);
+    const mixedApplied = await runFix(mixedPair.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(mixedApplied.code, 0, mixedApplied.output);
+
+    await database.query(
+      `UPDATE demos_app.application_date SET date_value = $3::timestamptz, updated_at = CURRENT_TIMESTAMP
+       WHERE application_id = $1 AND date_type_id = $2`,
+      [scope.applicationId, dtNew, postFixNewDate],
+    );
+
+    const mixedReversed = await runFix(mixedPair.reversePath, config, APPLY_OPTIONS);
+    assert.notEqual(mixedReversed.code, 0, "expected reversal to abort after post-fix edit on inserted row");
+    assert.match(mixedReversed.output, /data fix failed during fix body/);
+    assert.deepEqual(await readRows([dtExisting, dtNew]), [
+      { id: dtExisting, iso: updatedExistingDate, pmda: false },
+      { id: dtNew, iso: postFixNewDate, pmda: false },
+    ]);
+
+    // Case 2a: Unrelated column U edit after UPDATE-only UPSERT → reversal succeeds and preserves unrelated edit.
+    const updateOnlySql = `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+VALUES (${appIdLit}, '${dtExisting}', '${updatedExistingDate}'::timestamptz, CURRENT_TIMESTAMP)
+ON CONFLICT (application_id, date_type_id)
+DO UPDATE SET date_value = EXCLUDED.date_value;
+`;
+    await database.query(
+      `DELETE FROM demos_app.application_date WHERE application_id = $1 AND date_type_id = ANY($2::text[])`,
+      [scope.applicationId, [dtExisting, dtNew]],
+    );
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, originalExistingDate],
+    );
+
+    const unrelatedPair = await generateIntegrationPair(updateOnlySql, "gen_ups_unrel_u", 1);
+    const unrelatedApplied = await runFix(unrelatedPair.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(unrelatedApplied.code, 0, unrelatedApplied.output);
+
+    await database.query(
+      `UPDATE demos_app.application_date SET is_migrated_from_pmda = true
+       WHERE application_id = $1 AND date_type_id = $2`,
+      [scope.applicationId, dtExisting],
+    );
+
+    const unrelatedReversed = await runFix(unrelatedPair.reversePath, config, APPLY_OPTIONS);
+    assert.equal(unrelatedReversed.code, 0, unrelatedReversed.output);
+    assert.deepEqual(await readRows([dtExisting]), [
+      { id: dtExisting, iso: originalExistingDate, pmda: true },
+    ]);
+
+    // Case 2b: DELETE + re-INSERT with matching date_value → reversal aborts and leaves replacement row untouched.
+    const replacedPair = await generateIntegrationPair(updateOnlySql, "gen_ups_repl_row", 1);
+    const replacedApplied = await runFix(replacedPair.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(replacedApplied.code, 0, replacedApplied.output);
+
+    await database.query(
+      `DELETE FROM demos_app.application_date WHERE application_id = $1 AND date_type_id = $2`,
+      [scope.applicationId, dtExisting],
+    );
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, is_migrated_from_pmda, updated_at)
+       VALUES ($1, $2, $3::timestamptz, false, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, updatedExistingDate],
+    );
+
+    const replacedReversed = await runFix(replacedPair.reversePath, config, APPLY_OPTIONS);
+    assert.notEqual(replacedReversed.code, 0, "expected reversal to abort after delete and re-insert");
+    assert.match(replacedReversed.output, /data fix failed during fix body/);
+    assert.deepEqual(await readRows([dtExisting]), [
+      { id: dtExisting, iso: updatedExistingDate, pmda: false },
+    ]);
+  });
 });

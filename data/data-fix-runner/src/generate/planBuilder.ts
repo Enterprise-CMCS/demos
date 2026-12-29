@@ -316,13 +316,38 @@ function planInsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): Re
   );
 }
 
-function planUpsert(stmt: AnalyzedInsertStatement, tableSchema: TableSchema): ReversalStrategy {
+function assertNoCascadingChildren(
+  operationLabel: "DELETE" | "UPSERT",
+  tableName: string,
+  catalog: SchemaCatalog,
+): void {
+  const cascadingChildren: string[] = [];
+  for (const candidate of catalog.tables.values()) {
+    if (candidate.foreignKeys.some((fk) => fk.referencesTable === tableName && fk.onDeleteCascade)) {
+      cascadingChildren.push(candidate.tableName);
+    }
+  }
+  if (cascadingChildren.length > 0) {
+    cascadingChildren.sort();
+    throw new Error(
+      `${operationLabel} on demos_app.${tableName} triggers ON DELETE CASCADE into ${cascadingChildren.join(", ")}, ` +
+        "which demosdfx generate cannot restore; use runner: psql instead",
+    );
+  }
+}
+
+function planUpsert(
+  stmt: AnalyzedInsertStatement,
+  tableSchema: TableSchema,
+  catalog: SchemaCatalog,
+): ReversalStrategy {
   if (!tableSchema.historyTable) {
     throw new Error(
       `UPSERT (INSERT ... ON CONFLICT DO UPDATE) on demos_app.${stmt.table} cannot be reversed deterministically because demos_app.${stmt.table} has no history trigger in history_triggers.sql`,
     );
   }
   assertHasPrimaryKey(tableSchema);
+  assertNoCascadingChildren("UPSERT", stmt.table, catalog);
   const setColumns = [...new Set(stmt.onConflictSetColumns)];
   const pkSet = new Set(tableSchema.primaryKey);
   const modifiedPk = setColumns.filter((col) => pkSet.has(col));
@@ -367,19 +392,7 @@ function planDelete(
         `because history omits column(s): ${missingCols.join(", ")}; use runner: psql instead`,
     );
   }
-  const cascadingChildren: string[] = [];
-  for (const candidate of catalog.tables.values()) {
-    if (candidate.foreignKeys.some((fk) => fk.referencesTable === stmt.table && fk.onDeleteCascade)) {
-      cascadingChildren.push(candidate.tableName);
-    }
-  }
-  if (cascadingChildren.length > 0) {
-    cascadingChildren.sort();
-    throw new Error(
-      `DELETE on demos_app.${stmt.table} triggers ON DELETE CASCADE into ${cascadingChildren.join(", ")}, ` +
-        "which demosdfx generate cannot restore; use runner: psql instead",
-    );
-  }
+  assertNoCascadingChildren("DELETE", stmt.table, catalog);
   return {
     kind: "history-restore-delete",
     schema: stmt.schema,
@@ -425,15 +438,38 @@ function reorderMatchingSlots(
 }
 
 function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog): ReversalStrategy[] {
-  const reversed = [...rawReversals].reverse();
+  const reversed: ReversalStrategy[] = [];
+  for (let i = rawReversals.length - 1; i >= 0; i -= 1) {
+    const strategy = rawReversals[i];
+    if (strategy.kind === "history-restore-upsert") {
+      reversed.push(
+        {
+          kind: "history-delete-inserted",
+          schema: strategy.schema,
+          table: strategy.table,
+          historyTable: strategy.historyTable,
+          pkColumns: strategy.pkColumns,
+        },
+        {
+          kind: "history-restore-update",
+          schema: strategy.schema,
+          table: strategy.table,
+          historyTable: strategy.historyTable,
+          pkColumns: strategy.pkColumns,
+          setColumns: strategy.setColumns,
+        },
+      );
+    } else {
+      reversed.push(strategy);
+    }
+  }
 
   // Ensure DELETE-based reversals run children-before-parents.
   reorderMatchingSlots(
     reversed,
     (strategy) =>
       strategy.kind === "fk-ordered-delete"
-      || strategy.kind === "history-delete-inserted"
-      || strategy.kind === "history-restore-upsert",
+      || strategy.kind === "history-delete-inserted",
     (tables) => sortTablesChildrenFirst(tables, catalog),
   );
 
@@ -474,7 +510,7 @@ export function buildGenerationPlan(
     } else if (stmt.operation === "delete") {
       strategy = planDelete(stmt, tableSchema, catalog);
     } else if (stmt.operation === "upsert") {
-      strategy = planUpsert(stmt, tableSchema);
+      strategy = planUpsert(stmt, tableSchema, catalog);
     } else {
       strategy = planInsert(stmt, tableSchema);
     }

@@ -347,6 +347,7 @@ function renderHistoryRestoreUpdate(
   const prevSelectCols = colsToRestore.map((col) => `p.${formatIdentifier(col)}`).join(", ");
   const prevPkMatch = formatPkMatch(strategy.pkColumns, "p", "changed");
   const targetPkMatch = formatPkMatch(strategy.pkColumns, "target", "changed");
+  const laterPkMatch = formatPkMatch(strategy.pkColumns, "later", "cur");
   const divergenceGuards = colsToRestore.map((col) => {
     const id = formatIdentifier(col);
     return `  AND target.${id} IS NOT DISTINCT FROM changed.${id}`;
@@ -361,6 +362,13 @@ function renderHistoryRestoreUpdate(
     `  FROM ${schema}.${historyTable} AS cur`,
     "  WHERE cur.modified_at = v_applied_at",
     `    AND cur.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward.revisionType}'`,
+    "    AND NOT EXISTS (",
+    "      SELECT 1",
+    `      FROM ${schema}.${historyTable} AS later`,
+    `      WHERE ${laterPkMatch}`,
+    "        AND later.revision_id > cur.revision_id",
+    "        AND later.revision_type IN ('D', 'I')",
+    "    )",
     `  ORDER BY ${curPkCols}, cur.revision_id ASC`,
     ") AS changed",
     "CROSS JOIN LATERAL (",
@@ -384,6 +392,7 @@ function renderHistoryDeleteInserted(
   const historyTable = formatIdentifier(strategy.historyTable);
   const hPkCols = strategy.pkColumns.map((pk) => `h.${formatIdentifier(pk)}`).join(", ");
   const targetPkMatch = formatPkMatch(strategy.pkColumns, "target", "inserted");
+  const laterPkMatch = formatPkMatch(strategy.pkColumns, "later", "h");
 
   return [
     `DELETE FROM ${schema}.${table} AS target`,
@@ -392,6 +401,12 @@ function renderHistoryDeleteInserted(
     `  FROM ${schema}.${historyTable} AS h`,
     "  WHERE h.modified_at = v_applied_at",
     `    AND h.revision_type = '${HISTORY_STRATEGY_SPECS[strategy.kind].forward.revisionType}'`,
+    "    AND NOT EXISTS (",
+    "      SELECT 1",
+    `      FROM ${schema}.${historyTable} AS later`,
+    `      WHERE ${laterPkMatch}`,
+    "        AND later.revision_id > h.revision_id",
+    "    )",
     ") AS inserted",
     `WHERE ${targetPkMatch}`,
   ].join("\n");
