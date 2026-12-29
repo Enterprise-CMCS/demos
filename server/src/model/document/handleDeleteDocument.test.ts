@@ -5,6 +5,7 @@ import { handleDeleteDocument } from ".";
 import { deleteDocument } from "./queries/deleteDocument";
 import { BN_WORKBOOK_DOCUMENT_TYPE } from "../../constants";
 import { deleteBudgetNeutralityWorkbook } from "../budgetNeutralityWorkbook/queries";
+import { deleteDocumentExportsForDocument } from "../documentExport/deleteDocumentExportsForDocument";
 import { PrismaTransactionClient } from "../../prismaClient";
 
 vi.mock("./queries/deleteDocument", () => ({
@@ -13,6 +14,10 @@ vi.mock("./queries/deleteDocument", () => ({
 
 vi.mock("../budgetNeutralityWorkbook/queries", () => ({
   deleteBudgetNeutralityWorkbook: vi.fn(),
+}));
+
+vi.mock("../documentExport/deleteDocumentExportsForDocument", () => ({
+  deleteDocumentExportsForDocument: vi.fn(),
 }));
 
 vi.mock("../../adapters/s3/S3Adapter", () => ({
@@ -24,10 +29,12 @@ describe("handleDeleteDocument", () => {
   const testDocumentId = "doc-123-456";
   const testApplicationId = "app-123-456";
   const mockMoveDocumentFromCleanToDeleted = vi.fn();
+  const mockDeleteDocumentExport = vi.fn();
   const mockS3Adapter: Partial<S3Adapter> = {
     getPresignedUploadUrl: vi.fn(),
     getPresignedDownloadUrl: vi.fn(),
     moveDocumentFromCleanToDeleted: mockMoveDocumentFromCleanToDeleted,
+    deleteDocumentExport: mockDeleteDocumentExport,
     uploadDocument: vi.fn(),
   };
 
@@ -47,6 +54,36 @@ describe("handleDeleteDocument", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.mocked(getS3Adapter).mockReturnValue(mockS3Adapter as S3Adapter);
+    vi.mocked(deleteDocumentExportsForDocument).mockResolvedValue([]);
+  });
+
+  it("should delete the exports containing the document before the document, then their archives", async () => {
+    vi.mocked(deleteDocumentExportsForDocument).mockResolvedValue([
+      "exports/export-1",
+      "exports/export-2",
+    ]);
+    vi.mocked(deleteDocument).mockResolvedValue(mockDeletedDocument as PrismaDocument);
+
+    await handleDeleteDocument({ id: testDocumentId }, mockTransaction);
+
+    expect(deleteDocumentExportsForDocument).toHaveBeenCalledExactlyOnceWith(
+      { id: testDocumentId },
+      mockTransaction
+    );
+    expect(vi.mocked(deleteDocumentExportsForDocument).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(deleteDocument).mock.invocationCallOrder[0]
+    );
+    expect(mockDeleteDocumentExport).toHaveBeenCalledTimes(2);
+    expect(mockDeleteDocumentExport).toHaveBeenCalledWith("exports/export-1");
+    expect(mockDeleteDocumentExport).toHaveBeenCalledWith("exports/export-2");
+  });
+
+  it("should not touch any archive when the document is in no export", async () => {
+    vi.mocked(deleteDocument).mockResolvedValue(mockDeletedDocument as PrismaDocument);
+
+    await handleDeleteDocument({ id: testDocumentId }, mockTransaction);
+
+    expect(mockDeleteDocumentExport).not.toHaveBeenCalled();
   });
 
   it("should validate that the document can be deleted before proceeding", async () => {

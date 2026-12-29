@@ -104,5 +104,7 @@ export function createLocalS3Adapter(): S3Adapter {
       uploadedOnDemandReports.delete(key);
       return key;
     },
+
+    async deleteDocumentExport(): Promise<void> {},
   };
 }

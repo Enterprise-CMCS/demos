@@ -201,5 +201,14 @@ export function createAWSS3Adapter(): S3Adapter {
 
       return key;
     },
+
+    async deleteDocumentExport(key: string): Promise<void> {
+      await s3Client.send(
+        new DeleteObjectCommand({
+          Bucket: cleanBucket,
+          Key: key,
+        })
+      );
+    },
   };
 }

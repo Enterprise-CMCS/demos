@@ -395,6 +395,19 @@ describe("AwsS3Adapter", () => {
     });
   });
 
+  describe("deleteDocumentExport", () => {
+    it("should delete the archive from the clean bucket", async () => {
+      const adapter = createAWSS3Adapter();
+      await adapter.deleteDocumentExport("exports/export-123");
+
+      expect(DeleteObjectCommand).toHaveBeenCalledExactlyOnceWith({
+        Bucket: testCleanBucket,
+        Key: "exports/export-123",
+      });
+      expect(mockSend).toHaveBeenCalledExactlyOnceWith(mockDeleteObjectCommand);
+    });
+  });
+
   describe("S3Client configuration", () => {
     afterEach(() => {
       delete process.env.S3_ENDPOINT_LOCAL;
