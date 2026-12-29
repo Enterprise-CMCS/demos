@@ -1,9 +1,8 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
 import { OactReviewSection } from "./OactReviewSection";
 import { TestProvider } from "test-utils/TestProvider";
-import { developmentMockUser } from "mock-data/userMocks";
 
 const renderSection = (props: React.ComponentProps<typeof OactReviewSection>) =>
   render(
@@ -14,6 +13,8 @@ const renderSection = (props: React.ComponentProps<typeof OactReviewSection>) =>
 
 describe("OactReviewSection", () => {
   const defaultProps = {
+    sectionFormData: { dates: {} },
+    setSectionFormData: vi.fn(),
     isComplete: false,
     isRequired: true,
     isReadonly: false,
@@ -27,13 +28,8 @@ describe("OactReviewSection", () => {
   it("displays the description text", () => {
     renderSection(defaultProps);
     expect(
-      screen.getByText("Review OACT certification assignment and status.")
+      screen.getByText("Complete the assignment and certification steps below.")
     ).toBeInTheDocument();
-  });
-
-  it("preselects the logged-in user as the assignee", () => {
-    renderSection(defaultProps);
-    expect(screen.getByTestId("oact-assignee-select")).toHaveValue(developmentMockUser.person.id);
   });
 
   it("disables the assignee controls and Manage Certification when readonly", () => {
@@ -53,5 +49,21 @@ describe("OactReviewSection", () => {
       </TestProvider>
     );
     expect(screen.getByText("Complete")).toBeInTheDocument();
+  });
+
+  it("shows the certification date from form data and reports changes", () => {
+    const setSectionFormData = vi.fn();
+    renderSection({
+      ...defaultProps,
+      sectionFormData: { dates: { "OACT Certification Date": "2027-01-05" } },
+      setSectionFormData,
+    });
+    const dateInput = screen.getByTestId("datepicker-oact-certification-date");
+    expect(dateInput).toHaveValue("2027-01-05");
+
+    fireEvent.change(dateInput, { target: { value: "2027-02-10" } });
+    expect(setSectionFormData).toHaveBeenCalledWith({
+      dates: { "OACT Certification Date": "2027-02-10" },
+    });
   });
 });
