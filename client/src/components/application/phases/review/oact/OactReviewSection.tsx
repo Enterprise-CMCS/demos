@@ -3,48 +3,48 @@ import { CompletableSection } from "layout/completableSection";
 import { OactCertificationDate } from "./OactCertificationDate";
 import { OactAssigneePicker } from "./OactAssigneePicker";
 import { ManageOactCertificationButton } from "./ManageOactCertificationButton";
+import { UploadOactMemoButton } from "./UploadOactMemoButton";
 
-type OactReviewSectionFormData = {
-  dates: { "OACT Certification Date"?: string };
-};
+const SECTION_MAIN_MESSAGE = "Complete the assignment and certification steps below.";
+const STEP_ONE_MESSAGE = "Select an OACT Lead and lcick Assign to notify them of their assignment.";
+const STEP_TWO_MESSAGE = "Upload the OACT Certification Memo and enter the certification date.s";
+
+const AssignOactLeadStep = ({ isReadonly }: { isReadonly: boolean }) => (
+  <div className="border-border-rules br-2 pr-2">
+    <span className="font-bold text-l">STEP 1 - ASSIGN OACT LEAD</span>
+    <p className="text-sm text-text-placeholder mt-1 mb-2">{STEP_ONE_MESSAGE}</p>
+    <OactAssigneePicker isReadonly={isReadonly} />
+  </div>
+);
+
+const CertifyOactStep = ({ isReadonly }: { isReadonly: boolean }) => (
+  <div>
+    <span className="font-bold">STEP 2 - CERTIFY OACT REVIEW</span>
+    <p className="text-sm text-text-placeholder mt-1 mb-2">{STEP_TWO_MESSAGE}</p>
+    <UploadOactMemoButton isReadonly={isReadonly} />
+    <OactCertificationDate
+      certificationDate=""
+      setCertificationDate={() => {}}
+      isRequired={false}
+      isReadonly={isReadonly}
+    />
+    <ManageOactCertificationButton isReadonly={isReadonly} />
+  </div>
+);
 
 export const OactReviewSection = ({
-  sectionFormData,
-  setSectionFormData,
   isComplete,
-  isRequired,
   isReadonly,
 }: {
-  sectionFormData: OactReviewSectionFormData;
-  setSectionFormData: (data: OactReviewSectionFormData) => void;
   isComplete: boolean;
-  isRequired: boolean;
   isReadonly: boolean;
 }) => {
-  const setOactCertificationDate = (date: string) =>
-    setSectionFormData({
-      ...sectionFormData,
-      dates: { ...sectionFormData.dates, "OACT Certification Date": date },
-    });
-
   return (
     <CompletableSection title="OACT Review" isComplete={isComplete}>
-      <p className="text-sm text-text-placeholder mt-1 mb-2">
-        Review OACT certification assignment and status.
-      </p>
-      <div className="flex flex-col gap-2">
-        <div className="grid grid-cols-2 items-end gap-1">
-          <OactAssigneePicker isReadonly={isReadonly} />
-          <OactCertificationDate
-            certificationDate={sectionFormData.dates["OACT Certification Date"] ?? ""}
-            setCertificationDate={setOactCertificationDate}
-            isRequired={isRequired}
-            isReadonly={isReadonly}
-          />
-        </div>
-        <div className="w-fit self">
-          <ManageOactCertificationButton isReadonly={isReadonly} />
-        </div>
+      <p className="text-sm text-text-placeholder mt-1 mb-2">{SECTION_MAIN_MESSAGE}</p>
+      <div className="grid grid-cols-2 divide-x-2 divide divide-border-rules">
+        <AssignOactLeadStep isReadonly={isReadonly} />
+        <CertifyOactStep isReadonly={isReadonly} />
       </div>
     </CompletableSection>
   );
