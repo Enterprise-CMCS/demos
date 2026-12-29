@@ -1,5 +1,4 @@
 import { FOLDER_NAME, PLACEHOLDER } from "../dataFixFile";
-import { sortTablesChildrenFirst } from "./schemaCatalog";
 import type {
   AnalyzedDeleteStatement,
   AnalyzedInsertStatement,
@@ -212,7 +211,12 @@ function assertHasPrimaryKey(tableSchema: TableSchema): void {
   }
 }
 
-function planUpdate(stmt: AnalyzedUpdateStatement, tableSchema: TableSchema): ReversalStrategy {
+function planUpdate(
+  stmt: AnalyzedUpdateStatement,
+  tableSchema: TableSchema,
+  catalog: SchemaCatalog,
+): ReversalStrategy {
+  assertNoUpdateCascadeOnSetColumns("UPDATE", stmt.table, stmt.setColumns, catalog);
   const bijective = tryPlanBijectiveUpdate(stmt, tableSchema);
   if (bijective.ok) {
     return bijective.strategy;
@@ -336,6 +340,40 @@ function assertNoCascadingChildren(
   }
 }
 
+function assertNoUpdateCascadeOnSetColumns(
+  operationLabel: "UPDATE" | "UPSERT",
+  tableName: string,
+  setColumns: string[],
+  catalog: SchemaCatalog,
+): void {
+  const setColumnSet = new Set(setColumns);
+  const affectedChildren = new Set<string>();
+  const affectedColumns = new Set<string>();
+  for (const candidate of catalog.tables.values()) {
+    for (const fk of candidate.foreignKeys) {
+      if (fk.referencesTable !== tableName || !fk.onUpdateCascade) {
+        continue;
+      }
+      const hitCols = fk.referencesColumns.filter((col) => setColumnSet.has(col));
+      if (hitCols.length > 0) {
+        affectedChildren.add(candidate.tableName);
+        for (const col of hitCols) {
+          affectedColumns.add(col);
+        }
+      }
+    }
+  }
+  if (affectedChildren.size > 0) {
+    const sortedChildren = [...affectedChildren].sort();
+    const sortedCols = [...affectedColumns].sort();
+    throw new Error(
+      `${operationLabel} on demos_app.${tableName} modifies column(s) (${sortedCols.join(", ")}) ` +
+        `covered by ON UPDATE CASCADE into ${sortedChildren.join(", ")}, ` +
+        "which demosdfx generate cannot safely reverse; use runner: psql instead",
+    );
+  }
+}
+
 function planUpsert(
   stmt: AnalyzedInsertStatement,
   tableSchema: TableSchema,
@@ -349,6 +387,7 @@ function planUpsert(
   assertHasPrimaryKey(tableSchema);
   assertNoCascadingChildren("UPSERT", stmt.table, catalog);
   const setColumns = [...new Set(stmt.onConflictSetColumns)];
+  assertNoUpdateCascadeOnSetColumns("UPSERT", stmt.table, setColumns, catalog);
   const pkSet = new Set(tableSchema.primaryKey);
   const modifiedPk = setColumns.filter((col) => pkSet.has(col));
   if (modifiedPk.length > 0) {
@@ -411,38 +450,33 @@ function isHistoryStrategy(strategy: ReversalStrategy): strategy is HistoryRever
   );
 }
 
-function reorderMatchingSlots(
-  reversals: ReversalStrategy[],
-  predicate: (strategy: ReversalStrategy) => boolean,
-  orderTables: (tables: string[]) => string[],
-): void {
-  const slots: number[] = [];
-  const matching: ReversalStrategy[] = [];
-  for (let i = 0; i < reversals.length; i += 1) {
-    if (predicate(reversals[i])) {
-      slots.push(i);
-      matching.push(reversals[i]);
-    }
-  }
-  if (matching.length <= 1) {
-    return;
-  }
+function isDeleteStep(strategy: ReversalStrategy): boolean {
+  return strategy.kind === "fk-ordered-delete" || strategy.kind === "history-delete-inserted";
+}
 
-  const orderedTables = orderTables(matching.map((strategy) => strategy.table));
-  const tableRank = new Map<string, number>(orderedTables.map((table, idx) => [table, idx]));
-  matching.sort((a, b) => (tableRank.get(a.table) ?? 0) - (tableRank.get(b.table) ?? 0));
+function isInsertStep(strategy: ReversalStrategy): boolean {
+  return strategy.kind === "history-restore-delete";
+}
 
-  for (let i = 0; i < slots.length; i += 1) {
-    reversals[slots[i]] = matching[i];
+function getUpdateSetColumns(strategy: ReversalStrategy): Set<string> | null {
+  if (strategy.kind === "history-restore-update") {
+    return new Set(strategy.setColumns);
   }
+  if (strategy.kind === "literal-update-swap") {
+    return new Set(Object.keys(strategy.restoreSet));
+  }
+  return null;
 }
 
 function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog): ReversalStrategy[] {
-  const reversed: ReversalStrategy[] = [];
+  const steps: ReversalStrategy[] = [];
+  const intraUpsertEdges: Array<[number, number]> = [];
   for (let i = rawReversals.length - 1; i >= 0; i -= 1) {
     const strategy = rawReversals[i];
     if (strategy.kind === "history-restore-upsert") {
-      reversed.push(
+      const deleteIdx = steps.length;
+      const updateIdx = steps.length + 1;
+      steps.push(
         {
           kind: "history-delete-inserted",
           schema: strategy.schema,
@@ -459,28 +493,108 @@ function orderReversals(rawReversals: ReversalStrategy[], catalog: SchemaCatalog
           setColumns: strategy.setColumns,
         },
       );
+      intraUpsertEdges.push([deleteIdx, updateIdx]);
     } else {
-      reversed.push(strategy);
+      steps.push(strategy);
     }
   }
 
-  // Ensure DELETE-based reversals run children-before-parents.
-  reorderMatchingSlots(
-    reversed,
-    (strategy) =>
-      strategy.kind === "fk-ordered-delete"
-      || strategy.kind === "history-delete-inserted",
-    (tables) => sortTablesChildrenFirst(tables, catalog),
-  );
+  const edges: Array<Set<number>> = steps.map(() => new Set<number>());
+  const inDegree: number[] = steps.map(() => 0);
+  const addEdge = (from: number, to: number): void => {
+    if (from !== to && !edges[from].has(to)) {
+      edges[from].add(to);
+      inDegree[to] += 1;
+    }
+  };
 
-  // Ensure INSERT-based restorations run parents-before-children.
-  reorderMatchingSlots(
-    reversed,
-    (strategy) => strategy.kind === "history-restore-delete",
-    (tables) => sortTablesChildrenFirst(tables, catalog).reverse(),
-  );
+  for (const [deleteIdx, updateIdx] of intraUpsertEdges) {
+    addEdge(deleteIdx, updateIdx);
+  }
 
-  return reversed;
+  for (let i = 0; i < steps.length; i += 1) {
+    const childStep = steps[i];
+    const childSchema = catalog.tables.get(childStep.table);
+    if (!childSchema) {
+      continue;
+    }
+    const childSetCols = getUpdateSetColumns(childStep);
+
+    for (let j = 0; j < steps.length; j += 1) {
+      if (i === j) {
+        continue;
+      }
+      const parentStep = steps[j];
+      if (childStep.table === parentStep.table) {
+        // Preserve reverse-of-forward order for same-table steps.
+        if (i < j) {
+          addEdge(i, j);
+        }
+        continue;
+      }
+      const fksToJ = childSchema.foreignKeys.filter((fk) => fk.referencesTable === parentStep.table);
+      if (fksToJ.length === 0) {
+        continue;
+      }
+
+      if (isDeleteStep(childStep) && isDeleteStep(parentStep)) {
+        addEdge(i, j);
+      }
+      if (isInsertStep(childStep) && isInsertStep(parentStep)) {
+        addEdge(j, i);
+      }
+
+      if (childSetCols && fksToJ.some((fk) => fk.columns.some((col) => childSetCols.has(col)))) {
+        if (isDeleteStep(parentStep)) {
+          addEdge(i, j);
+        }
+        if (isInsertStep(parentStep)) {
+          addEdge(j, i);
+        }
+      }
+
+      const parentSetCols = getUpdateSetColumns(parentStep);
+      if (
+        parentSetCols &&
+        fksToJ.some((fk) => fk.referencesColumns.some((col) => parentSetCols.has(col)))
+      ) {
+        if (isDeleteStep(childStep)) {
+          addEdge(i, j);
+        }
+        if (isInsertStep(childStep)) {
+          addEdge(j, i);
+        }
+      }
+    }
+  }
+
+  const ready: number[] = [];
+  for (let i = 0; i < steps.length; i += 1) {
+    if (inDegree[i] === 0) {
+      ready.push(i);
+    }
+  }
+
+  const ordered: ReversalStrategy[] = [];
+  while (ready.length > 0) {
+    ready.sort((a, b) => a - b);
+    const current = ready.shift()!;
+    ordered.push(steps[current]);
+    for (const next of edges[current]) {
+      inDegree[next] -= 1;
+      if (inDegree[next] === 0) {
+        ready.push(next);
+      }
+    }
+  }
+
+  if (ordered.length !== steps.length) {
+    throw new Error(
+      "cannot determine a safe reversal order due to conflicting foreign-key and UPSERT dependencies; use runner: psql instead",
+    );
+  }
+
+  return ordered;
 }
 
 export function buildGenerationPlan(
@@ -506,7 +620,7 @@ export function buildGenerationPlan(
 
     let strategy: ReversalStrategy;
     if (stmt.operation === "update") {
-      strategy = planUpdate(stmt, tableSchema);
+      strategy = planUpdate(stmt, tableSchema, catalog);
     } else if (stmt.operation === "delete") {
       strategy = planDelete(stmt, tableSchema, catalog);
     } else if (stmt.operation === "upsert") {

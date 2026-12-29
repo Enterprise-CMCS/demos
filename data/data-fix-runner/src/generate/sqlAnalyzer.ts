@@ -182,6 +182,9 @@ function collectColumnRefs(node: unknown, tableName: string, aliasName: string |
     }
     return;
   }
+  if ("SelectStmt" in node) {
+    return;
+  }
   if ("ColumnRef" in node) {
     const colName = extractColumnRefName((node as { ColumnRef: ColumnRef }).ColumnRef, tableName, aliasName);
     if (colName !== null) {

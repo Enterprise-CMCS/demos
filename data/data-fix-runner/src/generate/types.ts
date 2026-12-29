@@ -15,7 +15,9 @@ export type ResolvedGenerateMeta = Required<GenerateMeta>;
 export interface ForeignKeyEdge {
   columns: string[];
   referencesTable: string;
+  referencesColumns: string[];
   onDeleteCascade: boolean;
+  onUpdateCascade: boolean;
 }
 
 export interface HistoryTableInfo {

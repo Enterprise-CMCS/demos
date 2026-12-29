@@ -115,17 +115,45 @@ function extractTableName(block: RawModelBlock): string {
   return block.modelName;
 }
 
+function extractModelFieldToColumn(block: RawModelBlock, modelNames: Set<string>): Map<string, string> {
+  const fieldToColumn = new Map<string, string>();
+  for (const line of block.bodyLines) {
+    if (line.startsWith("@@")) {
+      continue;
+    }
+    const fieldMatch = /^([A-Za-z_][A-Za-z0-9_]*)\s+([^\s]+)(.*)$/.exec(line);
+    if (!fieldMatch) {
+      continue;
+    }
+    const [, fieldName, rawType, rest] = fieldMatch;
+    const baseType = rawType.replace(/[?[\]]+$/g, "");
+    if (modelNames.has(baseType) || /@relation\b/.test(rest)) {
+      continue;
+    }
+    const colMapMatch = /@map\(\s*"([^"]+)"\s*\)/.exec(rest);
+    fieldToColumn.set(fieldName, colMapMatch ? colMapMatch[1] : fieldName);
+  }
+  return fieldToColumn;
+}
+
 function parseModelBlock(
   block: RawModelBlock,
   modelNames: Set<string>,
   modelToTable: Map<string, string>,
+  modelFieldToColumn: Map<string, Map<string, string>>,
 ): TableSchema {
   const tableName = modelToTable.get(block.modelName) ?? block.modelName;
   const columns: string[] = [];
-  const fieldToColumn = new Map<string, string>();
+  const fieldToColumn = modelFieldToColumn.get(block.modelName) ?? new Map<string, string>();
   const singleFieldPk: string[] = [];
   let compositePkFields: string[] = [];
-  const rawRelationEdges: { fields: string[]; targetModel: string; onDeleteCascade: boolean }[] = [];
+  const rawRelationEdges: {
+    fields: string[];
+    references: string[];
+    targetModel: string;
+    onDeleteCascade: boolean;
+    onUpdateCascade: boolean;
+  }[] = [];
 
   for (const line of block.bodyLines) {
     if (line.startsWith("@@")) {
@@ -151,23 +179,37 @@ function parseModelBlock(
       const relationMatch = /@relation\s*\(([^)]*)\)/.exec(rest);
       if (relationMatch) {
         const onDeleteCascade = /\bonDelete\s*:\s*Cascade\b/.test(relationMatch[1]);
+        const onUpdateMatch = /\bonUpdate\s*:\s*([A-Za-z]+)/.exec(relationMatch[1]);
+        // Prisma's PostgreSQL default for @relation is ON UPDATE CASCADE when omitted.
+        const onUpdateCascade = onUpdateMatch ? onUpdateMatch[1] === "Cascade" : true;
         const fieldsMatch = /\bfields\s*:\s*\[([^\]]+)\]/.exec(relationMatch[1]);
+        const referencesMatch = /\breferences\s*:\s*\[([^\]]+)\]/.exec(relationMatch[1]);
+        const refFields = referencesMatch
+          ? referencesMatch[1]
+            .split(",")
+            .map((field) => field.trim())
+            .filter((field) => field !== "")
+          : [];
         if (fieldsMatch) {
           const fkFields = fieldsMatch[1]
             .split(",")
             .map((field) => field.trim())
             .filter((field) => field !== "");
           if (fkFields.length > 0) {
-            rawRelationEdges.push({ fields: fkFields, targetModel: baseType, onDeleteCascade });
+            rawRelationEdges.push({
+              fields: fkFields,
+              references: refFields,
+              targetModel: baseType,
+              onDeleteCascade,
+              onUpdateCascade,
+            });
           }
         }
       }
       continue;
     }
 
-    const colMapMatch = /@map\(\s*"([^"]+)"\s*\)/.exec(rest);
-    const columnName = colMapMatch ? colMapMatch[1] : fieldName;
-    fieldToColumn.set(fieldName, columnName);
+    const columnName = fieldToColumn.get(fieldName) ?? fieldName;
     columns.push(columnName);
 
     if (/@id\b/.test(rest)) {
@@ -180,11 +222,16 @@ function parseModelBlock(
       ? compositePkFields.map((field) => fieldToColumn.get(field) ?? field)
       : singleFieldPk;
 
-  const foreignKeys: ForeignKeyEdge[] = rawRelationEdges.map((edge) => ({
-    columns: edge.fields.map((field) => fieldToColumn.get(field) ?? field),
-    referencesTable: modelToTable.get(edge.targetModel) ?? edge.targetModel,
-    onDeleteCascade: edge.onDeleteCascade,
-  }));
+  const foreignKeys: ForeignKeyEdge[] = rawRelationEdges.map((edge) => {
+    const targetFieldToColumn = modelFieldToColumn.get(edge.targetModel);
+    return {
+      columns: edge.fields.map((field) => fieldToColumn.get(field) ?? field),
+      referencesTable: modelToTable.get(edge.targetModel) ?? edge.targetModel,
+      referencesColumns: edge.references.map((field) => targetFieldToColumn?.get(field) ?? field),
+      onDeleteCascade: edge.onDeleteCascade,
+      onUpdateCascade: edge.onUpdateCascade,
+    };
+  });
 
   return {
     tableName,
@@ -327,11 +374,14 @@ export function loadSchemaCatalog(
   const modelToTable = new Map<string, string>(
     rawBlocks.map((block) => [block.modelName, extractTableName(block)]),
   );
+  const modelFieldToColumn = new Map<string, Map<string, string>>(
+    rawBlocks.map((block) => [block.modelName, extractModelFieldToColumn(block, modelNames)]),
+  );
   const historyByTable = loadHistoryTriggers(historyTriggersPath);
   const tables = new Map<string, TableSchema>();
 
   for (const block of rawBlocks) {
-    const schema = parseModelBlock(block, modelNames, modelToTable);
+    const schema = parseModelBlock(block, modelNames, modelToTable, modelFieldToColumn);
     const historyTable = historyByTable.get(schema.tableName);
     if (historyTable) {
       schema.historyTable = historyTable;
