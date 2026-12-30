@@ -1,9 +1,8 @@
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
 import { OactReviewSection } from "./OactReviewSection";
 import { TestProvider } from "test-utils/TestProvider";
-import { developmentMockUser } from "mock-data/userMocks";
 
 const renderSection = (props: React.ComponentProps<typeof OactReviewSection>) =>
   render(
@@ -13,23 +12,13 @@ const renderSection = (props: React.ComponentProps<typeof OactReviewSection>) =>
   );
 
 describe("OactReviewSection", () => {
-  const mockSetSectionFormData = vi.fn();
-
   const defaultProps = {
-    sectionFormData: {
-      dates: {
-        "OACT Certification Date": "",
-      },
-    },
-    setSectionFormData: mockSetSectionFormData,
+    sectionFormData: { dates: {} },
+    setSectionFormData: vi.fn(),
     isComplete: false,
     isRequired: true,
     isReadonly: false,
   };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   it("renders the section with correct title", () => {
     renderSection(defaultProps);
@@ -39,13 +28,8 @@ describe("OactReviewSection", () => {
   it("displays the description text", () => {
     renderSection(defaultProps);
     expect(
-      screen.getByText("Review OACT certification assignment and status.")
+      screen.getByText("Complete the assignment and certification steps below.")
     ).toBeInTheDocument();
-  });
-
-  it("preselects the logged-in user as the assignee", () => {
-    renderSection(defaultProps);
-    expect(screen.getByTestId("oact-assignee-select")).toHaveValue(developmentMockUser.person.id);
   });
 
   it("disables the assignee controls and Manage Certification when readonly", () => {
@@ -53,20 +37,6 @@ describe("OactReviewSection", () => {
     expect(screen.getByTestId("oact-assignee-select")).toBeDisabled();
     expect(screen.getByTestId("oact-assign-button")).toBeDisabled();
     expect(screen.getByTestId("oact-manage-certification-button")).toBeDisabled();
-  });
-
-  it("sets the OACT Certification Date on the section form data when changed", () => {
-    renderSection(defaultProps);
-
-    fireEvent.change(screen.getByTestId("datepicker-oact-certification-date"), {
-      target: { value: "2027-01-05" },
-    });
-
-    expect(mockSetSectionFormData).toHaveBeenCalledWith({
-      dates: {
-        "OACT Certification Date": "2027-01-05",
-      },
-    });
   });
 
   it("displays completeness badge based on isComplete prop", () => {
@@ -79,5 +49,21 @@ describe("OactReviewSection", () => {
       </TestProvider>
     );
     expect(screen.getByText("Complete")).toBeInTheDocument();
+  });
+
+  it("shows the certification date from form data and reports changes", () => {
+    const setSectionFormData = vi.fn();
+    renderSection({
+      ...defaultProps,
+      sectionFormData: { dates: { "OACT Certification Date": "2027-01-05" } },
+      setSectionFormData,
+    });
+    const dateInput = screen.getByTestId("datepicker-oact-certification-date");
+    expect(dateInput).toHaveValue("2027-01-05");
+
+    fireEvent.change(dateInput, { target: { value: "2027-02-10" } });
+    expect(setSectionFormData).toHaveBeenCalledWith({
+      dates: { "OACT Certification Date": "2027-02-10" },
+    });
   });
 });

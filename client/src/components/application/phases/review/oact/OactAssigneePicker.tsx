@@ -1,19 +1,21 @@
 import React, { useState } from "react";
 import { Select } from "components/input/select/Select";
 import { SecondaryButton } from "components/button";
-import { getCurrentUser } from "components/user/UserContext";
 
-export const OactAssigneePicker = ({ isReadonly }: { isReadonly: boolean }) => {
-  const { currentUser } = getCurrentUser();
-  const [assigneeId, setAssigneeId] = useState(currentUser.person.id);
+export const OactAssigneePicker = ({
+  isReadonly,
+  isRequired,
+}: {
+  isReadonly: boolean;
+  isRequired: boolean;
+}) => {
+  const [assigneeId, setAssigneeId] = useState("temp");
 
-  // Only the logged-in user is selectable until assignable people are available
+  // todo during integration story, wait until assignment is possible
   const assigneeOptions = [
     {
-      label:
-        currentUser.person.fullName ??
-        `${currentUser.person.firstName} ${currentUser.person.lastName}`,
-      value: currentUser.person.id,
+      label: "Temp Assignee",
+      value: "temp",
     },
   ];
 
@@ -22,11 +24,12 @@ export const OactAssigneePicker = ({ isReadonly }: { isReadonly: boolean }) => {
       <div className="col-span-3">
         <Select
           id="oact-assignee-select"
-          label="Assigned OACT Lead"
+          label="OACT Lead"
           options={assigneeOptions}
           value={assigneeId}
           onSelect={setAssigneeId}
           isDisabled={isReadonly}
+          isRequired={isRequired}
         />
       </div>
       <div className="col-span-1">
