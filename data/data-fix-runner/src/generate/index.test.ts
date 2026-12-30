@@ -334,6 +334,223 @@ describe("generateDataFix", () => {
     expect(amendmentGuardIdx).toBeGreaterThan(updateIdx);
   });
 
+  test("generates history-guarded forward and two-phase reverse SQL for history-tracked UPSERT", async () => {
+    const sql = [
+      "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000001', 'submission-date', '2026-08-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP)",
+      "ON CONFLICT (application_id, date_type_id)",
+      "DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;",
+    ].join("\n");
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+
+    expect(result.forwardSql).toContain("DO $$");
+    expect(result.forwardSql).toContain("SELECT 1 FROM demos_app.application_date_history");
+    expect(result.forwardSql).toContain("WHERE modified_at = CURRENT_TIMESTAMP");
+
+    expect(result.reverseSql).toContain("FROM demos_app.data_fix_log");
+    expect(result.reverseSql).toContain(`WHERE file_name = '${result.forwardFileName}'`);
+    expect(result.reverseSql).toContain("DELETE FROM demos_app.application_date AS target");
+    expect(result.reverseSql).toContain("AND h.revision_type = 'I'");
+    expect(result.reverseSql).toContain("AND later.revision_id > h.revision_id");
+    expect(result.reverseSql).toContain("UPDATE demos_app.application_date AS target");
+    expect(result.reverseSql).toContain("AND cur.revision_type = 'U'");
+    expect(result.reverseSql).toContain("AND later.revision_id > cur.revision_id");
+    expect(result.reverseSql).not.toContain("later.revision_type IN ('D', 'I')");
+    expect(result.reverseSql).toContain("AND p.revision_id < changed.first_revision_id");
+
+    const deleteIdx = result.reverseSql.indexOf("DELETE FROM demos_app.application_date AS target");
+    const updateIdx = result.reverseSql.indexOf("UPDATE demos_app.application_date AS target");
+    const deleteLockIdx = result.reverseSql.indexOf("PERFORM 1");
+    const updateLockIdx = result.reverseSql.indexOf("PERFORM 1", deleteIdx);
+    expect(deleteLockIdx).toBeGreaterThan(-1);
+    expect(deleteLockIdx).toBeLessThan(deleteIdx);
+    expect(result.reverseSql.slice(deleteLockIdx, deleteIdx)).toContain("FOR UPDATE OF target");
+    expect(updateLockIdx).toBeGreaterThan(deleteIdx);
+    expect(updateLockIdx).toBeLessThan(updateIdx);
+    expect(result.reverseSql.slice(updateLockIdx, updateIdx)).toContain("FOR UPDATE OF target");
+
+    const forwardEvidence = trailingSelect(result.forwardSql);
+    const reverseEvidence = trailingSelect(result.reverseSql);
+    expect(forwardEvidence).toContain("demos_app.application_date_history");
+    expect(forwardEvidence).toContain("revision_type = 'I'");
+    expect(forwardEvidence).toContain("revision_type = 'U'");
+    expect(forwardEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
+    expect(reverseEvidence).toContain("demos_app.application_date_history");
+    expect(reverseEvidence).toContain("revision_type = 'D'");
+    expect(reverseEvidence).toContain("revision_type = 'U'");
+    expect(reverseEvidence).toContain("modified_at = CURRENT_TIMESTAMP");
+  });
+
+  test("orders UPSERT delete and update reversals independently around parent restore", async () => {
+    const sql = [
+      "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000001', 'TEST_DATE_TYPE', '2026-08-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP)",
+      "ON CONFLICT (application_id, date_type_id)",
+      "DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;",
+      "DELETE FROM demos_app.application WHERE id = '00000000-0000-4000-8000-000000000001';",
+      "INSERT INTO demos_app.date_type (id) VALUES ('TEST_DATE_TYPE');",
+    ].join("\n");
+
+    const result = await generateDataFix({
+      sql,
+      meta: { ...BASE_META, expectedRows: 3 },
+      dryRun: true,
+    });
+
+    const deleteChildIdx = result.reverseSql.indexOf("DELETE FROM demos_app.application_date AS target");
+    const deleteParentIdx = result.reverseSql.indexOf("DELETE FROM demos_app.date_type");
+    const restoreParentIdx = result.reverseSql.indexOf("INSERT INTO demos_app.application");
+    const restoreChildIdx = result.reverseSql.indexOf("UPDATE demos_app.application_date AS target");
+
+    expect(deleteChildIdx).toBeGreaterThan(-1);
+    expect(deleteParentIdx).toBeGreaterThan(-1);
+    expect(restoreParentIdx).toBeGreaterThan(-1);
+    expect(restoreChildIdx).toBeGreaterThan(-1);
+    expect(deleteChildIdx).toBeLessThan(deleteParentIdx);
+    expect(restoreParentIdx).toBeLessThan(restoreChildIdx);
+  });
+
+  test("rejects UPSERT modifying column covered by ON UPDATE CASCADE", async () => {
+    const sql = [
+      "INSERT INTO demos_app.uipath_value (id, uipath_result_id, document_id, application_id, field_id, value, text_length, text_start_index, confidence, token_list, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000004', 'field-1', 'new-val', 7, 0, 0.9, '[]'::json, CURRENT_TIMESTAMP)",
+      "ON CONFLICT (id)",
+      "DO UPDATE SET value = EXCLUDED.value;",
+    ].join("\n");
+
+    await expect(generateDataFix({ sql, meta: BASE_META, dryRun: true })).rejects.toThrow(
+      /UPSERT on demos_app\.uipath_value modifies column\(s\) \(value\) covered by ON UPDATE CASCADE into application_tag_suggestion_extract/,
+    );
+  });
+
+  test("rejects UPDATE modifying column covered by ON UPDATE CASCADE", async () => {
+    const sql =
+      "UPDATE demos_app.uipath_value SET value = 'new-val' " +
+      "WHERE id = '00000000-0000-4000-8000-000000000001' AND value = 'old-val';";
+
+    await expect(generateDataFix({ sql, meta: BASE_META, dryRun: true })).rejects.toThrow(
+      /UPDATE on demos_app\.uipath_value modifies column\(s\) \(value\) covered by ON UPDATE CASCADE into application_tag_suggestion_extract/,
+    );
+  });
+
+  test("keeps UPSERT delete before restore-update when child INSERT precedes parent UPSERT", async () => {
+    const sql = [
+      "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000010', '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000012', 'hello', CURRENT_TIMESTAMP);",
+      "INSERT INTO demos_app.users (id, person_type_id, is_migrated_from_pmda, has_logged_in, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000012', 'CMS', false, false, CURRENT_TIMESTAMP)",
+      "ON CONFLICT (id)",
+      "DO UPDATE SET has_logged_in = EXCLUDED.has_logged_in;",
+    ].join("\n");
+
+    const result = await generateDataFix({
+      sql,
+      meta: { ...BASE_META, expectedRows: 2 },
+      dryRun: true,
+    });
+
+    const deleteCommentIdx = result.reverseSql.indexOf("DELETE FROM demos_app.public_comment");
+    const deleteUsersIdx = result.reverseSql.indexOf("DELETE FROM demos_app.users AS target");
+    const updateUsersIdx = result.reverseSql.indexOf("UPDATE demos_app.users AS target");
+
+    expect(deleteCommentIdx).toBeGreaterThan(-1);
+    expect(deleteUsersIdx).toBeGreaterThan(-1);
+    expect(updateUsersIdx).toBeGreaterThan(-1);
+    expect(deleteCommentIdx).toBeLessThan(deleteUsersIdx);
+    expect(deleteUsersIdx).toBeLessThan(updateUsersIdx);
+  });
+
+  test("runs child UPSERT restore-update before parent DELETE", async () => {
+    const sql = [
+      "INSERT INTO demos_app.users (id, person_type_id, is_migrated_from_pmda, has_logged_in, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000012', 'CMS', false, false, CURRENT_TIMESTAMP);",
+      "INSERT INTO demos_app.public_comment (id, deliverable_id, author_user_id, content, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000010', '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000012', 'hello', CURRENT_TIMESTAMP)",
+      "ON CONFLICT (id)",
+      "DO UPDATE SET author_user_id = EXCLUDED.author_user_id;",
+      "INSERT INTO demos_app.person (id, person_type_id, first_name, last_name)",
+      "VALUES ('00000000-0000-4000-8000-000000000012', 'CMS', 'Test', 'User');",
+    ].join("\n");
+
+    const result = await generateDataFix({
+      sql,
+      meta: { ...BASE_META, expectedRows: 3 },
+      dryRun: true,
+    });
+
+    const updateCommentIdx = result.reverseSql.indexOf("UPDATE demos_app.public_comment AS target");
+    const deleteUsersIdx = result.reverseSql.indexOf("DELETE FROM demos_app.users");
+    const deletePersonIdx = result.reverseSql.indexOf("DELETE FROM demos_app.person");
+
+    expect(updateCommentIdx).toBeGreaterThan(-1);
+    expect(deleteUsersIdx).toBeGreaterThan(-1);
+    expect(deletePersonIdx).toBeGreaterThan(-1);
+    expect(updateCommentIdx).toBeLessThan(deleteUsersIdx);
+    expect(deleteUsersIdx).toBeLessThan(deletePersonIdx);
+  });
+
+  test("allows subquery columns in ON CONFLICT DO UPDATE WHERE", async () => {
+    const validSql = [
+      "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000001', 'submission-date', '2026-08-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP)",
+      "ON CONFLICT (application_id, date_type_id)",
+      "DO UPDATE SET date_value = EXCLUDED.date_value",
+      "WHERE EXISTS (SELECT 1 FROM demos_app.state WHERE region = 3);",
+    ].join("\n");
+
+    const result = await generateDataFix({ sql: validSql, meta: BASE_META, dryRun: true });
+    expect(result.forwardSql).toContain("WHERE EXISTS (SELECT 1 FROM demos_app.state WHERE region = 3)");
+
+    const invalidOuterColSql = [
+      "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)",
+      "VALUES ('00000000-0000-4000-8000-000000000001', 'submission-date', '2026-08-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP)",
+      "ON CONFLICT (application_id, date_type_id)",
+      "DO UPDATE SET date_value = EXCLUDED.date_value",
+      "WHERE no_such_outer_col IS NOT NULL AND EXISTS (SELECT 1 FROM demos_app.state WHERE region = 3);",
+    ].join("\n");
+
+    await expect(
+      generateDataFix({ sql: invalidOuterColSql, meta: BASE_META, dryRun: true }),
+    ).rejects.toThrow(/unknown column "no_such_outer_col"/);
+  });
+
+  test("preserves reverse order for same-table literal updates when parent restore blocks the later update", async () => {
+    const sql = [
+      "DELETE FROM demos_app.application WHERE id = '00000000-0000-4000-8000-000000000099';",
+      "UPDATE demos_app.application_action " +
+        "SET action_timestamp = '2026-08-02T00:00:00.000Z'::timestamptz " +
+        "WHERE id = '00000000-0000-4000-8000-000000000001' " +
+        "AND action_timestamp = '2026-08-01T00:00:00.000Z'::timestamptz;",
+      "UPDATE demos_app.application_action " +
+        "SET action_timestamp = '2026-08-03T00:00:00.000Z'::timestamptz, " +
+        "application_id = '00000000-0000-4000-8000-000000000002' " +
+        "WHERE id = '00000000-0000-4000-8000-000000000001' " +
+        "AND action_timestamp = '2026-08-02T00:00:00.000Z'::timestamptz " +
+        "AND application_id = '00000000-0000-4000-8000-000000000003';",
+    ].join("\n");
+
+    const result = await generateDataFix({
+      sql,
+      meta: { ...BASE_META, expectedRows: 3 },
+      dryRun: true,
+    });
+
+    const restoreParentIdx = result.reverseSql.indexOf("INSERT INTO demos_app.application");
+    const restoreCtoBIdx = result.reverseSql.indexOf(
+      "SET action_timestamp = '2026-08-02T00:00:00.000Z'::timestamptz, application_id = '00000000-0000-4000-8000-000000000003'",
+    );
+    const restoreBtoAIdx = result.reverseSql.indexOf(
+      "SET action_timestamp = '2026-08-01T00:00:00.000Z'::timestamptz\n",
+    );
+
+    expect(restoreParentIdx).toBeGreaterThan(-1);
+    expect(restoreCtoBIdx).toBeGreaterThan(-1);
+    expect(restoreBtoAIdx).toBeGreaterThan(-1);
+    expect(restoreParentIdx).toBeLessThan(restoreCtoBIdx);
+    expect(restoreCtoBIdx).toBeLessThan(restoreBtoAIdx);
+  });
+
   test("avoids dollar-quote collisions when a multi-statement DO block contains $$", async () => {
     const sql = [
       "UPDATE demos_app.amendment SET description = 'Cost $$10' " +
@@ -442,6 +659,38 @@ describe("generateDataFix", () => {
       error: /unknown column/i,
     },
     {
+      name: "unknown column in ON CONFLICT index expression",
+      sql:
+        "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at) " +
+        "VALUES ('00000000-0000-4000-8000-000000000001', 'submission-date', '2026-08-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP) " +
+        "ON CONFLICT (lower(no_such_expr_col)) DO UPDATE SET date_value = EXCLUDED.date_value;",
+      error: /unknown column "no_such_expr_col"/,
+    },
+    {
+      name: "unknown column in ON CONFLICT target WHERE",
+      sql:
+        "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at) " +
+        "VALUES ('00000000-0000-4000-8000-000000000001', 'submission-date', '2026-08-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP) " +
+        "ON CONFLICT (application_id, date_type_id) WHERE no_such_where_col IS NOT NULL DO UPDATE SET date_value = EXCLUDED.date_value;",
+      error: /unknown column "no_such_where_col"/,
+    },
+    {
+      name: "UPSERT on table with incoming ON DELETE CASCADE",
+      sql:
+        "INSERT INTO demos_app.budget_neutrality_workbook (id, document_type_id, validation_status_id, validation_data, updated_at) " +
+        "VALUES ('00000000-0000-4000-8000-000000000001', 'doc', 'status', '{}'::jsonb, CURRENT_TIMESTAMP) " +
+        "ON CONFLICT (id) DO UPDATE SET actuals = EXCLUDED.actuals;",
+      error: /UPSERT on demos_app\.budget_neutrality_workbook triggers ON DELETE CASCADE into budget_neutrality_workbook_hypothetical_value, budget_neutrality_workbook_hypothetical_year, budget_neutrality_workbook_spending_limit/,
+    },
+    {
+      name: "unknown column in ON CONFLICT DO UPDATE",
+      sql:
+        "INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at) " +
+        "VALUES ('00000000-0000-4000-8000-000000000001', 'submission-date', '2026-08-01T04:00:00.000Z'::timestamptz, CURRENT_TIMESTAMP) " +
+        "ON CONFLICT (application_id, no_such_col) DO UPDATE SET date_value = EXCLUDED.date_value;",
+      error: /unknown column "no_such_col"/,
+    },
+    {
       name: "non-bijective UPDATE missing prior value on non-history table",
       sql: "UPDATE demos_app.state SET name = 'New Name' WHERE id = 'MD';",
       error: /not bijective.*has no history trigger/i,
@@ -484,6 +733,13 @@ describe("generateDataFix", () => {
       name: "INSERT ... ON CONFLICT DO NOTHING on non-history table",
       sql: "INSERT INTO demos_app.state (id, name, region) VALUES ('MD', 'Maryland', 3) ON CONFLICT DO NOTHING;",
       error: /ON CONFLICT DO NOTHING.*cannot be reversed by static PK DELETE.*has no history trigger in history_triggers\.sql/,
+    },
+    {
+      name: "UPSERT on non-history table",
+      sql:
+        "INSERT INTO demos_app.state (id, name, region) VALUES ('MD', 'Maryland', 3) " +
+        "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name;",
+      error: /UPSERT \(INSERT \.\.\. ON CONFLICT DO UPDATE\) on demos_app\.state cannot be reversed deterministically.*has no history trigger in history_triggers\.sql/,
     },
     {
       name: "DELETE on non-history table",
