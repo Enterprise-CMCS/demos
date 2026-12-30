@@ -109,7 +109,7 @@ describe("generateDataFix", () => {
       expect(trailingSelect(result.reverseSql)).toContain(expectedReverseEvidence);
       expect(trailingSelect(result.forwardSql)).not.toContain("= NULL");
       expect(trailingSelect(result.reverseSql)).not.toContain("= NULL");
-    }
+    },
   );
 
   test("wraps multi-statement composite-PK UPDATE in DO block with literal-swap reversals", async () => {
@@ -138,7 +138,7 @@ describe("generateDataFix", () => {
       expect(generatedSql).toContain("GET DIAGNOSTICS v_rows = ROW_COUNT;");
       expect(generatedSql).toContain("IF v_total_rows <> 2 THEN");
       expect(generatedSql).toContain(
-        "INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);"
+        "INSERT INTO pg_temp.data_fix_result (rows_affected) VALUES (v_total_rows);",
       );
       expect(generatedSql).toContain("END $$;");
     }
@@ -147,13 +147,13 @@ describe("generateDataFix", () => {
     expect(result.reverseSql).toContain(
       "WHERE application_id = '00000000-0000-4000-8000-000000000001' " +
         "AND date_type_id = 'submission-date' " +
-        "AND date_value = '2026-04-21T04:00:00.000Z'::timestamptz"
+        "AND date_value = '2026-04-21T04:00:00.000Z'::timestamptz",
     );
     expect(result.reverseSql).toContain("SET date_value = '2026-04-30T04:00:00.000Z'::timestamptz");
     expect(result.reverseSql).toContain(
       "WHERE application_id = '00000000-0000-4000-8000-000000000001' " +
         "AND date_type_id = 'approval-date' " +
-        "AND date_value = '2026-05-01T04:00:00.000Z'::timestamptz"
+        "AND date_value = '2026-05-01T04:00:00.000Z'::timestamptz",
     );
 
     const forwardEvidence = trailingSelect(result.forwardSql);
@@ -189,10 +189,10 @@ describe("generateDataFix", () => {
     expect(result.reverseSql).toContain("IF v_total_rows <> 2 THEN");
 
     const childDeleteIdx = result.reverseSql.indexOf(
-      "DELETE FROM demos_app.reference_configuration\n  WHERE id = '00000000-0000-4000-8000-000000000020'"
+      "DELETE FROM demos_app.reference_configuration\n  WHERE id = '00000000-0000-4000-8000-000000000020'",
     );
     const parentDeleteIdx = result.reverseSql.indexOf(
-      "DELETE FROM demos_app.reference\n  WHERE id = '00000000-0000-4000-8000-000000000010'"
+      "DELETE FROM demos_app.reference\n  WHERE id = '00000000-0000-4000-8000-000000000010'",
     );
     expect(childDeleteIdx).toBeGreaterThan(-1);
     expect(parentDeleteIdx).toBeGreaterThan(-1);
@@ -321,11 +321,11 @@ describe("generateDataFix", () => {
 
     const insertIdx = result.forwardSql.indexOf("INSERT INTO demos_app.public_comment");
     const commentGuardIdx = result.forwardSql.indexOf(
-      "IF v_rows > 0 AND NOT EXISTS (\n    SELECT 1 FROM demos_app.public_comment_history"
+      "IF v_rows > 0 AND NOT EXISTS (\n    SELECT 1 FROM demos_app.public_comment_history",
     );
     const updateIdx = result.forwardSql.indexOf("UPDATE demos_app.amendment");
     const amendmentGuardIdx = result.forwardSql.indexOf(
-      "IF v_rows > 0 AND NOT EXISTS (\n    SELECT 1 FROM demos_app.amendment_history"
+      "IF v_rows > 0 AND NOT EXISTS (\n    SELECT 1 FROM demos_app.amendment_history",
     );
 
     expect(insertIdx).toBeGreaterThan(-1);
@@ -381,7 +381,7 @@ describe("generateDataFix", () => {
     expect(fs.readFileSync(first.reversePath, "utf8")).toBe(first.reverseSql);
 
     await expect(generateDataFix({ sql: VALID_UPDATE, meta: BASE_META, outDir })).rejects.toThrow(
-      /overwrite/i
+      /overwrite/i,
     );
 
     const overwritten = await generateDataFix({
@@ -581,7 +581,7 @@ describe("generateDataFix", () => {
         sql,
         meta: { ...BASE_META, ...meta },
         dryRun: true,
-      })
+      }),
     ).rejects.toThrow(error);
   });
 
@@ -600,7 +600,7 @@ describe("generateDataFix", () => {
         forwardStatements: [{ sql: VALID_UPDATE }],
         reversals: [bogusStrategy],
         warnings: [],
-      })
+      }),
     ).toThrow(/unsupported reversal strategy: bogus-strategy/);
   });
 });
