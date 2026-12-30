@@ -38,9 +38,11 @@ def call(Map params) {
     sh(
       label: "Add Jira comment to ${ticket}",
       script: """
+        set +x
         curl --fail --silent --show-error \\
+          --output /dev/null \\
           --request POST \\
-          --HEADER "Authorization: Bearer \$JIRA_API_TOKEN" \\
+          --header "Authorization: Bearer \$JIRA_API_TOKEN" \\
           --header "Accept: application/json" \\
           --header "Content-Type: application/json" \\
           --data @${payloadFile} \\

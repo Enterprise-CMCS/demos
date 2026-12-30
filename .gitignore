@@ -22,3 +22,5 @@ all-outputs.json
 deployment/*.pem
 
 .dccache
+
+pipelines/data-fix.md
