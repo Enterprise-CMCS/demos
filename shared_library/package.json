@@ -43,6 +43,10 @@
     "./featureFlags/cdk": {
       "types": "./dist/src/featureFlags/cdk.d.ts",
       "import": "./dist/src/featureFlags/cdk.js"
+    },
+    "./export": {
+      "types": "./dist/src/export/index.d.ts",
+      "import": "./dist/src/export/index.js"
     }
   },
   "files": [
@@ -66,6 +70,8 @@
   },
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "^3.1186.0",
+    "@date-fns/tz": "^1.5.0",
+    "documonster": "^0.30.1",
     "fflate": "^0.8.4",
     "pino": "^10.4.0",
     "read-excel-file": "^9.3.25",

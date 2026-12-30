@@ -67,17 +67,20 @@ export const demonstrationOverviewReportSchema = z
 export const demonstrationOverviewReportColumnHeaders = {
   state_territory: { columnName: "State/Territory" },
   demonstration_title: { columnName: "Demonstration Title" },
-  demonstration_number: { columnName: "Demonstration Number" },
-  chip_id: { columnName: "CHIP ID" },
+  demonstration_number: { columnName: "Demonstration Number", dataType: "text" },
+  chip_id: { columnName: "CHIP ID", dataType: "text" },
   status: { columnName: "Status" },
-  status_update_date: { columnName: "Status Update Date" },
+  status_update_date: { columnName: "Status Update Date", dataType: "date" },
   sdg_division: { columnName: "SDG Division" },
   signature_level: { columnName: "Signature Level" },
-  effective_date: { columnName: "Demonstration Effective Date" },
-  expiration_date: { columnName: "Demonstration Expiration Date" },
+  effective_date: { columnName: "Demonstration Effective Date", dataType: "date" },
+  expiration_date: { columnName: "Demonstration Expiration Date", dataType: "date" },
   renewal_in_progress: { columnName: "Renewal in Progress" },
   amendment_in_progress: { columnName: "Amendment in Progress" },
-  approved_amendment_applications: { columnName: "Approved Amendment Applications" },
+  approved_amendment_applications: {
+    columnName: "Approved Amendment Applications",
+    dataType: "integer",
+  },
   primary_project_officer: { columnName: "Primary Project Officer" },
   project_officers: { columnName: "Project Officers" },
   primary_policy_tech_director: { columnName: "Primary Policy Technical Director" },
@@ -90,7 +93,7 @@ export const demonstrationOverviewReportColumnHeaders = {
   primary_monitoring_evaluation_tech_director: {
     columnName: "Primary Monitoring & Evaluation Technical Director",
   },
-  application_approval_date: { columnName: "Application Approval Date" },
+  application_approval_date: { columnName: "Application Approval Date", dataType: "date" },
 } satisfies OnDemandReportColumnConfiguration<DemonstrationOverviewReportColumn>;
 
 export const demonstrationOverviewReportConfiguration = {

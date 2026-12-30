@@ -1,30 +1,21 @@
-// Vitest and other helpers
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { TZDate } from "@date-fns/tz";
+import { Cell, Column, Row, Workbook } from "documonster/excel";
 
-// Types
 import type { OnDemandReportType } from "../types";
 import type { OnDemandReportConfiguration } from "./configs/onDemandReportConfigTypes";
 import type { ReportMetadata } from "./formatOnDemandReportInExcel";
 
-// Functions under test
 import { formatOnDemandReportInExcel } from "./formatOnDemandReportInExcel";
-
-// Mock imports
-vi.mock("@cj-tech-master/excelts", () => ({
-  Workbook: vi.fn(),
-}));
 
 vi.mock("./configs", () => ({
   getOnDemandReportConfiguration: vi.fn(),
 }));
 
-import { Workbook } from "@cj-tech-master/excelts";
 import { getOnDemandReportConfiguration } from "./configs";
 
 describe("formatOnDemandReportInExcel", () => {
   const testReportType: OnDemandReportType = "Basic Test Report";
-  const testRows = [{ col1: "value", col2: "another value" }];
   const testRequestId = "test-request-id";
   const testReportMetadata: ReportMetadata = {
     requestId: testRequestId,
@@ -34,179 +25,104 @@ describe("formatOnDemandReportInExcel", () => {
     },
   };
 
-  const mockWorkbook = {
-    addWorksheet: vi.fn(),
-    xlsx: { writeBuffer: vi.fn() },
-  };
-  const mockPrimaryWorksheet = {
-    columns: [],
-    addRow: vi.fn(),
-    getRow: vi.fn(),
-    getColumn: vi.fn(),
-    autoFitColumns: vi.fn(),
-  };
-  const mockMetadataWorksheet = {
-    addRow: vi.fn(),
-    getColumn: vi.fn(),
-    getRow: vi.fn(),
-    autoFitColumns: vi.fn(),
-  };
-  const mockGetCell = vi.fn();
   const mockOnDemandReportConfiguration: Partial<OnDemandReportConfiguration> = {
     excelConfiguration: {
       columns: {
-        col1: { columnName: "Column 1" },
-        col2: { columnName: "Column 2", columnWidth: 30 },
+        demoId: { columnName: "Demonstration Number", dataType: "text" },
+        notes: { columnName: "Notes", columnWidth: 30 },
+        effectiveDate: { columnName: "Effective Date", dataType: "date" },
+        amendments: { columnName: "Approved Amendments", dataType: "integer" },
       },
     },
   };
-  let mockPrimaryHeaderRow: { font?: { bold: boolean }; alignment?: { wrapText: boolean } } = {};
-  let mockAddedRow: { alignment?: { wrapText: boolean }; height?: number } = {};
-  let mockColumn: { width?: number };
-  let mockMetadataLabelColumn: { font?: { bold: boolean } } = {};
-  let mockMetadataValueColumn: { alignment?: { horizontal: string } } = {};
-  let mockTimestampCell: { numFmt?: string } = {};
-  const mockWrittenBuffer = new Uint8Array([1, 2, 3]);
+
+  const testRows = [
+    {
+      demoId: "00123",
+      notes: "First row",
+      effectiveDate: "07/04/2025",
+      amendments: 3,
+    },
+    {
+      demoId: "11-W-00001/1",
+      notes: "Second row",
+      effectiveDate: "-",
+      amendments: 0,
+    },
+  ];
 
   beforeEach(() => {
     vi.resetAllMocks();
-
-    // Reset these before every test to ensure they are empty
-    mockPrimaryWorksheet.columns = [];
-    mockAddedRow = {};
-    mockColumn = {};
-    mockPrimaryHeaderRow = {};
-    mockMetadataLabelColumn = {};
-    mockMetadataValueColumn = {};
-    mockTimestampCell = {};
-
-    // as any used because mockWorkbook is a stand-in for a real excelTS Workbook
-    vi.mocked(Workbook).mockImplementation(function () {
-      return mockWorkbook as any;
-    });
-
-    // as any used because config just needs to have excelConfiguration
-    // Generic accessor gets a specific config, but we don't care about that
     vi.mocked(getOnDemandReportConfiguration).mockReturnValue(
-      mockOnDemandReportConfiguration as any
+      mockOnDemandReportConfiguration as never
     );
-
-    // The primary worksheet is created first, the metadata worksheet second
-    mockWorkbook.addWorksheet
-      .mockReturnValueOnce(mockPrimaryWorksheet)
-      .mockReturnValueOnce(mockMetadataWorksheet);
-    mockWorkbook.xlsx.writeBuffer.mockResolvedValue(mockWrittenBuffer);
-
-    mockPrimaryWorksheet.getRow.mockReturnValue(mockPrimaryHeaderRow);
-    mockPrimaryWorksheet.addRow.mockReturnValue(mockAddedRow);
-    mockPrimaryWorksheet.getColumn.mockReturnValue(mockColumn);
-
-    // The label column is fetched first, the value column second
-    mockMetadataWorksheet.getColumn
-      .mockReturnValueOnce(mockMetadataLabelColumn)
-      .mockReturnValueOnce(mockMetadataValueColumn);
-    mockMetadataWorksheet.getRow.mockReturnValue({ getCell: mockGetCell });
-    mockGetCell.mockReturnValue(mockTimestampCell);
   });
 
-  it("adds a worksheet for the report and a metadata worksheet", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockWorkbook.addWorksheet).toHaveBeenCalledTimes(2);
-    expect(mockWorkbook.addWorksheet).toHaveBeenNthCalledWith(1, testReportType);
-    expect(mockWorkbook.addWorksheet).toHaveBeenNthCalledWith(2, "Report Metadata");
-  });
-
-  it("sets the worksheet columns from the report's configured column names", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
+  it("writes primary and metadata worksheets with typed cells, formatting, and width overrides", async () => {
+    const buffer = await formatOnDemandReportInExcel(
+      testReportType,
+      testRows as never,
+      testReportMetadata
+    );
 
     expect(getOnDemandReportConfiguration).toHaveBeenCalledExactlyOnceWith(testReportType);
-    expect(mockPrimaryWorksheet.columns).toEqual([
-      { key: "col1", header: "Column 1" },
-      { key: "col2", header: "Column 2" },
+    expect(Buffer.isBuffer(buffer)).toBe(true);
+
+    const workbook = Workbook.create();
+    await Workbook.read(workbook, new Uint8Array(buffer));
+
+    const primarySheet = Workbook.getWorksheet(workbook, testReportType);
+    const metadataSheet = Workbook.getWorksheet(workbook, "Report Metadata");
+    expect(primarySheet).toBeDefined();
+    expect(metadataSheet).toBeDefined();
+
+    // Primary headers
+    expect(Row.getValues(primarySheet!, 1)).toEqual([
+      "Demonstration Number",
+      "Notes",
+      "Effective Date",
+      "Approved Amendments",
     ]);
-  });
+    expect(Cell.getFont(primarySheet!, "A1")?.bold).toBe(true);
+    expect(Cell.getAlignment(primarySheet!, "A1")?.wrapText).toBe(true);
 
-  it("adds a row for each report row, word wraps it, and sets the height", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockPrimaryWorksheet.addRow).toHaveBeenCalledExactlyOnceWith({
-      col1: "value",
-      col2: "another value",
+    // Row 2 typed values, wrapping, height, and width overrides
+    expect(Cell.getValue(primarySheet!, "A2")).toBe("00123");
+    expect(Cell.getNumFmt(primarySheet!, "A2")).toBe("@");
+    expect(Cell.getValue(primarySheet!, "B2")).toBe("First row");
+    expect(Cell.getDateParts(primarySheet!, "C2")).toMatchObject({
+      year: 2025,
+      month: 7,
+      day: 4,
     });
-    expect(mockAddedRow.alignment).toEqual({ wrapText: true });
-    expect(mockAddedRow.height).toEqual(12);
-  });
+    expect(Cell.getNumFmt(primarySheet!, "C2")).toBe("mm/dd/yyyy");
+    expect(Cell.getValue(primarySheet!, "D2")).toBe(3);
+    expect(Cell.getNumFmt(primarySheet!, "D2")).toBe("0");
 
-  it("bolds and wraps the header row", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
+    expect(Cell.getAlignment(primarySheet!, "A2")?.wrapText).toBe(true);
+    expect(Row.getHeight(primarySheet!, 2)).toBe(12);
+    expect(Column.getWidth(primarySheet!, 1)).toBeGreaterThan(10);
+    expect(Column.getWidth(primarySheet!, 2)).toBe(30);
 
-    expect(mockPrimaryWorksheet.getRow).toHaveBeenCalledTimes(2);
-    expect(mockPrimaryWorksheet.getRow).toHaveBeenNthCalledWith(1, 1);
-    expect(mockPrimaryWorksheet.getRow).toHaveBeenNthCalledWith(2, 1);
-    expect(mockPrimaryHeaderRow.font).toEqual({ bold: true });
-    expect(mockPrimaryHeaderRow.alignment).toEqual({ wrapText: true });
-  });
+    // Row 3 dash sentinel preserved as text
+    expect(Cell.getValue(primarySheet!, "A3")).toBe("11-W-00001/1");
+    expect(Cell.getNumFmt(primarySheet!, "A3")).toBe("@");
+    expect(Cell.getValue(primarySheet!, "C3")).toBe("-");
+    expect(Cell.getNumFmt(primarySheet!, "C3")).toBe("@");
+    expect(Cell.getValue(primarySheet!, "D3")).toBe(0);
+    expect(Cell.getNumFmt(primarySheet!, "D3")).toBe("0");
 
-  it("auto-fits the columns of both worksheets to their content", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockPrimaryWorksheet.autoFitColumns).toHaveBeenCalledExactlyOnceWith();
-    expect(mockMetadataWorksheet.autoFitColumns).toHaveBeenCalledExactlyOnceWith();
-  });
-
-  it("manually overrides columns where the width is set", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockPrimaryWorksheet.autoFitColumns).toHaveBeenCalledBefore(
-      mockPrimaryWorksheet.getColumn
+    // Report Metadata sheet
+    expect(Cell.getValue(metadataSheet!, "A1")).toBe("Request Id");
+    expect(Cell.getValue(metadataSheet!, "B1")).toBe(testRequestId);
+    expect(Cell.getValue(metadataSheet!, "A2")).toBe("Request Timestamp");
+    expect(Cell.getValue(metadataSheet!, "B2")).toBe(
+      testReportMetadata.requestTimestamp.easternTZDate.toISOString()
     );
-    expect(mockPrimaryWorksheet.getColumn).toHaveBeenCalledExactlyOnceWith("col2");
-    expect(mockColumn.width).toEqual(30);
-  });
-
-  it("adds the request ID to the metadata worksheet", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockMetadataWorksheet.addRow).toHaveBeenNthCalledWith(1, ["Request Id", testRequestId]);
-  });
-
-  it("adds the request timestamp to the metadata worksheet as an ISO string", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockMetadataWorksheet.addRow).toHaveBeenCalledTimes(2);
-    expect(mockMetadataWorksheet.addRow).toHaveBeenNthCalledWith(2, [
-      "Request Timestamp",
-      testReportMetadata.requestTimestamp.easternTZDate.toISOString(),
-    ]);
-  });
-
-  it("bolds the metadata label column", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockMetadataWorksheet.getColumn).toHaveBeenCalledWith(1);
-    expect(mockMetadataLabelColumn.font).toEqual({ bold: true });
-  });
-
-  it("right-aligns the metadata value column", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockMetadataWorksheet.getColumn).toHaveBeenCalledWith(2);
-    expect(mockMetadataValueColumn.alignment).toEqual({ horizontal: "right" });
-  });
-
-  it("formats the timestamp cell as text so Excel does not coerce it", async () => {
-    await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockMetadataWorksheet.getRow).toHaveBeenCalledExactlyOnceWith(2);
-    expect(mockGetCell).toHaveBeenCalledExactlyOnceWith(2);
-    expect(mockTimestampCell.numFmt).toBe("@");
-  });
-
-  it("returns the written workbook buffer", async () => {
-    const result = await formatOnDemandReportInExcel(testReportType, testRows, testReportMetadata);
-
-    expect(mockWorkbook.xlsx.writeBuffer).toHaveBeenCalledExactlyOnceWith();
-    expect(result).toEqual(Buffer.from(mockWrittenBuffer));
+    expect(Cell.getNumFmt(metadataSheet!, "B2")).toBe("@");
+    expect(Cell.getFont(metadataSheet!, "A1")?.bold).toBe(true);
+    expect(Cell.getFont(metadataSheet!, "A2")?.bold).toBe(true);
+    expect(Cell.getAlignment(metadataSheet!, "B1")?.horizontal).toBe("right");
+    expect(Cell.getAlignment(metadataSheet!, "B2")?.horizontal).toBe("right");
   });
 });

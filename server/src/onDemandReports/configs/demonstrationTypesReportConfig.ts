@@ -46,18 +46,27 @@ const demonstrationTypesReportSchema = z
 const demonstrationTypesReportColumnHeaders = {
   state_territory: { columnName: "State/Territory" },
   demonstration_title: { columnName: "Demonstration Title" },
-  demonstration_number: { columnName: "Demonstration Number" },
-  chip_id: { columnName: "CHIP ID" },
+  demonstration_number: { columnName: "Demonstration Number", dataType: "text" },
+  chip_id: { columnName: "CHIP ID", dataType: "text" },
   status: { columnName: "Status" },
-  status_update_date: { columnName: "Status Update Date" },
-  demonstration_effective_date: { columnName: "Demonstration Effective Date" },
-  demonstration_expiration_date: { columnName: "Demonstration Expiration Date" },
+  status_update_date: { columnName: "Status Update Date", dataType: "date" },
+  demonstration_effective_date: { columnName: "Demonstration Effective Date", dataType: "date" },
+  demonstration_expiration_date: {
+    columnName: "Demonstration Expiration Date",
+    dataType: "date",
+  },
   primary_project_officer: { columnName: "Primary Project Officer" },
   primary_state_poc: { columnName: "Primary State POC" },
-  application_approval_date: { columnName: "Application Approval Date" },
+  application_approval_date: { columnName: "Application Approval Date", dataType: "date" },
   demonstration_type: { columnName: "Demonstration Type" },
-  demonstration_type_effective_date: { columnName: "Demonstration Type Effective Date" },
-  demonstration_type_expiration_date: { columnName: "Demonstration Type Expiration Date" },
+  demonstration_type_effective_date: {
+    columnName: "Demonstration Type Effective Date",
+    dataType: "date",
+  },
+  demonstration_type_expiration_date: {
+    columnName: "Demonstration Type Expiration Date",
+    dataType: "date",
+  },
 } satisfies OnDemandReportColumnConfiguration<DemonstrationTypesReportColumn>;
 
 export const demonstrationTypesReportConfiguration = {
