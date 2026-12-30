@@ -1,4 +1,4 @@
-import { GetQueueUrlCommand, SendMessageCommand, SQSClient } from "@aws-sdk/client-sqs";
+import { SendMessageCommand, SQSClient } from "@aws-sdk/client-sqs";
 import { PRIMARY_AWS_REGION } from "../constants";
 import { log } from "../log";
 
@@ -17,29 +17,12 @@ const sqsClient = new SQSClient({
   endpoint: process.env.AWS_ENDPOINT_URL,
 });
 
-let cachedQueueUrl: string | undefined;
-
-async function getQueueUrl(): Promise<string> {
-  const configuredQueueUrl = process.env.DOCUMENT_EXPORT_QUEUE_URL?.trim();
-  if (configuredQueueUrl) {
-    return configuredQueueUrl;
-  }
-  if (cachedQueueUrl) {
-    return cachedQueueUrl;
-  }
-
-  const queueName = process.env.DOCUMENT_EXPORT_QUEUE_NAME?.trim() || "document-export-queue";
-  const response = await sqsClient.send(new GetQueueUrlCommand({ QueueName: queueName }));
-  if (!response.QueueUrl) {
-    throw new Error(`Failed to resolve document export queue URL: ${queueName}`);
-  }
-
-  cachedQueueUrl = response.QueueUrl;
-  return cachedQueueUrl;
-}
-
 export async function enqueueDocumentExport(message: DocumentExportQueueMessage): Promise<string> {
-  const queueUrl = await getQueueUrl();
+  const queueUrl = process.env.DOCUMENT_EXPORT_QUEUE_URL;
+  if (!queueUrl) {
+    throw new Error("DOCUMENT_EXPORT_QUEUE_URL is not configured.");
+  }
+
   const response = await sqsClient.send(
     new SendMessageCommand({
       QueueUrl: queueUrl,

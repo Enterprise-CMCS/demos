@@ -1,4 +1,4 @@
-import { GetQueueUrlCommand, SendMessageCommand } from "@aws-sdk/client-sqs";
+import { SendMessageCommand } from "@aws-sdk/client-sqs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
@@ -32,7 +32,6 @@ describe("enqueueDocumentExport", () => {
     vi.resetModules();
     sendMock.mockReset();
     vi.stubEnv("DOCUMENT_EXPORT_QUEUE_URL", "https://sqs.example.com/document-export-queue");
-    vi.stubEnv("DOCUMENT_EXPORT_QUEUE_NAME", "");
   });
 
   afterEach(() => {
@@ -52,42 +51,28 @@ describe("enqueueDocumentExport", () => {
     });
   });
 
-  it.each(["", "custom-export-queue"])(
-    "resolves and caches the queue URL by name: %s",
-    async (queueName) => {
-      vi.stubEnv("DOCUMENT_EXPORT_QUEUE_URL", "");
-      vi.stubEnv("DOCUMENT_EXPORT_QUEUE_NAME", queueName);
-      sendMock
-        .mockResolvedValueOnce({ QueueUrl: "https://sqs.example.com/resolved" })
-        .mockResolvedValue({ MessageId: "message-1" });
-      const { enqueueDocumentExport } = await import("./documentExportQueue");
+  it("uses the current queue URL when the environment changes", async () => {
+    sendMock.mockResolvedValue({ MessageId: "message-1" });
+    const { enqueueDocumentExport } = await import("./documentExportQueue");
 
-      await enqueueDocumentExport(message);
-      await enqueueDocumentExport(message);
+    await enqueueDocumentExport(message);
+    vi.stubEnv("DOCUMENT_EXPORT_QUEUE_URL", "https://sqs.example.com/second");
+    await enqueueDocumentExport(message);
 
-      expect(sendMock).toHaveBeenCalledTimes(3);
-      expect(sendMock).toHaveBeenNthCalledWith(1, expect.any(GetQueueUrlCommand));
-      expect(sendMock.mock.calls[0][0].input).toEqual({
-        QueueName: queueName || "document-export-queue",
-      });
-      expect(sendMock.mock.calls[1][0].input.QueueUrl).toBe(
-        "https://sqs.example.com/resolved"
-      );
-      expect(sendMock.mock.calls[2][0].input.QueueUrl).toBe(
-        "https://sqs.example.com/resolved"
-      );
-    }
-  );
+    expect(sendMock.mock.calls[0][0].input.QueueUrl).toBe(
+      "https://sqs.example.com/document-export-queue"
+    );
+    expect(sendMock.mock.calls[1][0].input.QueueUrl).toBe("https://sqs.example.com/second");
+  });
 
-  it("fails explicitly if queue resolution returns no URL", async () => {
-    vi.stubEnv("DOCUMENT_EXPORT_QUEUE_URL", "");
-    sendMock.mockResolvedValue({});
+  it.each(["", undefined])("fails if the queue URL is not configured: %s", async (queueUrl) => {
+    vi.stubEnv("DOCUMENT_EXPORT_QUEUE_URL", queueUrl);
     const { enqueueDocumentExport } = await import("./documentExportQueue");
 
     await expect(enqueueDocumentExport(message)).rejects.toThrow(
-      "Failed to resolve document export queue URL"
+      "DOCUMENT_EXPORT_QUEUE_URL is not configured."
     );
-    expect(sendMock).toHaveBeenCalledOnce();
+    expect(sendMock).not.toHaveBeenCalled();
   });
 
   it("fails explicitly if SQS returns no message ID", async () => {
