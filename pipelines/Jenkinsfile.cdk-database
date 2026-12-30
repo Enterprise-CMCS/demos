@@ -9,13 +9,9 @@ pipeline {
   }
 
   options {
-    disableConcurrentBuilds(abortPrevious: false)
     skipDefaultCheckout(true)
   }
 
-  parameters {
-    choice(name: 'TARGET_ENVIRONMENT', choices: ['dev', 'test', 'impl', 'prod'], description: 'Target environment for deployment')
-  }
 
   stages {
     stage('Checkout') {

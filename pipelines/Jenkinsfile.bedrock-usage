@@ -11,10 +11,6 @@ pipeline {
         }
     }
 
-    triggers {
-      cron('H * * * *') // Run every hour
-    }
-
     options {
       disableConcurrentBuilds(abortPrevious: true)
       buildDiscarder(logRotator(

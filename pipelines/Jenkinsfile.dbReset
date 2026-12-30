@@ -9,10 +9,6 @@ pipeline {
     disableConcurrentBuilds()
   }
 
-  parameters {
-    choice(name: 'ENVIRONMENT', choices: ['dev', 'test', 'impl'], description: 'Select the environment')
-  }
-
   stages {
 
         stage('Reset / Reseed Database') {
