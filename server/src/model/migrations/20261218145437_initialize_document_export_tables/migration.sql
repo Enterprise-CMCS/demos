@@ -128,5 +128,5 @@ VALUES
 
 INSERT INTO demos_app.role_permission ("role_id", "grant_level_id", "permission_id")
 VALUES
-    ('Admin', 'System', 'Export Documents'),
+    ('Admin User', 'System', 'Export Documents'),
     ('CMS User', 'System', 'Export Documents');
