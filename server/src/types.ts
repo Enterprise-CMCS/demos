@@ -64,7 +64,7 @@ export type {
   Renewal,
   CreateRenewalInput,
   UpdateRenewalInput,
-} from "./model/renewal/extensionSchema.js";
+} from "./model/renewal/renewalSchema.js";
 
 export type {
   BudgetNeutralityValidationError,

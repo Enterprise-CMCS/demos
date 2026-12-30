@@ -1,3 +1,3 @@
-export { getExtension, getManyExtensions } from "./extensionData";
-export { validateCreateExtensionInput } from "./validateExtensionInputs";
-export { createExtension } from "./createExtension";
+export { getRenewal, getManyRenewals } from "./renewalData";
+export { validateCreateRenewalInput } from "./validateRenewalInputs";
+export { createRenewal } from "./createRenewal";

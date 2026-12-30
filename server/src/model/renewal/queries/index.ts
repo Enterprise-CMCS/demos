@@ -1,2 +1,2 @@
-export { selectExtension } from "./selectExtension";
-export { selectManyExtensions } from "./selectManyExtensions";
+export { selectRenewal } from "./selectRenewal";
+export { selectManyRenewals } from "./selectManyRenewals";

@@ -30,7 +30,7 @@ import {
   __updateDemonstration,
 } from "./model/demonstration/demonstrationResolvers.js";
 import { __updateAmendment } from "./model/amendment/amendmentResolvers.js";
-import { __updateExtension } from "./model/renewal/extensionResolvers.js";
+import { __updateRenewal } from "./model/renewal/renewalResolvers.js";
 import { __setApplicationDates } from "./model/applicationDate/applicationDateResolvers.js";
 import { GraphQLContext } from "./auth";
 import { getManyApplications } from "./model/application";
@@ -49,7 +49,7 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Deliverable, Prisma, Deliverable as PrismaDeliverable } from "@prisma/client";
 import { selectDeliverableExtension } from "./model/deliverableExtension/queries";
 import { createAmendment } from "./model/amendment";
-import { createExtension } from "./model/renewal";
+import { createRenewal } from "./model/renewal";
 import { formatDateToPlainDate } from "./dateUtilities";
 
 const DOCUMENTS_PER_APPLICATION = 15;
@@ -900,7 +900,7 @@ async function seedExtensions() {
       description: faker.lorem.sentence(),
       signatureLevelId: sampleFromArray([...EXTENSION_SIGNATURE_LEVELS, undefined], 1)[0],
     };
-    await createExtension(createInput);
+    await createRenewal(createInput);
   }
   const extensions = await getManyApplications("Renewal");
   for (const extension of extensions!) {
@@ -912,7 +912,7 @@ async function seedExtensions() {
       id: extension.id,
       input: updatePayload,
     };
-    await __updateExtension(undefined, updateInput);
+    await __updateRenewal(undefined, updateInput);
   }
 }
 

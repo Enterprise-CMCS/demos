@@ -13,7 +13,7 @@ import {
   RenewalSignatureLevel,
 } from "../../types.js";
 
-export const extensionSchema = gql`
+export const renewalSchema = gql`
   type Renewal {
     id: ID!
     demonstration: Demonstration!

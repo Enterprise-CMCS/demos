@@ -3,7 +3,7 @@ import { PrismaTransactionClient } from "../../prismaClient";
 import { getApplication } from "../application";
 import { checkDemonstrationStatus } from "../demonstration";
 
-export async function validateCreateExtensionInput(
+export async function validateCreateRenewalInput(
   input: { demonstrationId: string },
   tx: PrismaTransactionClient
 ): Promise<void> {

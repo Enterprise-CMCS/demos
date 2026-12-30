@@ -1,9 +1,9 @@
-import { Renewal as PrismaExtension, Prisma } from "@prisma/client";
+import { Renewal as PrismaRenewal, Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationFilter, ContextUser } from "../../auth";
 import { buildAuthorizationFilter as buildRealAuthorizationFilter } from "../../auth/buildAuthorizationFilter";
-import { getExtension, getManyExtensions } from "./extensionData";
-import { selectExtension, selectManyExtensions } from "./queries";
+import { getRenewal, getManyRenewals } from "./renewalData";
+import { selectRenewal, selectManyRenewals } from "./queries";
 import { log } from "../../log";
 
 vi.mock("../../auth", () => ({
@@ -17,11 +17,11 @@ vi.mock("../../log", () => ({
 }));
 
 vi.mock("./queries", () => ({
-  selectExtension: vi.fn(),
-  selectManyExtensions: vi.fn(),
+  selectRenewal: vi.fn(),
+  selectManyRenewals: vi.fn(),
 }));
 
-describe("extensionData", () => {
+describe("renewalData", () => {
   const user: ContextUser = {
     id: "user-1",
     cognitoSubject: "sub-1",
@@ -30,7 +30,7 @@ describe("extensionData", () => {
   };
 
   const where: Prisma.RenewalWhereInput = {
-    id: "extension-1",
+    id: "renewal-1",
   };
 
   const authorizedWhereClause: Prisma.RenewalWhereInput = {
@@ -52,90 +52,90 @@ describe("extensionData", () => {
     vi.clearAllMocks();
   });
 
-  describe("getExtension", () => {
+  describe("getRenewal", () => {
     it("throws not found error when authorization filter returns null", async () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(null);
-      vi.mocked(selectExtension).mockResolvedValueOnce(null);
+      vi.mocked(selectRenewal).mockResolvedValueOnce(null);
 
-      await expect(getExtension(where, user)).rejects.toThrow(
+      await expect(getRenewal(where, user)).rejects.toThrow(
         "Requested Renewal not found or User does not have Permission to view it."
       );
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
-      expect(selectExtension).toHaveBeenCalledExactlyOnceWith(where, undefined);
+      expect(selectRenewal).toHaveBeenCalledExactlyOnceWith(where, undefined);
     });
 
-    it("throws not found error when extension is not found even if auth filter is applied", async () => {
+    it("throws not found error when renewal is not found even if auth filter is applied", async () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
-      vi.mocked(selectExtension).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+      vi.mocked(selectRenewal).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
 
-      await expect(getExtension(where, user)).rejects.toThrow(
+      await expect(getRenewal(where, user)).rejects.toThrow(
         "Requested Renewal not found or User does not have Permission to view it."
       );
 
       expect(buildAuthorizationFilter).toHaveBeenCalledExactlyOnceWith(user, expect.any(Function));
 
-      expect(selectExtension).toHaveBeenNthCalledWith(
+      expect(selectRenewal).toHaveBeenNthCalledWith(
         1,
         {
           AND: [where, authFilter],
         },
         undefined
       );
-      expect(selectExtension).toHaveBeenNthCalledWith(2, where, undefined);
+      expect(selectRenewal).toHaveBeenNthCalledWith(2, where, undefined);
     });
 
-    it("logs a warning and throws not found error when extension is found but user does not have permission to view it", async () => {
-      const extension = { id: "extension-1" } as PrismaExtension;
+    it("logs a warning and throws not found error when renewal is found but user does not have permission to view it", async () => {
+      const renewal = { id: "renewal-1" } as PrismaRenewal;
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
-      vi.mocked(selectExtension).mockResolvedValueOnce(null).mockResolvedValueOnce(extension);
+      vi.mocked(selectRenewal).mockResolvedValueOnce(null).mockResolvedValueOnce(renewal);
 
-      await expect(getExtension(where, user)).rejects.toThrow(
+      await expect(getRenewal(where, user)).rejects.toThrow(
         "Requested Renewal not found or User does not have Permission to view it."
       );
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(buildAuthorizationFilter).toHaveBeenCalledWith(user, expect.any(Function));
-      expect(selectExtension).toHaveBeenNthCalledWith(
+      expect(selectRenewal).toHaveBeenNthCalledWith(
         1,
         {
           AND: [where, authFilter],
         },
         undefined
       );
-      expect(selectExtension).toHaveBeenNthCalledWith(2, where, undefined);
+      expect(selectRenewal).toHaveBeenNthCalledWith(2, where, undefined);
       expect(log.warn).toHaveBeenCalledExactlyOnceWith(
-        `User ${user.id} attempted to access Renewal ${extension.id} without sufficient permissions.`
+        `User ${user.id} attempted to access Renewal ${renewal.id} without sufficient permissions.`
       );
     });
 
-    it("returns the extension when found and user has permission to view it", async () => {
-      const extension = { id: "extension-1" } as PrismaExtension;
+    it("returns the renewal when found and user has permission to view it", async () => {
+      const renewal = { id: "renewal-1" } as PrismaRenewal;
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
-      vi.mocked(selectExtension).mockResolvedValueOnce(extension);
+      vi.mocked(selectRenewal).mockResolvedValueOnce(renewal);
 
-      const result = await getExtension(where, user);
+      const result = await getRenewal(where, user);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(buildAuthorizationFilter).toHaveBeenCalledWith(user, expect.any(Function));
-      expect(selectExtension).toHaveBeenCalledExactlyOnceWith(
+      expect(selectRenewal).toHaveBeenCalledExactlyOnceWith(
         {
           AND: [where, authFilter],
         },
         undefined
       );
-      expect(result).toBe(extension);
+      expect(result).toBe(renewal);
     });
 
-    it("passes transaction client to selectExtension if provided", async () => {
+    it("passes transaction client to selectRenewal if provided", async () => {
       const mockTransactionClient = {} as any;
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
-      const extension = { id: "extension-1" } as PrismaExtension;
-      vi.mocked(selectExtension).mockResolvedValueOnce(extension);
+      const renewal = { id: "renewal-1" } as PrismaRenewal;
+      vi.mocked(selectRenewal).mockResolvedValueOnce(renewal);
 
-      await getExtension(where, user, mockTransactionClient);
+      await getRenewal(where, user, mockTransactionClient);
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
-      expect(selectExtension).toHaveBeenCalledExactlyOnceWith(
+      expect(selectRenewal).toHaveBeenCalledExactlyOnceWith(
         {
           AND: [where, authFilter],
         },
@@ -144,14 +144,14 @@ describe("extensionData", () => {
     });
   });
 
-  describe("getManyExtensions", () => {
+  describe("getManyRenewals", () => {
     it("uses the renamed all-renewals permission for unrestricted access", async () => {
       vi.mocked(buildAuthorizationFilter).mockImplementation(buildRealAuthorizationFilter);
-      vi.mocked(selectManyExtensions).mockResolvedValueOnce([]);
+      vi.mocked(selectManyRenewals).mockResolvedValueOnce([]);
 
-      await getManyExtensions(where, { ...user, permissions: ["View All Renewals"] });
+      await getManyRenewals(where, { ...user, permissions: ["View All Renewals"] });
 
-      expect(selectManyExtensions).toHaveBeenCalledExactlyOnceWith(
+      expect(selectManyRenewals).toHaveBeenCalledExactlyOnceWith(
         { AND: [where, { OR: [{ NOT: { id: { in: [] } } }] }] },
         undefined
       );
@@ -159,11 +159,11 @@ describe("extensionData", () => {
 
     it("limits the renamed assigned-renewals permission to the user's demonstrations", async () => {
       vi.mocked(buildAuthorizationFilter).mockImplementation(buildRealAuthorizationFilter);
-      vi.mocked(selectManyExtensions).mockResolvedValueOnce([]);
+      vi.mocked(selectManyRenewals).mockResolvedValueOnce([]);
 
-      await getManyExtensions(where, user);
+      await getManyRenewals(where, user);
 
-      expect(selectManyExtensions).toHaveBeenCalledExactlyOnceWith(
+      expect(selectManyRenewals).toHaveBeenCalledExactlyOnceWith(
         { AND: [where, { OR: [authorizedWhereClause] }] },
         undefined
       );
@@ -172,45 +172,45 @@ describe("extensionData", () => {
     it("does not query renewals when the user has no renewal permission", async () => {
       vi.mocked(buildAuthorizationFilter).mockImplementation(buildRealAuthorizationFilter);
 
-      await expect(getManyExtensions(where, { ...user, permissions: [] })).resolves.toEqual([]);
-      expect(selectManyExtensions).not.toHaveBeenCalled();
+      await expect(getManyRenewals(where, { ...user, permissions: [] })).resolves.toEqual([]);
+      expect(selectManyRenewals).not.toHaveBeenCalled();
     });
 
     it("returns an empty array when authorization filter returns null", async () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(null);
 
-      const result = await getManyExtensions(where, user);
+      const result = await getManyRenewals(where, user);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
-      expect(selectManyExtensions).not.toHaveBeenCalled();
+      expect(selectManyRenewals).not.toHaveBeenCalled();
       expect(result).toEqual([]);
     });
 
-    it("queries for many extensions with the authorization filter applied", async () => {
-      const extensions = [{ id: "extension-1" }, { id: "extension-2" }] as PrismaExtension[];
+    it("queries for many renewals with the authorization filter applied", async () => {
+      const renewals = [{ id: "renewal-1" }, { id: "renewal-2" }] as PrismaRenewal[];
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
-      vi.mocked(selectManyExtensions).mockResolvedValueOnce(extensions);
+      vi.mocked(selectManyRenewals).mockResolvedValueOnce(renewals);
 
-      const result = await getManyExtensions(where, user);
+      const result = await getManyRenewals(where, user);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(buildAuthorizationFilter).toHaveBeenCalledWith(user, expect.any(Function));
-      expect(selectManyExtensions).toHaveBeenCalledExactlyOnceWith(
+      expect(selectManyRenewals).toHaveBeenCalledExactlyOnceWith(
         {
           AND: [where, authFilter],
         },
         undefined
       );
-      expect(result).toBe(extensions);
+      expect(result).toBe(renewals);
     });
 
-    it("passes transaction client to selectManyExtensions if provided", async () => {
+    it("passes transaction client to selectManyRenewals if provided", async () => {
       const mockTransactionClient = {} as any;
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
 
-      await getManyExtensions(where, user, mockTransactionClient);
+      await getManyRenewals(where, user, mockTransactionClient);
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
-      expect(selectManyExtensions).toHaveBeenCalledExactlyOnceWith(
+      expect(selectManyRenewals).toHaveBeenCalledExactlyOnceWith(
         {
           AND: [where, authFilter],
         },

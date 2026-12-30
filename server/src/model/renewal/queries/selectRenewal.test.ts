@@ -1,13 +1,13 @@
-import { Renewal as PrismaExtension } from "@prisma/client";
+import { Renewal as PrismaRenewal } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../../prismaClient";
-import { selectExtension } from "./selectExtension";
+import { selectRenewal } from "./selectRenewal";
 
 vi.mock("../../../prismaClient", () => ({
   prisma: vi.fn(),
 }));
 
-describe("selectExtension", () => {
+describe("selectRenewal", () => {
   const regularMocks = {
     renewal: {
       findAtMostOne: vi.fn(),
@@ -29,12 +29,12 @@ describe("selectExtension", () => {
     },
   } as any;
 
-  const testExtensionId = "extension-1";
+  const testRenewalId = "renewal-1";
   const where = {
-    id: testExtensionId,
+    id: testRenewalId,
   };
   const expectedCall = {
-    where: { id: testExtensionId },
+    where: { id: testRenewalId },
   };
 
   beforeEach(() => {
@@ -42,31 +42,31 @@ describe("selectExtension", () => {
     vi.mocked(prisma).mockReturnValue(mockPrismaClient as never);
   });
 
-  it("should get extension from the database directly if no transaction is given", async () => {
-    await selectExtension(where);
+  it("should get renewal from the database directly if no transaction is given", async () => {
+    await selectRenewal(where);
     expect(regularMocks.renewal.findAtMostOne).toHaveBeenCalledExactlyOnceWith(expectedCall);
     expect(transactionMocks.renewal.findAtMostOne).not.toHaveBeenCalled();
   });
 
-  it("should get extension via a transaction if one is given", async () => {
-    await selectExtension(where, mockTransaction);
+  it("should get renewal via a transaction if one is given", async () => {
+    await selectRenewal(where, mockTransaction);
     expect(regularMocks.renewal.findAtMostOne).not.toHaveBeenCalled();
     expect(transactionMocks.renewal.findAtMostOne).toHaveBeenCalledExactlyOnceWith(expectedCall);
   });
 
-  it("returns null when no extension is found", async () => {
+  it("returns null when no renewal is found", async () => {
     regularMocks.renewal.findAtMostOne.mockResolvedValueOnce(null);
-    const result = await selectExtension(where);
+    const result = await selectRenewal(where);
     expect(regularMocks.renewal.findAtMostOne).toHaveBeenCalledExactlyOnceWith(expectedCall);
     expect(result).toBeNull();
   });
 
-  it("returns extension that is found", async () => {
-    const extension = { id: testExtensionId } as PrismaExtension;
-    regularMocks.renewal.findAtMostOne.mockResolvedValueOnce(extension);
+  it("returns renewal that is found", async () => {
+    const renewal = { id: testRenewalId } as PrismaRenewal;
+    regularMocks.renewal.findAtMostOne.mockResolvedValueOnce(renewal);
 
-    const result = await selectExtension(where);
+    const result = await selectRenewal(where);
     expect(regularMocks.renewal.findAtMostOne).toHaveBeenCalledExactlyOnceWith(expectedCall);
-    expect(result).toBe(extension);
+    expect(result).toBe(renewal);
   });
 });

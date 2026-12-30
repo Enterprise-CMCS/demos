@@ -4,7 +4,7 @@ import { ApplicationType } from "../../../types";
 import {
   Demonstration as PrismaDemonstration,
   Amendment as PrismaAmendment,
-  Renewal as PrismaExtension,
+  Renewal as PrismaRenewal,
 } from "@prisma/client";
 import { PrismaApplication } from "..";
 
@@ -21,7 +21,7 @@ export async function getApplication(
 export async function getApplication(
   applicationId: string,
   options: { applicationTypeId: "Renewal"; tx?: PrismaTransactionClient }
-): Promise<PrismaExtension>;
+): Promise<PrismaRenewal>;
 
 export async function getApplication(
   applicationId: string,

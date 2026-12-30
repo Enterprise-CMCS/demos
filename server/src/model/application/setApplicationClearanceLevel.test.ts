@@ -4,7 +4,7 @@ import { ApplicationType, ClearanceLevel } from "../../types";
 import {
   Demonstration as PrismaDemonstration,
   Amendment as PrismaAmendment,
-  Renewal as PrismaExtension,
+  Renewal as PrismaRenewal,
 } from "@prisma/client";
 
 // Mock imports
@@ -70,7 +70,7 @@ describe("setApplicationClearanceLevel", () => {
     id: testApplicationId,
     applicationTypeId: "Amendment" satisfies ApplicationType,
   };
-  const mockExtension = {
+  const mockRenewal = {
     id: testApplicationId,
     applicationTypeId: "Renewal" satisfies ApplicationType,
   };
@@ -130,7 +130,7 @@ describe("setApplicationClearanceLevel", () => {
   });
 
   it("should update clearance level for an extension", async () => {
-    vi.mocked(getApplication).mockResolvedValueOnce(mockExtension as PrismaExtension);
+    vi.mocked(getApplication).mockResolvedValueOnce(mockRenewal as PrismaRenewal);
     vi.mocked(getFinishedApplicationPhaseIds).mockResolvedValueOnce([]);
     const input = {
       applicationId: testApplicationId,
@@ -190,7 +190,7 @@ describe("setApplicationClearanceLevel", () => {
   });
 
   it("should prevent clearance level update when Review phase is finished", async () => {
-    vi.mocked(getApplication).mockResolvedValueOnce(mockExtension as PrismaExtension);
+    vi.mocked(getApplication).mockResolvedValueOnce(mockRenewal as PrismaRenewal);
     vi.mocked(getFinishedApplicationPhaseIds).mockResolvedValue(["Application Intake", "Review"]);
 
     const input = {
@@ -207,7 +207,7 @@ describe("setApplicationClearanceLevel", () => {
   });
 
   it("should allow clearance level update when Review phase is not finished", async () => {
-    vi.mocked(getApplication).mockResolvedValueOnce(mockExtension as PrismaExtension);
+    vi.mocked(getApplication).mockResolvedValueOnce(mockRenewal as PrismaRenewal);
     vi.mocked(getFinishedApplicationPhaseIds).mockResolvedValue([
       "Application Intake",
       "SDG Preparation",
