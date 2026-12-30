@@ -4,7 +4,6 @@ import {
   Document as PrismaDocument,
   ApplicationPhase as PrismaApplicationPhase,
 } from "@prisma/client";
-import { prisma } from "../../prismaClient";
 import {
   ApplicationStatus,
   ClearanceLevel,
@@ -16,52 +15,14 @@ import {
   UiPathResultStatus,
   UpdateAmendmentInput,
 } from "../../types";
-import { checkOptionalNotNullFields } from "../../errors/checkOptionalNotNullFields";
-import { handlePrismaError } from "../../errors/handlePrismaError";
-import { parseAndValidateEffectiveAndExpirationDates } from "../applicationDate";
-import { deleteApplication } from "../application";
 import { getDemonstration } from "../demonstration";
 import { GraphQLContext } from "../../auth";
-import { getAmendment } from "./amendmentData";
 import { getManyDocuments } from "../document";
 import { selectManyApplicationTagAssignments } from "../applicationTagAssignment/queries";
 import { selectManyApplicationTagSuggestions } from "../applicationTagSuggestion/queries";
 import { selectManyApplicationPhases } from "../applicationPhase/queries";
-import { createAmendment } from ".";
+import { createAmendment, deleteAmendment, getAmendment, updateAmendment } from ".";
 import { formatDateToPlainDate } from "../../dateUtilities";
-
-export async function __updateAmendment(
-  parent: unknown,
-  { id, input }: { id: string; input: UpdateAmendmentInput }
-): Promise<PrismaAmendment> {
-  const { effectiveDate } = parseAndValidateEffectiveAndExpirationDates(input);
-  checkOptionalNotNullFields(["demonstrationId", "name"], input);
-  try {
-    return await prisma().amendment.update({
-      where: {
-        id: id,
-      },
-      data: {
-        demonstrationId: input.demonstrationId,
-        name: input.name,
-        description: input.description,
-        effectiveDate: effectiveDate,
-        signatureLevelId: input.signatureLevel,
-      },
-    });
-  } catch (error) {
-    handlePrismaError(error);
-  }
-}
-
-export async function deleteAmendment(
-  parent: unknown,
-  { id }: { id: string }
-): Promise<PrismaAmendment> {
-  return await prisma().$transaction(async (tx) => {
-    return await deleteApplication(id, "Amendment", tx);
-  });
-}
 
 export const amendmentResolvers = {
   Query: {
@@ -73,15 +34,27 @@ export const amendmentResolvers = {
   },
 
   Mutation: {
-    createAmendment: (parent: unknown, args: { input: CreateAmendmentInput }) =>
-      createAmendment({
-        demonstrationId: args.input.demonstrationId,
-        name: args.input.name,
-        description: args.input.description,
-        signatureLevelId: args.input.signatureLevel,
-      }),
-    updateAmendment: __updateAmendment,
-    deleteAmendment: deleteAmendment,
+    createAmendment: (
+      parent: unknown,
+      args: { input: CreateAmendmentInput },
+      context: GraphQLContext
+    ) =>
+      createAmendment(
+        {
+          demonstrationId: args.input.demonstrationId,
+          name: args.input.name,
+          description: args.input.description,
+          signatureLevelId: args.input.signatureLevel,
+        },
+        context.user
+      ),
+    updateAmendment: (
+      parent: unknown,
+      args: { id: string; input: UpdateAmendmentInput },
+      context: GraphQLContext
+    ) => updateAmendment(args.id, args.input, context.user),
+    deleteAmendment: (parent: unknown, args: { id: string }, context: GraphQLContext) =>
+      deleteAmendment(args.id, context.user),
   },
 
   Amendment: {

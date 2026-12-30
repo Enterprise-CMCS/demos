@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { __updateAmendment, deleteAmendment, amendmentResolvers } from "./amendmentResolvers";
+import { amendmentResolvers } from "./amendmentResolvers";
 import {
   ApplicationStatus,
   ClearanceLevel,
@@ -12,39 +12,17 @@ import {
   ApplicationTagSuggestion as PrismaApplicationTagSuggestion,
   Amendment as PrismaAmendment,
 } from "@prisma/client";
-import { TZDate } from "@date-fns/tz";
 
 // Mock imports
-import { prisma } from "../../prismaClient";
-import { deleteApplication } from "../application";
-import { checkOptionalNotNullFields } from "../../errors/checkOptionalNotNullFields";
-import { handlePrismaError } from "../../errors/handlePrismaError";
-import {
-  checkInputDateIsStartOfDay,
-  checkInputDateIsEndOfDay,
-} from "../applicationDate/checkInputDateFunctions";
-import {
-  EasternTZDate,
-  formatDateToPlainDate,
-  parseLocalDateToEasternTZDate,
-} from "../../dateUtilities";
+import { formatDateToPlainDate } from "../../dateUtilities";
 import { ContextUser, GraphQLContext } from "../../auth";
 import { getDemonstration } from "../demonstration";
-import { getAmendment } from "./amendmentData";
 import { getManyDocuments } from "../document";
 import { selectManyApplicationTagAssignments } from "../applicationTagAssignment/queries";
 import { ApplicationTagAssignmentQueryResult } from "../applicationTagAssignment/queries";
 import { selectManyApplicationTagSuggestions } from "../applicationTagSuggestion/queries";
 import { selectManyApplicationPhases } from "../applicationPhase/queries";
-import { createAmendment } from ".";
-
-vi.mock("../../prismaClient", () => ({
-  prisma: vi.fn(),
-}));
-
-vi.mock("./amendmentData", () => ({
-  getAmendment: vi.fn(),
-}));
+import { createAmendment, deleteAmendment, getAmendment, updateAmendment } from ".";
 
 vi.mock("../document", () => ({
   getManyDocuments: vi.fn(),
@@ -66,63 +44,26 @@ vi.mock("../applicationTagSuggestion/queries", () => ({
   selectManyApplicationTagSuggestions: vi.fn(),
 }));
 
-vi.mock("../application", () => ({
-  getApplication: vi.fn(),
-  getManyApplications: vi.fn(),
-  deleteApplication: vi.fn(),
-}));
-
-vi.mock("../../errors/checkOptionalNotNullFields", () => ({
-  checkOptionalNotNullFields: vi.fn(),
-}));
-
 vi.mock(".", () => ({
+  getAmendment: vi.fn(),
   createAmendment: vi.fn(),
-}));
-
-const testHandlePrismaError = new Error("Test handlePrismaError!");
-vi.mock("../../errors/handlePrismaError", () => ({
-  handlePrismaError: vi.fn(() => {
-    throw testHandlePrismaError;
-  }),
-}));
-
-vi.mock("../applicationDate/checkInputDateFunctions", () => ({
-  checkInputDateIsStartOfDay: vi.fn(),
-  checkInputDateIsEndOfDay: vi.fn(),
+  updateAmendment: vi.fn(),
+  deleteAmendment: vi.fn(),
 }));
 
 vi.mock("../../dateUtilities", () => ({
-  parseLocalDateToEasternTZDate: vi.fn(),
   formatDateToPlainDate: vi.fn(),
 }));
 
 describe("amendmentResolvers", () => {
-  const regularMocks = {
-    amendment: {
-      update: vi.fn(),
-    },
-  };
-
-  const mockTransaction = {};
-  const mockPrismaClient = {
-    $transaction: vi.fn((callback) => callback(mockTransaction)),
-    amendment: {
-      update: regularMocks.amendment.update,
-    },
-  };
   const mockUser: Partial<ContextUser> = {};
   const mockContext: Partial<GraphQLContext> = {
     user: mockUser as ContextUser,
   };
   const testAmendmentId = "8167c039-9c08-4203-b7d2-9e35ec156993";
-  const testAmendmentDescription = "A description of an amendment";
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(prisma).mockReturnValue(mockPrismaClient as any);
-    // Note: this line is necessary because resetAllMocks() clears the implementation each time
-    mockPrismaClient.$transaction.mockImplementation((callback) => callback(mockTransaction));
   });
 
   describe("Query.amendment", () => {
@@ -307,134 +248,53 @@ describe("amendmentResolvers", () => {
         },
       };
 
-      await amendmentResolvers.Mutation.createAmendment({}, testInput);
-      expect(createAmendment).toHaveBeenCalledExactlyOnceWith({
-        demonstrationId: testDemonstrationId,
-        name: testName,
-        description: testDescription,
-        signatureLevelId: testSignatureLevel,
-      });
+      await amendmentResolvers.Mutation.createAmendment(
+        {},
+        testInput,
+        mockContext as GraphQLContext
+      );
+      expect(createAmendment).toHaveBeenCalledExactlyOnceWith(
+        {
+          demonstrationId: testDemonstrationId,
+          name: testName,
+          description: testDescription,
+          signatureLevelId: testSignatureLevel,
+        },
+        mockUser
+      );
     });
   });
 
-  describe("__updateAmendment", () => {
-    const testInput: { id: string; input: UpdateAmendmentInput } = {
-      id: testAmendmentId,
-      input: {
-        description: testAmendmentDescription,
-      },
-    };
-    const expectedCheckOptionalNotNullFieldList = ["demonstrationId", "name"];
-    const testEasternTZDate: EasternTZDate = {
-      isEasternTZDate: true,
-      easternTZDate: new TZDate(2025, 1, 1, 0, 0, 0, 0, "America/New_York"),
-    };
-    const testPlainDate = "2025-01-01";
+  describe("Mutation.updateAmendment", () => {
+    it("delegates to updateAmendment with the ID, input and user", async () => {
+      const testInput: UpdateAmendmentInput = { name: "A new name" };
+      const updatedAmendment = { id: testAmendmentId } as PrismaAmendment;
+      vi.mocked(updateAmendment).mockResolvedValueOnce(updatedAmendment);
 
-    it("should call update on the amendment", async () => {
-      const expectedCall = {
-        where: {
-          id: testAmendmentId,
-        },
-        data: {
-          description: testAmendmentDescription,
-        },
-      };
-
-      await __updateAmendment(undefined, testInput);
-
-      expect(regularMocks.amendment.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
-      expect(checkOptionalNotNullFields).toHaveBeenCalledExactlyOnceWith(
-        expectedCheckOptionalNotNullFieldList,
-        testInput.input
-      );
-      expect(handlePrismaError).not.toHaveBeenCalled();
-    });
-
-    it("should not parse or check input dates if they don't exist", async () => {
-      await __updateAmendment(undefined, testInput);
-
-      expect(parseLocalDateToEasternTZDate).not.toHaveBeenCalled();
-      expect(checkInputDateIsStartOfDay).not.toHaveBeenCalled();
-      expect(checkInputDateIsEndOfDay).not.toHaveBeenCalled();
-    });
-
-    it("should not parse or check input dates if they are null, but should pass them through", async () => {
-      const testInput: { id: string; input: UpdateAmendmentInput } = {
-        id: testAmendmentId,
-        input: {
-          name: testAmendmentDescription,
-          effectivePlainDate: null,
-        },
-      };
-      const expectedCall = {
-        where: {
-          id: testAmendmentId,
-        },
-        data: {
-          name: testAmendmentDescription,
-          effectiveDate: null,
-        },
-      };
-
-      await __updateAmendment(undefined, testInput);
-      expect(checkOptionalNotNullFields).toHaveBeenCalledExactlyOnceWith(
-        expectedCheckOptionalNotNullFieldList,
-        testInput.input
-      );
-      expect(regularMocks.amendment.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
-      expect(parseLocalDateToEasternTZDate).not.toHaveBeenCalled();
-      expect(checkInputDateIsStartOfDay).not.toHaveBeenCalled();
-      expect(checkInputDateIsEndOfDay).not.toHaveBeenCalled();
-      expect(handlePrismaError).not.toHaveBeenCalled();
-    });
-
-    it("should parse and check effective date if it is provided", async () => {
-      const testInput: { id: string; input: UpdateAmendmentInput } = {
-        id: testAmendmentId,
-        input: {
-          effectivePlainDate: testPlainDate,
-        },
-      };
-      vi.mocked(parseLocalDateToEasternTZDate).mockReturnValueOnce(testEasternTZDate);
-
-      await __updateAmendment(undefined, testInput);
-
-      expect(parseLocalDateToEasternTZDate).toHaveBeenCalledExactlyOnceWith(
-        testPlainDate,
-        "Start of Day"
-      );
-      expect(checkInputDateIsStartOfDay).toHaveBeenCalledExactlyOnceWith(
-        "effectiveDate",
-        testEasternTZDate
-      );
-      expect(checkInputDateIsEndOfDay).not.toHaveBeenCalled();
-    });
-
-    it("should properly handle an error if it occurs", async () => {
-      const testError = new Error("Database connection failed");
-      regularMocks.amendment.update.mockRejectedValueOnce(testError);
-
-      await expect(__updateAmendment(undefined, testInput)).rejects.toThrowError(
-        testHandlePrismaError
+      const result = await amendmentResolvers.Mutation.updateAmendment(
+        undefined,
+        { id: testAmendmentId, input: testInput },
+        mockContext as GraphQLContext
       );
 
-      expect(handlePrismaError).toHaveBeenCalledExactlyOnceWith(testError);
+      expect(updateAmendment).toHaveBeenCalledExactlyOnceWith(testAmendmentId, testInput, mockUser);
+      expect(result).toBe(updatedAmendment);
     });
   });
 
-  describe("deleteAmendment", () => {
-    const testInput = {
-      id: testAmendmentId,
-    };
+  describe("Mutation.deleteAmendment", () => {
+    it("delegates to deleteAmendment with the ID and user", async () => {
+      const deletedAmendment = { id: testAmendmentId } as PrismaAmendment;
+      vi.mocked(deleteAmendment).mockResolvedValueOnce(deletedAmendment);
 
-    it("should call the delete function on the correct ID", async () => {
-      await deleteAmendment(undefined, testInput);
-      expect(deleteApplication).toHaveBeenCalledExactlyOnceWith(
-        testAmendmentId,
-        "Amendment",
-        mockTransaction
+      const result = await amendmentResolvers.Mutation.deleteAmendment(
+        undefined,
+        { id: testAmendmentId },
+        mockContext as GraphQLContext
       );
+
+      expect(deleteAmendment).toHaveBeenCalledExactlyOnceWith(testAmendmentId, mockUser);
+      expect(result).toBe(deletedAmendment);
     });
   });
 });

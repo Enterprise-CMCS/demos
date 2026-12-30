@@ -5,21 +5,18 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ApplicationStatus } from "../../types";
 import { Demonstration as PrismaDemonstration } from "@prisma/client";
 import { GraphQLError } from "graphql";
+import { ContextUser } from "../../auth";
 
 // Functions under test
 import { validateCreateAmendmentInput } from "./validateAmendmentInputs";
 
 // Mock imports
-vi.mock("../application", () => ({
-  getApplication: vi.fn(),
-}));
-
 vi.mock("../demonstration", () => ({
   checkDemonstrationStatus: vi.fn(),
+  getDemonstration: vi.fn(),
 }));
 
-import { getApplication } from "../application";
-import { checkDemonstrationStatus } from "../demonstration";
+import { checkDemonstrationStatus, getDemonstration } from "../demonstration";
 
 describe("validateAmendmentInputs", () => {
   const mockDemonstration: Partial<PrismaDemonstration> = {
@@ -27,6 +24,7 @@ describe("validateAmendmentInputs", () => {
     statusId: "Approved" satisfies ApplicationStatus,
   };
 
+  const mockUser = {} as ContextUser;
   const mockTransaction: any = "Test!";
 
   describe("validateCreateAmendmentInput", () => {
@@ -36,26 +34,37 @@ describe("validateAmendmentInputs", () => {
 
     beforeEach(() => {
       vi.resetAllMocks();
-      vi.mocked(getApplication).mockResolvedValue(mockDemonstration as PrismaDemonstration);
+      vi.mocked(getDemonstration).mockResolvedValue(mockDemonstration as PrismaDemonstration);
     });
 
     it("should not throw if none of the rules are violated", async () => {
       // Note: don't need to set returns to undefined, as this is what vi.fn() does already
       await expect(
-        validateCreateAmendmentInput(testInput, mockTransaction)
+        validateCreateAmendmentInput(testInput, mockUser, mockTransaction)
       ).resolves.toBeUndefined();
     });
 
-    it("should get the demonstration info", async () => {
-      await validateCreateAmendmentInput(testInput, mockTransaction);
-      expect(getApplication).toHaveBeenCalledExactlyOnceWith(testInput.demonstrationId, {
-        applicationTypeId: "Demonstration",
-        tx: mockTransaction,
-      });
+    it("should load the demonstration through the data layer as the given user", async () => {
+      await validateCreateAmendmentInput(testInput, mockUser, mockTransaction);
+      expect(getDemonstration).toHaveBeenCalledExactlyOnceWith(
+        { id: testInput.demonstrationId },
+        mockUser,
+        mockTransaction
+      );
     });
 
-    it("should call the checking functions, using the results of the queries if appropriate", async () => {
-      await validateCreateAmendmentInput(testInput, mockTransaction);
+    it("should not check any rules if the user cannot access the demonstration", async () => {
+      const accessError = new Error("Demonstration not accessible");
+      vi.mocked(getDemonstration).mockRejectedValueOnce(accessError);
+
+      await expect(
+        validateCreateAmendmentInput(testInput, mockUser, mockTransaction)
+      ).rejects.toThrow(accessError);
+      expect(checkDemonstrationStatus).not.toHaveBeenCalled();
+    });
+
+    it("should call the checking functions with the demonstration it found", async () => {
+      await validateCreateAmendmentInput(testInput, mockUser, mockTransaction);
       expect(checkDemonstrationStatus).toHaveBeenCalledExactlyOnceWith(
         mockDemonstration,
         "amendment"
@@ -66,24 +75,7 @@ describe("validateAmendmentInputs", () => {
       vi.mocked(checkDemonstrationStatus).mockReturnValue("The demo status check failed");
 
       try {
-        await validateCreateAmendmentInput(testInput, mockTransaction);
-        throw new Error("Expected validateCreateAmendmentInput to throw, but it did not.");
-      } catch (e) {
-        expect(e).toBeInstanceOf(GraphQLError);
-        const error = e as GraphQLError;
-        expect(error.message).toBe(
-          "One or more validation checks for createAmendment have failed."
-        );
-        expect(error.extensions.code).toBe("CREATE_AMENDMENT_VALIDATION_FAILED");
-        expect(error.extensions.originalMessages).toStrictEqual(["The demo status check failed"]);
-      }
-    });
-
-    it("should combine all errors into one object", async () => {
-      vi.mocked(checkDemonstrationStatus).mockReturnValue("The demo status check failed");
-
-      try {
-        await validateCreateAmendmentInput(testInput, mockTransaction);
+        await validateCreateAmendmentInput(testInput, mockUser, mockTransaction);
         throw new Error("Expected validateCreateAmendmentInput to throw, but it did not.");
       } catch (e) {
         expect(e).toBeInstanceOf(GraphQLError);
