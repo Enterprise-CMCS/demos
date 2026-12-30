@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -345,6 +345,23 @@ describe("data-fix disposable PostgreSQL integration", () => {
   const writePair = (forwardBody: string, reverseBody = body(scope.applicationId, false)) =>
     writeFixPair(temporaryDirectory, scope, requiredMigration, forwardBody, reverseBody);
 
+  const generateIntegrationPair = (sql: string, slugPrefix: string, expectedRows: number) =>
+    generateDataFix({
+      sql,
+      meta: {
+        ticket: TICKET,
+        slug: `${slugPrefix}_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`,
+        datePrefix: "20261203",
+        author: "synthetic-integration-author",
+        dataOwner: "synthetic-integration-owner",
+        environments: "dev",
+        source: `local synthetic ${slugPrefix} integration test`,
+        expectedRows,
+        requiresMigration: requiredMigration,
+      },
+      outDir: temporaryDirectory,
+    });
+
   test("dry-runs, concurrently applies, retries, and reverses one persisted fix", async () => {
     const barrierId = Number.parseInt(scope.applicationId.replaceAll("-", "").slice(0, 7), 16);
     const fixtures = await writePair(body(scope.applicationId, true, barrierId));
@@ -504,22 +521,7 @@ SET is_migrated_from_pmda = true
 WHERE id = ${applicationIdLiteral}
   AND is_migrated_from_pmda = false;
 `;
-    const uniqueSlug = `gen_bijective_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
-    const generated = await generateDataFix({
-      sql: centralSql,
-      meta: {
-        ticket: TICKET,
-        slug: uniqueSlug,
-        datePrefix: "20261203",
-        author: "synthetic-integration-author",
-        dataOwner: "synthetic-integration-owner",
-        environments: "dev",
-        source: "local synthetic generator integration test",
-        expectedRows: 1,
-        requiresMigration: requiredMigration,
-      },
-      outDir: temporaryDirectory,
-    });
+    const generated = await generateIntegrationPair(centralSql, "gen_bijective", 1);
 
     const before = await integrationState(database, scope);
 
@@ -544,5 +546,406 @@ WHERE id = ${applicationIdLiteral}
     const reversed = await integrationState(database, scope);
     assert.equal(reversed.application?.is_migrated_from_pmda, false);
     assertApplicationHistoryDelta(committed, reversed, false);
+  });
+
+  test("generates a multi-table static-PK INSERT pair with FK-ordered reverse DELETE and round-trips cleanly", async () => {
+    await database.query(
+      `INSERT INTO demos_app.users (id, person_type_id, cognito_subject, username, is_migrated_from_pmda, has_logged_in, updated_at)
+       VALUES ($1, 'demos-cms-user', $2, $3, false, true, CURRENT_TIMESTAMP)`,
+      [scope.personId, randomUUID(), `synth-${scope.suffix}`],
+    );
+    const statuses = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.reference_configuration_status ORDER BY id LIMIT 1",
+    );
+    assert.equal(statuses.rows.length, 1, "expected at least 1 reference_configuration_status row");
+    const statusId = statuses.rows[0].id;
+
+    const refId = randomUUID();
+    const refConfigId = randomUUID();
+    const refIdLit = quoteFixtureUuid(refId);
+    const refConfigIdLit = quoteFixtureUuid(refConfigId);
+    const ownerIdLit = quoteFixtureUuid(scope.personId);
+
+    const centralSql = `-- Parent reference row
+INSERT INTO demos_app.reference (id, name, description, s3_path, owner_user_id, owner_person_type_id, updated_at)
+VALUES (${refIdLit}, 'Synthetic Guide', 'Integration test guide', 'refs/synth.pdf', ${ownerIdLit}, 'demos-cms-user', CURRENT_TIMESTAMP);
+
+-- Child reference_configuration row referencing parent
+INSERT INTO demos_app.reference_configuration (id, reference_id, status_id)
+VALUES (${refConfigIdLit}, ${refIdLit}, '${statusId}');
+`;
+
+    const generated = await generateIntegrationPair(centralSql, "gen_multi_ins", 2);
+
+    const countInserted = async () => {
+      const refCount = await database.query<{ cnt: string }>(
+        "SELECT count(*)::text AS cnt FROM demos_app.reference WHERE id = $1",
+        [refId],
+      );
+      const cfgCount = await database.query<{ cnt: string }>(
+        "SELECT count(*)::text AS cnt FROM demos_app.reference_configuration WHERE id = $1",
+        [refConfigId],
+      );
+      return { ref: Number(refCount.rows[0]?.cnt), cfg: Number(cfgCount.rows[0]?.cnt) };
+    };
+
+    assert.deepEqual(await countInserted(), { ref: 0, cfg: 0 });
+
+    const applied = await runFix(generated.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(applied.code, 0, applied.output);
+    assert.match(applied.output, /reference_present_rows/);
+    assert.match(applied.output, /reference_configuration_present_rows/);
+    assert.deepEqual(await countInserted(), { ref: 1, cfg: 1 });
+
+    const reversedRun = await runFix(generated.reversePath, config, APPLY_OPTIONS);
+    assert.equal(reversedRun.code, 0, reversedRun.output);
+    assert.match(reversedRun.output, /reference_present_rows/);
+    assert.match(reversedRun.output, /reference_configuration_present_rows/);
+    assert.deepEqual(await countInserted(), { ref: 0, cfg: 0 });
+  });
+
+  test("reverses history-tracked DELETE and restores row", async () => {
+    const dateTypes = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.date_type ORDER BY id LIMIT 1",
+    );
+    assert.equal(dateTypes.rows.length, 1, "expected at least 1 seeded date_type row");
+    const dt1 = dateTypes.rows[0].id;
+    const origDate = "2026-04-20T04:00:00.000Z";
+
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dt1, origDate],
+    );
+
+    const appIdLit = quoteFixtureUuid(scope.applicationId);
+    const centralSql = `-- Remove synthetic application_date row
+DELETE FROM demos_app.application_date
+WHERE application_id = ${appIdLit}
+  AND date_type_id = '${dt1}';
+`;
+
+    const generated = await generateIntegrationPair(centralSql, "gen_hist_del", 1);
+
+    const readRow = async () => {
+      const res = await database.query<{ date_value: Date; is_migrated_from_pmda: boolean }>(
+        `SELECT date_value, is_migrated_from_pmda FROM demos_app.application_date
+         WHERE application_id = $1 AND date_type_id = $2`,
+        [scope.applicationId, dt1],
+      );
+      return res.rows[0]
+        ? { iso: res.rows[0].date_value.toISOString(), pmda: res.rows[0].is_migrated_from_pmda }
+        : null;
+    };
+
+    const before = await readRow();
+    assert.deepEqual(before, { iso: origDate, pmda: false });
+
+    const applied = await runFix(generated.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(applied.code, 0, applied.output);
+    assert.match(applied.output, /application_date_deleted_rows/);
+    assert.equal(await readRow(), null);
+
+    const reversedRun = await runFix(generated.reversePath, config, APPLY_OPTIONS);
+    assert.equal(reversedRun.code, 0, reversedRun.output);
+    assert.match(reversedRun.output, /application_date_restored_rows/);
+    assert.deepEqual(await readRow(), before);
+  });
+
+  test("generates a history-tracked UPSERT pair that deletes inserted rows and restores pre-existing rows on reverse", async () => {
+    const dateTypes = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.date_type ORDER BY id LIMIT 2",
+    );
+    assert.equal(dateTypes.rows.length, 2, "expected at least 2 seeded date_type rows");
+    const [dtExisting, dtNew] = dateTypes.rows.map((row) => row.id);
+
+    const originalExistingDate = "2026-04-20T04:00:00.000Z";
+    const updatedExistingDate = "2026-08-01T04:00:00.000Z";
+    const insertedNewDate = "2026-09-15T04:00:00.000Z";
+
+    // Pre-seed only dtExisting so the UPSERT updates dtExisting and inserts dtNew
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, originalExistingDate],
+    );
+
+    const appIdLit = quoteFixtureUuid(scope.applicationId);
+    const centralSql = `-- Mixed UPSERT: updates pre-existing row and inserts new row (DEMOS-3197 pattern)
+INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+VALUES
+  (${appIdLit}, '${dtExisting}', '${updatedExistingDate}'::timestamptz, CURRENT_TIMESTAMP),
+  (${appIdLit}, '${dtNew}', '${insertedNewDate}'::timestamptz, CURRENT_TIMESTAMP)
+ON CONFLICT (application_id, date_type_id)
+DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;
+`;
+
+    const uniqueSlug = `gen_hist_ups_${scope.applicationId.replaceAll("-", "").slice(0, 12)}`;
+    const generated = await generateDataFix({
+      sql: centralSql,
+      meta: {
+        ticket: TICKET,
+        slug: uniqueSlug,
+        datePrefix: "20261203",
+        author: "synthetic-integration-author",
+        dataOwner: "synthetic-integration-owner",
+        environments: "dev",
+        source: "local synthetic history-upsert integration test",
+        expectedRows: 2,
+        requiresMigration: requiredMigration,
+      },
+      outDir: temporaryDirectory,
+    });
+
+    const readDates = async () => {
+      const res = await database.query<{ date_type_id: string; date_value: Date }>(
+        `SELECT date_type_id, date_value FROM demos_app.application_date
+         WHERE application_id = $1 AND date_type_id = ANY($2::text[]) ORDER BY date_type_id`,
+        [scope.applicationId, [dtExisting, dtNew]],
+      );
+      return res.rows.map((row) => ({ id: row.date_type_id, iso: row.date_value.toISOString() }));
+    };
+
+    assert.deepEqual(await readDates(), [{ id: dtExisting, iso: originalExistingDate }]);
+
+    const applied = await runFix(generated.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(applied.code, 0, applied.output);
+    assert.match(applied.output, /application_date_inserted_rows/);
+    assert.match(applied.output, /application_date_updated_rows/);
+    assert.deepEqual(await readDates(), [
+      { id: dtExisting, iso: updatedExistingDate },
+      { id: dtNew, iso: insertedNewDate },
+    ]);
+
+    const reversedRun = await runFix(generated.reversePath, config, APPLY_OPTIONS);
+    assert.equal(reversedRun.code, 0, reversedRun.output);
+    assert.match(reversedRun.output, /application_date_deleted_rows/);
+    assert.match(reversedRun.output, /application_date_restored_rows/);
+    assert.deepEqual(await readDates(), [{ id: dtExisting, iso: originalExistingDate }]);
+  });
+
+  test("aborts UPSERT reversal when inserted row is edited or updated row is replaced", async () => {
+    const dateTypes = await database.query<{ id: string }>(
+      "SELECT id FROM demos_app.date_type ORDER BY id LIMIT 2",
+    );
+    assert.equal(dateTypes.rows.length, 2, "expected at least 2 seeded date_type rows");
+    const [dtExisting, dtNew] = dateTypes.rows.map((row) => row.id);
+
+    const originalExistingDate = "2026-04-20T04:00:00.000Z";
+    const updatedExistingDate = "2026-08-01T04:00:00.000Z";
+    const insertedNewDate = "2026-09-15T04:00:00.000Z";
+    const postFixNewDate = "2026-10-01T04:00:00.000Z";
+    const appIdLit = quoteFixtureUuid(scope.applicationId);
+
+    const readRows = async (types: string[]) => {
+      const res = await database.query<{ date_type_id: string; date_value: Date; is_migrated_from_pmda: boolean }>(
+        `SELECT date_type_id, date_value, is_migrated_from_pmda FROM demos_app.application_date
+         WHERE application_id = $1 AND date_type_id = ANY($2::text[]) ORDER BY date_type_id`,
+        [scope.applicationId, types],
+      );
+      return res.rows.map((row) => ({
+        id: row.date_type_id,
+        iso: row.date_value.toISOString(),
+        pmda: row.is_migrated_from_pmda,
+      }));
+    };
+
+    // Case 1: Inserted row edited after fix → reversal aborts and rolls back.
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, originalExistingDate],
+    );
+
+    const mixedSql = `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+VALUES
+  (${appIdLit}, '${dtExisting}', '${updatedExistingDate}'::timestamptz, CURRENT_TIMESTAMP),
+  (${appIdLit}, '${dtNew}', '${insertedNewDate}'::timestamptz, CURRENT_TIMESTAMP)
+ON CONFLICT (application_id, date_type_id)
+DO UPDATE SET date_value = EXCLUDED.date_value, updated_at = EXCLUDED.updated_at;
+`;
+    const mixedPair = await generateIntegrationPair(mixedSql, "gen_ups_div_ins", 2);
+    const mixedApplied = await runFix(mixedPair.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(mixedApplied.code, 0, mixedApplied.output);
+
+    await database.query(
+      `UPDATE demos_app.application_date SET date_value = $3::timestamptz, updated_at = CURRENT_TIMESTAMP
+       WHERE application_id = $1 AND date_type_id = $2`,
+      [scope.applicationId, dtNew, postFixNewDate],
+    );
+
+    const mixedReversed = await runFix(mixedPair.reversePath, config, APPLY_OPTIONS);
+    assert.notEqual(mixedReversed.code, 0, "expected reversal to abort after post-fix edit on inserted row");
+    assert.match(mixedReversed.output, /data fix failed during fix body/);
+    assert.deepEqual(await readRows([dtExisting, dtNew]), [
+      { id: dtExisting, iso: updatedExistingDate, pmda: false },
+      { id: dtNew, iso: postFixNewDate, pmda: false },
+    ]);
+
+    // Case 2a: Later U edit (unrelated column or in-place PK move) after UPDATE-only UPSERT → reversal aborts.
+    const updateOnlySql = `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+VALUES (${appIdLit}, '${dtExisting}', '${updatedExistingDate}'::timestamptz, CURRENT_TIMESTAMP)
+ON CONFLICT (application_id, date_type_id)
+DO UPDATE SET date_value = EXCLUDED.date_value;
+`;
+    await database.query(
+      `DELETE FROM demos_app.application_date WHERE application_id = $1 AND date_type_id = ANY($2::text[])`,
+      [scope.applicationId, [dtExisting, dtNew]],
+    );
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, originalExistingDate],
+    );
+
+    const unrelatedPair = await generateIntegrationPair(updateOnlySql, "gen_ups_unrel_u", 1);
+    const unrelatedApplied = await runFix(unrelatedPair.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(unrelatedApplied.code, 0, unrelatedApplied.output);
+
+    await database.query(
+      `UPDATE demos_app.application_date SET is_migrated_from_pmda = true
+       WHERE application_id = $1 AND date_type_id = $2`,
+      [scope.applicationId, dtExisting],
+    );
+
+    const unrelatedReversed = await runFix(unrelatedPair.reversePath, config, APPLY_OPTIONS);
+    assert.notEqual(unrelatedReversed.code, 0, "expected reversal to abort after later U revision");
+    assert.match(unrelatedReversed.output, /data fix failed during fix body/);
+    assert.deepEqual(await readRows([dtExisting]), [
+      { id: dtExisting, iso: updatedExistingDate, pmda: true },
+    ]);
+
+    // In-place PK move into the vacated (application_id, date_type_id) with matching date_value → reversal aborts.
+    await database.query(
+      `DELETE FROM demos_app.application_date WHERE application_id = $1 AND date_type_id = ANY($2::text[])`,
+      [scope.applicationId, [dtExisting, dtNew]],
+    );
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, originalExistingDate],
+    );
+
+    const pkMovePair = await generateIntegrationPair(updateOnlySql, "gen_ups_pk_move", 1);
+    const pkMoveApplied = await runFix(pkMovePair.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(pkMoveApplied.code, 0, pkMoveApplied.output);
+
+    await database.query(
+      `DELETE FROM demos_app.application_date WHERE application_id = $1 AND date_type_id = $2`,
+      [scope.applicationId, dtExisting],
+    );
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, is_migrated_from_pmda, updated_at)
+       VALUES ($1, $2, $3::timestamptz, true, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtNew, updatedExistingDate],
+    );
+    await database.query(
+      `UPDATE demos_app.application_date SET date_type_id = $2
+       WHERE application_id = $1 AND date_type_id = $3`,
+      [scope.applicationId, dtExisting, dtNew],
+    );
+
+    const pkMoveReversed = await runFix(pkMovePair.reversePath, config, APPLY_OPTIONS);
+    assert.notEqual(pkMoveReversed.code, 0, "expected reversal to abort after in-place PK move");
+    assert.match(pkMoveReversed.output, /data fix failed during fix body/);
+    assert.deepEqual(await readRows([dtExisting]), [
+      { id: dtExisting, iso: updatedExistingDate, pmda: true },
+    ]);
+
+    // Case 2b: DELETE + re-INSERT with matching date_value → reversal aborts and leaves replacement row untouched.
+    await database.query(
+      `DELETE FROM demos_app.application_date WHERE application_id = $1 AND date_type_id = ANY($2::text[])`,
+      [scope.applicationId, [dtExisting, dtNew]],
+    );
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+       VALUES ($1, $2, $3::timestamptz, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, originalExistingDate],
+    );
+
+    const replacedPair = await generateIntegrationPair(updateOnlySql, "gen_ups_repl_row", 1);
+    const replacedApplied = await runFix(replacedPair.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(replacedApplied.code, 0, replacedApplied.output);
+
+    await database.query(
+      `DELETE FROM demos_app.application_date WHERE application_id = $1 AND date_type_id = $2`,
+      [scope.applicationId, dtExisting],
+    );
+    await database.query(
+      `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, is_migrated_from_pmda, updated_at)
+       VALUES ($1, $2, $3::timestamptz, false, CURRENT_TIMESTAMP)`,
+      [scope.applicationId, dtExisting, updatedExistingDate],
+    );
+
+    const replacedReversed = await runFix(replacedPair.reversePath, config, APPLY_OPTIONS);
+    assert.notEqual(replacedReversed.code, 0, "expected reversal to abort after delete and re-insert");
+    assert.match(replacedReversed.output, /data fix failed during fix body/);
+    assert.deepEqual(await readRows([dtExisting]), [
+      { id: dtExisting, iso: updatedExistingDate, pmda: false },
+    ]);
+  });
+
+  test("aborts UPSERT reversal when a concurrent transaction updates an inserted row before DELETE acquires the lock", async () => {
+    const dtConcurrent = `UPSERT_CONC_${randomUUID().slice(0, 8)}`;
+    const insertedDate = "2026-10-01T00:00:00.000Z";
+    const postFixDate = "2026-10-02T00:00:00.000Z";
+    await database.query(`INSERT INTO demos_app.date_type (id) VALUES ($1)`, [dtConcurrent]);
+
+    const appIdLit = quoteFixtureUuid(scope.applicationId);
+    const insertSql = `INSERT INTO demos_app.application_date (application_id, date_type_id, date_value, updated_at)
+VALUES (${appIdLit}, '${dtConcurrent}', '${insertedDate}'::timestamptz, CURRENT_TIMESTAMP)
+ON CONFLICT (application_id, date_type_id)
+DO UPDATE SET date_value = EXCLUDED.date_value;
+`;
+    const pair = await generateIntegrationPair(insertSql, "gen_ups_conc_lock", 1);
+    const applied = await runFix(pair.forwardPath, config, APPLY_OPTIONS);
+    assert.equal(applied.code, 0, applied.output);
+
+    const conn2 = new Client(config);
+    await conn2.connect();
+    try {
+      await conn2.query("BEGIN");
+      await conn2.query(
+        `UPDATE demos_app.application_date SET date_value = $3::timestamptz
+         WHERE application_id = $1 AND date_type_id = $2`,
+        [scope.applicationId, dtConcurrent, postFixDate],
+      );
+
+      const reversePromise = runFix(pair.reversePath, config, APPLY_OPTIONS);
+
+      const deadline = Date.now() + 10_000;
+      let waitingForLock = false;
+      while (Date.now() < deadline) {
+        const res = await database.query(
+          `SELECT 1 FROM pg_stat_activity
+           WHERE wait_event_type = 'Lock'
+             AND pid <> pg_backend_pid()
+             AND datname = current_database()
+             AND query LIKE '%PERFORM 1%'`,
+        );
+        if (res.rowCount && res.rowCount > 0) {
+          waitingForLock = true;
+          break;
+        }
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, 25));
+      }
+      assert.equal(waitingForLock, true, "expected reversal to block on PERFORM ... FOR UPDATE OF target");
+
+      await conn2.query("COMMIT");
+      const reversed = await reversePromise;
+      assert.notEqual(reversed.code, 0, "expected reversal to abort after concurrent update");
+      assert.match(reversed.output, /data fix failed during fix body/);
+    } finally {
+      await conn2.query("ROLLBACK").catch(() => undefined);
+      await conn2.end();
+    }
+
+    const surviving = await database.query<{ iso: string }>(
+      `SELECT to_char(date_value AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS iso
+       FROM demos_app.application_date
+       WHERE application_id = $1 AND date_type_id = $2`,
+      [scope.applicationId, dtConcurrent],
+    );
+    assert.deepEqual(surviving.rows, [{ iso: postFixDate }]);
   });
 });

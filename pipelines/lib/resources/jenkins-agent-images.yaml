@@ -48,7 +48,7 @@ spec:
           drop: 
           - ALL
     - name: node
-      image: node:24.23.0-alpine
+      image: node:24.24.0-alpine
       command: 
         - cat
       tty: true
@@ -71,7 +71,7 @@ spec:
           drop: 
           - ALL
     - name: aws-cli
-      image: amazon/aws-cli:2.43.7
+      image: amazon/aws-cli:2.44.5
       command:
         - sleep
         - '99999'

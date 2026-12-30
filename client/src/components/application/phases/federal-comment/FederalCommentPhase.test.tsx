@@ -209,6 +209,16 @@ describe("FederalCommentPhase", () => {
       ).toBeDisabled();
     });
 
+    it("displays the saved end date instead of recalculating it", () => {
+      setup({ phaseStartDate: "2024-12-03", phaseEndDate: "2025-01-01" });
+      expect(screen.getByTestId("federal-comment-period-end-date")).toHaveTextContent("01/01/2025");
+    });
+
+    it("shows a placeholder when the saved end date is missing", () => {
+      setup({ phaseStartDate: "2024-12-03", phaseEndDate: undefined });
+      expect(screen.getByTestId("federal-comment-period-end-date")).toHaveTextContent("--/--/----");
+    });
+
     it("disables date entry and declaration while the mutation is loading", () => {
       mutationLoading = true;
       setup();

@@ -25,22 +25,23 @@ export function PaginationControls<T>({
   const { pagination } = getState();
   const { pageIndex, pageSize } = pagination;
 
-  const [selectedPageSize, setSelectedPageSize] = React.useState(pageSize);
-
   const totalRows = getFilteredRowModel().rows.length;
   const totalPages = getPageCount();
   const currentPage = pageIndex;
   const canPreviousPage = getCanPreviousPage();
   const canNextPage = getCanNextPage();
 
+  const [selectedPageSize, setSelectedPageSize] = React.useState(
+    pageSize === totalRows ? -1 : pageSize
+  );
+
   React.useEffect(() => {
     if (selectedPageSize < 0) {
-      // "All" option - set to total rows
       setPageSize(totalRows);
     } else {
       setPageSize(selectedPageSize);
     }
-  }, [selectedPageSize, totalRows]);
+  }, [selectedPageSize, totalRows, setPageSize]);
 
   /*
    * This effect ensures that if the user is on a page that no longer exists

@@ -851,7 +851,7 @@ describe("ReviewPhase Component", () => {
     });
   });
 
-  describe("OACT Certification", () => {
+  describe("OACT Review", () => {
     const OACT_DATEPICKER_NAME = "datepicker-oact-certification-date";
 
     const setupOact = (
@@ -872,7 +872,7 @@ describe("ReviewPhase Component", () => {
     it("marks the section incomplete and disables Finish when OACT is required and the date is empty", () => {
       setupOact(true);
 
-      expect(screen.getByText("OACT Certification").closest("section")).toHaveTextContent(
+      expect(screen.getByText("OACT Review").closest("section")).toHaveTextContent(
         "Incomplete"
       );
       expect(screen.getByTestId("review-finish")).toBeDisabled();
@@ -903,7 +903,7 @@ describe("ReviewPhase Component", () => {
     it("marks the section complete and enables Finish when OACT is not required", () => {
       setupOact(false);
 
-      expect(screen.getByText("OACT Certification").closest("section")).not.toHaveTextContent(
+      expect(screen.getByText("OACT Review").closest("section")).not.toHaveTextContent(
         "Incomplete"
       );
       expect(screen.getByTestId("review-finish")).toBeEnabled();

@@ -173,6 +173,11 @@ export function Table<T extends { id: string }>({
       ...storedState,
       columnFilters: [],
       globalFilter: "",
+      pagination: {
+        ...storedState.pagination,
+        pageIndex: 0,
+        pageSize: 10,
+      },
     };
   }, [storedState]);
 

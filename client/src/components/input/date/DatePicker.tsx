@@ -95,7 +95,9 @@ export const DatePicker = ({
         min={minDate}
         max={maxDate}
       />
-      <span className={VALIDATION_MESSAGE_CLASSES}>{validationMessage}</span>
+      {validationMessage && (
+        <span className={VALIDATION_MESSAGE_CLASSES}>{validationMessage}</span>
+      )}
     </div>
   );
 };

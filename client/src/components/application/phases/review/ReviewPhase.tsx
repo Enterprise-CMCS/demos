@@ -10,11 +10,11 @@ import {
 import { useSetApplicationDates } from "components/application/date/dateQueries";
 import { useSetApplicationNotes } from "components/application/note/noteQueries";
 import { ClearanceLevel, ReviewPhaseDateTypes, ReviewPhaseNoteTypes } from "demos-server";
-import { PoAndOgdSection } from "./PoAndOgdSection";
-import { OgcAndOmbSection } from "./OgcAndOmbSection";
-import { CommsClearanceSection } from "./CommsClearanceSection";
-import { CmsOsoraClearanceSection } from "./CmsOsoraClearanceSection";
-import { OactCertificationSection } from "./OactCertificationSection";
+import { PoAndOgdSection } from "./po_ogd/PoAndOgdSection";
+import { OgcAndOmbSection } from "./ogc_omb/OgcAndOmbSection";
+import { CommsClearanceSection } from "./comms/CommsClearanceSection";
+import { CmsOsoraClearanceSection } from "./cms_osora/CmsOsoraClearanceSection";
+import { OactReviewSection } from "./oact/OactReviewSection";
 import { RadioGroup } from "components/radioGroup";
 import { formatDataForSave, hasFormChanges } from "./ReviewPhaseData";
 import { gql, useMutation } from "@apollo/client";
@@ -52,7 +52,7 @@ export const REVIEW_SECTIONS = [
   "OGC and OMB",
   "COMMs Clearance",
   "CMS (OSORA) Clearance",
-  "OACT Certification",
+  "OACT Review",
 ] as const;
 
 export const PO_AND_OGD_DATE_TYPES = [
@@ -198,7 +198,7 @@ export const ReviewPhase = ({
     reviewPhaseSectionsComplete["PO and OGD"] &&
     reviewPhaseSectionsComplete["OGC and OMB"] &&
     clearanceSectionComplete &&
-    reviewPhaseSectionsComplete["OACT Certification"];
+    reviewPhaseSectionsComplete["OACT Review"];
 
   useEffect(() => {
     setReviewPhaseSectionsComplete({
@@ -214,7 +214,7 @@ export const ReviewPhase = ({
       "CMS (OSORA) Clearance": CMS_OSORA_CLEARANCE_DATE_TYPES.every(
         (dateType) => !!reviewPhaseFormData.dates[dateType]
       ),
-      "OACT Certification":
+      "OACT Review":
         !isOactCertificationRequired || !!reviewPhaseFormData.dates["OACT Certification Date"],
     });
   }, [reviewPhaseFormData, isOactCertificationRequired]);
@@ -228,6 +228,15 @@ export const ReviewPhase = ({
       </p>
 
       <section className="bg-white pt-2 flex flex-col gap-2">
+        <OactReviewSection
+          sectionFormData={reviewPhaseFormData}
+          setSectionFormData={(formData) =>
+            setReviewPhaseFormData({ ...reviewPhaseFormData, ...formData })
+          }
+          isComplete={reviewPhaseSectionsComplete["OACT Review"]}
+          isRequired={isOactCertificationRequired}
+          isReadonly={isPhaseCompleted || userIsReadonly}
+        />
         <PoAndOgdSection
           sectionFormData={reviewPhaseFormData}
           setSectionFormData={(formData) =>
@@ -286,15 +295,7 @@ export const ReviewPhase = ({
             isReadonly={isPhaseCompleted || userIsReadonly}
           />
         )}
-        <OactCertificationSection
-          sectionFormData={reviewPhaseFormData}
-          setSectionFormData={(formData) =>
-            setReviewPhaseFormData({ ...reviewPhaseFormData, ...formData })
-          }
-          isComplete={reviewPhaseSectionsComplete["OACT Certification"]}
-          isRequired={isOactCertificationRequired}
-          isReadonly={isPhaseCompleted || userIsReadonly}
-        />
+
         {!userIsReadonly && (
           <div className="flex justify-end mt-2 gap-2">
             <SecondaryButton

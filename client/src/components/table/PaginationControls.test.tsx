@@ -32,7 +32,15 @@ const columns = [
 ];
 
 // Wrapper component to test PaginationControls with a real table instance
-const TestWrapper = ({ data, perPageChoices }: { data: TestData[]; perPageChoices?: number[] }) => {
+const TestWrapper = ({
+  data,
+  perPageChoices,
+  initialPageSize = 10,
+}: {
+  data: TestData[];
+  perPageChoices?: number[];
+  initialPageSize?: number;
+}) => {
   const [tableData, setTableData] = React.useState(data);
 
   React.useEffect(() => {
@@ -44,6 +52,12 @@ const TestWrapper = ({ data, perPageChoices }: { data: TestData[]; perPageChoice
     columns,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
+    initialState: {
+      pagination: {
+        pageIndex: 0,
+        pageSize: initialPageSize,
+      },
+    },
     autoResetPageIndex: false,
   });
 
@@ -136,6 +150,21 @@ describe("PaginationControls", () => {
       expect(screen.getAllByTestId("table-row")).toHaveLength(100);
       expect(select).toHaveValue("-1");
       expect(screen.getByDisplayValue("All")).toBeInTheDocument();
+    });
+
+    it("displays All when the page size equals the total row count", () => {
+      const data = createTestData(100);
+
+      render(<TestWrapper data={data} initialPageSize={100} />);
+
+      const select = screen.getByRole("combobox", {
+        name: "Items per page:",
+      });
+
+      expect(select).toHaveValue("-1");
+      expect(screen.getByDisplayValue("All")).toBeInTheDocument();
+      expect(screen.getByText("1 – 100 of 100")).toBeInTheDocument();
+      expect(screen.getAllByTestId("table-row")).toHaveLength(100);
     });
   });
 
