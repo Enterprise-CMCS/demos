@@ -204,7 +204,7 @@ export function createLoaders(user: ContextUser): Loaders {
     deliverableExtensionsByDeliverableId: byForeignKeyLoader(
       (deliverableIds) =>
         selectManyDeliverableExtensions({ deliverableId: { in: deliverableIds } }),
-      (renewal) => renewal.deliverableId
+      (extension) => extension.deliverableId
     ),
     publicCommentsByDeliverableId: byForeignKeyLoader(
       (deliverableIds) => selectManyPublicComments({ deliverableId: { in: deliverableIds } }),

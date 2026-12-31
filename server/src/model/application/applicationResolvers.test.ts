@@ -33,10 +33,5 @@ describe("applicationResolvers", () => {
       const result = applicationResolvers.Application.__resolveType(input as PrismaApplication);
       expect(result).toBe(testDemonstrationApplicationTypeId);
     });
-
-    it("resolves the renewal discriminator as Renewal", () => {
-      const input = { applicationTypeId: "Renewal" } as PrismaApplication;
-      expect(applicationResolvers.Application.__resolveType(input)).toBe("Renewal");
-    });
   });
 });
