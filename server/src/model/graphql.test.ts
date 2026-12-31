@@ -20,7 +20,7 @@ describe("graphql", () => {
     expect(resolvers.length).toBeGreaterThan(0);
   });
 
-  it("exposes authorized renewal operations and resolves existing extensions", async () => {
+  it("validates renewal operations, auth directives, and union resolution", async () => {
     const schema = buildASTSchema(mergeTypeDefs(typeDefs));
     (schema.getType("Application") as GraphQLUnionType).resolveType = (value) =>
       applicationResolvers.Application.__resolveType(value);

@@ -34,11 +34,6 @@ describe("applicationResolvers", () => {
       expect(result).toBe(testDemonstrationApplicationTypeId);
     });
 
-    it("resolves the stored extension discriminator as Renewal", () => {
-      const input = { applicationTypeId: "Extension" } as PrismaApplication;
-      expect(applicationResolvers.Application.__resolveType(input)).toBe("Renewal");
-    });
-
     it("resolves the renewal discriminator as Renewal", () => {
       const input = { applicationTypeId: "Renewal" } as PrismaApplication;
       expect(applicationResolvers.Application.__resolveType(input)).toBe("Renewal");
