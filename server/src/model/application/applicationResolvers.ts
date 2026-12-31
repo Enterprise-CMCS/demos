@@ -7,8 +7,6 @@ export const applicationResolvers = {
   },
   Application: {
     __resolveType: (parent: PrismaApplication): ApplicationType =>
-      parent.applicationTypeId === "Extension"
-        ? "Renewal"
-        : (parent.applicationTypeId as ApplicationType),
+      parent.applicationTypeId as ApplicationType,
   },
 };
