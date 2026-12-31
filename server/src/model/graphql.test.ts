@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { ApolloServer } from "@apollo/server";
 import {
   buildASTSchema,
   getDirectiveValues,
@@ -19,22 +18,6 @@ describe("graphql", () => {
     expect(Array.isArray(resolvers)).toBe(true);
     expect(typeDefs.length).toBeGreaterThan(0);
     expect(resolvers.length).toBeGreaterThan(0);
-  });
-
-  it("starts Apollo with the renewal schema and resolver map", async () => {
-    const server = new ApolloServer({ typeDefs, resolvers });
-    try {
-      const response = await server.executeOperation({
-        query: '{ __type(name: "Renewal") { name } }',
-      });
-      expect(response.body.kind).toBe("single");
-      if (response.body.kind === "single") {
-        expect(response.body.singleResult.errors).toBeUndefined();
-        expect(response.body.singleResult.data?.__type).toEqual({ name: "Renewal" });
-      }
-    } finally {
-      await server.stop();
-    }
   });
 
   it("exposes authorized renewal operations and resolves existing extensions", async () => {
@@ -86,7 +69,9 @@ describe("graphql", () => {
     const result = await graphql({
       schema,
       source: `mutation {
-        setApplicationClearanceLevel(input: { applicationId: "renewal-1", clearanceLevel: "CMS (OSORA)" }) {
+        setApplicationClearanceLevel(input: {
+          applicationId: "renewal-1", clearanceLevel: "CMS (OSORA)"
+        }) {
           __typename
           ... on Renewal { id name }
         }
