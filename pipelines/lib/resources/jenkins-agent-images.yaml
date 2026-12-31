@@ -71,7 +71,7 @@ spec:
           drop: 
           - ALL
     - name: aws-cli
-      image: amazon/aws-cli:2.44.5
+      image: amazon/aws-cli:2.44.8
       command:
         - sleep
         - '99999'
@@ -154,7 +154,7 @@ spec:
           drop: 
           - ALL
     - name: checkov
-      image: bridgecrew/checkov:3.4.15
+      image: bridgecrew/checkov:3.4.18
       command:
       - cat
       tty: true
