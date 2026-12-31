@@ -25,6 +25,8 @@ TBL_FOLDERS = [
     "demonstrationRoleAssignment",
     "demonstrationTypeTagAssignment",
     "document",
+    "documentExport",
+    "documentExportDocument",
     "documentInfected",
     "documentPendingUpload",
     "emailNotification",

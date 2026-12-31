@@ -1,0 +1,10 @@
+// Flags: STATIC_CONSTRAINT
+model DocumentExportStatus {
+  id String
+
+  documentExports DocumentExport[]
+  succeededLimit  DocumentExportStatusIdSucceededLimit?
+
+  @@id([id])
+  @@map("document_export_status")
+}

@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Document as PrismaDocument } from "@prisma/client";
-import { getS3Adapter, S3Adapter } from "../../adapters/s3/S3Adapter";
 import { handleDeleteDocument } from ".";
 import { deleteDocument } from "./queries/deleteDocument";
 import { BN_WORKBOOK_DOCUMENT_TYPE } from "../../constants";
 import { deleteBudgetNeutralityWorkbook } from "../budgetNeutralityWorkbook/queries";
+import { deleteDocumentExportsForDocument } from "../documentExport/deleteDocumentExportsForDocument";
 import { PrismaTransactionClient } from "../../prismaClient";
 
 vi.mock("./queries/deleteDocument", () => ({
@@ -15,22 +15,14 @@ vi.mock("../budgetNeutralityWorkbook/queries", () => ({
   deleteBudgetNeutralityWorkbook: vi.fn(),
 }));
 
-vi.mock("../../adapters/s3/S3Adapter", () => ({
-  getS3Adapter: vi.fn(),
+vi.mock("../documentExport/deleteDocumentExportsForDocument", () => ({
+  deleteDocumentExportsForDocument: vi.fn(),
 }));
 
 describe("handleDeleteDocument", () => {
   const mockTransaction = {} as PrismaTransactionClient;
   const testDocumentId = "doc-123-456";
   const testApplicationId = "app-123-456";
-  const mockMoveDocumentFromCleanToDeleted = vi.fn();
-  const mockS3Adapter: Partial<S3Adapter> = {
-    getPresignedUploadUrl: vi.fn(),
-    getPresignedDownloadUrl: vi.fn(),
-    moveDocumentFromCleanToDeleted: mockMoveDocumentFromCleanToDeleted,
-    uploadDocument: vi.fn(),
-  };
-
   const mockDeletedDocument: Partial<PrismaDocument> = {
     name: "Test Document",
     id: testDocumentId,
@@ -46,37 +38,37 @@ describe("handleDeleteDocument", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(getS3Adapter).mockReturnValue(mockS3Adapter as S3Adapter);
+    vi.mocked(deleteDocumentExportsForDocument).mockResolvedValue([]);
   });
 
-  it("should validate that the document can be deleted before proceeding", async () => {
-    vi.mocked(deleteDocument).mockResolvedValue(mockDeletedDocument as PrismaDocument);
-
-    await handleDeleteDocument({ id: testDocumentId }, mockTransaction);
-
-    expect(deleteDocument).toHaveBeenCalledExactlyOnceWith({ id: testDocumentId }, mockTransaction);
-    expect(mockMoveDocumentFromCleanToDeleted).toHaveBeenCalledExactlyOnceWith(
-      `${testApplicationId}/${testDocumentId}`
-    );
-  });
-
-  it("should delete document by id and move it to deleted bucket", async () => {
-    vi.mocked(deleteDocument).mockResolvedValue(mockDeletedDocument as PrismaDocument);
-
-    await handleDeleteDocument({ id: testDocumentId }, mockTransaction);
-
-    expect(deleteDocument).toHaveBeenCalledExactlyOnceWith({ id: testDocumentId }, mockTransaction);
-    expect(mockMoveDocumentFromCleanToDeleted).toHaveBeenCalledExactlyOnceWith(
-      `${testApplicationId}/${testDocumentId}`
-    );
-  });
-
-  it("should return the deleted document", async () => {
+  it("deletes export records before the document and returns their archive keys", async () => {
+    vi.mocked(deleteDocumentExportsForDocument).mockResolvedValue([
+      "exports/export-1",
+      "exports/export-2",
+    ]);
     vi.mocked(deleteDocument).mockResolvedValue(mockDeletedDocument as PrismaDocument);
 
     const result = await handleDeleteDocument({ id: testDocumentId }, mockTransaction);
 
-    expect(result).toEqual(mockDeletedDocument);
+    expect(deleteDocumentExportsForDocument).toHaveBeenCalledExactlyOnceWith(
+      { id: testDocumentId },
+      mockTransaction
+    );
+    expect(vi.mocked(deleteDocumentExportsForDocument).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(deleteDocument).mock.invocationCallOrder[0]
+    );
+    expect(result).toEqual({
+      document: mockDeletedDocument,
+      archiveKeys: ["exports/export-1", "exports/export-2"],
+    });
+  });
+
+  it("returns no archive keys when the document is in no export", async () => {
+    vi.mocked(deleteDocument).mockResolvedValue(mockDeletedDocument as PrismaDocument);
+
+    const result = await handleDeleteDocument({ id: testDocumentId }, mockTransaction);
+    expect(deleteDocument).toHaveBeenCalledExactlyOnceWith({ id: testDocumentId }, mockTransaction);
+    expect(result).toEqual({ document: mockDeletedDocument, archiveKeys: [] });
   });
 
   describe("BN Workbook", () => {

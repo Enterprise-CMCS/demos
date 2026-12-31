@@ -17,7 +17,7 @@ import { getApplication, PrismaApplication } from "../application";
 import { selectUserOrThrow } from "../user/queries";
 import { enqueueUiPath } from "../../services/uipathQueue";
 import { resolveDeliverable } from "../deliverable";
-import { editDocument, getDocument, removeDocument } from "./documentData";
+import { editDocument, getDocument, removeDocuments } from "./documentData";
 import type {
   BudgetNeutralityValidationError,
   BudgetNeutralityValidationResult,
@@ -156,20 +156,13 @@ export const documentResolvers = {
         handlePrismaError(error);
       }
     },
-    deleteDocuments: (
+    deleteDocuments: async (
       parent: unknown,
       { ids }: { ids: string[] },
       context: GraphQLContext
     ): Promise<number> => {
       try {
-        return prisma().$transaction(async (tx) => {
-          let count = 0;
-          for (const documentId of ids) {
-            await removeDocument({ id: documentId }, context.user, tx);
-            count++;
-          }
-          return count;
-        });
+        return await removeDocuments(ids.map((id) => ({ id })), context.user);
       } catch (error) {
         handlePrismaError(error);
       }
@@ -180,18 +173,14 @@ export const documentResolvers = {
       context: GraphQLContext
     ): Promise<number> => {
       try {
-        return prisma().$transaction(async (tx) => {
-          let count = 0;
-          for (const documentId of ids) {
-            await removeDocument(
-              { id: documentId, deliverableId: { not: null }, deliverableIsCmsAttachedFile: true },
-              context.user,
-              tx
-            );
-            count++;
-          }
-          return count;
-        });
+        return await removeDocuments(
+          ids.map((id) => ({
+            id,
+            deliverableId: { not: null },
+            deliverableIsCmsAttachedFile: true,
+          })),
+          context.user
+        );
       } catch (error) {
         handlePrismaError(error);
       }
@@ -202,18 +191,14 @@ export const documentResolvers = {
       context: GraphQLContext
     ): Promise<number> => {
       try {
-        return prisma().$transaction(async (tx) => {
-          let count = 0;
-          for (const documentId of ids) {
-            await removeDocument(
-              { id: documentId, deliverableId: { not: null }, deliverableIsCmsAttachedFile: false },
-              context.user,
-              tx
-            );
-            count++;
-          }
-          return count;
-        });
+        return await removeDocuments(
+          ids.map((id) => ({
+            id,
+            deliverableId: { not: null },
+            deliverableIsCmsAttachedFile: false,
+          })),
+          context.user
+        );
       } catch (error) {
         handlePrismaError(error);
       }

@@ -11,6 +11,7 @@ import {
   DELIVERABLE_EXTENSION_REASON_CODES,
   DELIVERABLE_EXTENSION_STATUSES,
   DEMONSTRATION_TYPE_STATUSES,
+  DOCUMENT_EXPORT_STATUSES,
   GRANT_LEVELS,
   NOTE_TYPES,
   PERMISSIONS,
@@ -72,6 +73,11 @@ export type {
   Document,
   UpdateDocumentInput,
 } from "./model/document/documentSchema.js";
+
+export type {
+  DocumentExport,
+  ExportDocumentsResult,
+} from "./model/documentExport/documentExportSchema.js";
 
 export type {
   DocumentPendingUpload,
@@ -176,6 +182,7 @@ export type StateUserDemonstrationRole = (typeof STATE_USER_DEMONSTRATION_ROLES)
 export type ReviewPhaseNoteTypes = (typeof REVIEW_PHASE_NOTE_TYPES)[number];
 export type ApplicationTagSuggestionStatus = (typeof APPLICATION_TAG_SUGGESTION_STATUSES)[number];
 export type UiPathResultStatus = (typeof UIPATH_RESULT_STATUSES)[number];
+export type DocumentExportStatus = (typeof DOCUMENT_EXPORT_STATUSES)[number];
 export type TagStatus = (typeof TAG_STATUSES)[number];
 export type TagSource = (typeof TAG_SOURCES)[number];
 export type TagType = (typeof TAG_TYPES)[number];

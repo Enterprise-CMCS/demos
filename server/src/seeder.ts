@@ -45,7 +45,7 @@ import {
   submitDeliverable,
   updateDeliverable,
 } from "./model/deliverable";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Deliverable, Prisma, Deliverable as PrismaDeliverable } from "@prisma/client";
 import { selectDeliverableExtension } from "./model/deliverableExtension/queries";
 import { createAmendment } from "./model/amendment";
@@ -216,7 +216,11 @@ async function seedApprovedDemonstrations() {
   }
 }
 
-async function seedDeliverables(actionUserId: string, actionUserPersonTypeId: PersonType) {
+async function seedDeliverables(
+  actionUserId: string,
+  actionUserPersonTypeId: PersonType,
+  s3Client: S3Client
+) {
   console.log("🌱 Seeding deliverables...");
   const deliverableTypes = await prisma().deliverableType.findMany({
     select: { id: true },
@@ -278,52 +282,88 @@ async function seedDeliverables(actionUserId: string, actionUserPersonTypeId: Pe
     };
     createdDeliverables.push(await createDeliverable(createInput, context));
   }
-  return createdDeliverables;
+  await simulateDeliverableActions(createdDeliverables[0], s3Client);
+  await addDocumentsToDeliverable(createdDeliverables[1], s3Client);
+
+  const withDocuments = createdDeliverables.slice(2, Math.floor(createdDeliverables.length / 2));
+  for (const deliverable of withDocuments) {
+    await seedDeliverableDocument(deliverable, faker.lorem.sentence(2), false, s3Client);
+  }
+
+  const submitted = withDocuments.slice(0, Math.floor(withDocuments.length / 2));
+  for (const deliverable of submitted) {
+    await submitDeliverable(deliverable.id, context);
+  }
+
+  const underReview = submitted.slice(0, Math.floor(submitted.length / 2));
+  for (const deliverable of underReview) {
+    await startDeliverableReview(deliverable.id, context);
+  }
+
+  for (const deliverable of underReview.slice(0, Math.floor(underReview.length / 2))) {
+    await completeDeliverable(deliverable.id, "Approved", context);
+  }
 }
 
-async function addDocumentsToDeliverable(deliverable: Deliverable) {
-  const context = {
-    user: {
-      id: BYPASS_USER_ID,
-      personTypeId: "demos-admin",
-    },
-  } as GraphQLContext;
-  for (let i = 0; i < 5; i++) {
+async function seedDeliverableDocument(
+  deliverable: Deliverable,
+  name: string,
+  isCmsAttached: boolean,
+  s3Client: S3Client
+) {
+  const bucket = process.env.CLEAN_BUCKET;
+  if (!bucket) {
+    throw new Error("CLEAN_BUCKET is required to seed deliverable documents.");
+  }
+  const id = faker.string.uuid();
+  const s3Path = `${deliverable.demonstrationId}/${id}`;
+  const upload = await s3Client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: s3Path,
+      Body: Buffer.from(`Seeded deliverable document ${id}`),
+      ContentType: "text/plain",
+    })
+  );
+  try {
     await prisma().document.create({
       data: {
-        name: "Test deliverable cms document",
+        id,
+        name,
         description: faker.lorem.sentence(5),
-        s3Path: "tmp",
-        ownerUserId: context.user.id,
+        s3Path,
+        ownerUserId: BYPASS_USER_ID,
         documentTypeId: "General File",
         applicationId: deliverable.demonstrationId,
         deliverableId: deliverable.id,
         deliverableTypeId: deliverable.deliverableTypeId,
-        deliverableIsCmsAttachedFile: true,
+        deliverableIsCmsAttachedFile: isCmsAttached,
         createdAt: new Date(),
       },
     });
-  }
-
-  for (let i = 0; i < 5; i++) {
-    await prisma().document.create({
-      data: {
-        name: faker.lorem.sentence(2),
-        description: faker.lorem.sentence(5),
-        s3Path: "tmp",
-        ownerUserId: context.user.id,
-        documentTypeId: "General File",
-        applicationId: deliverable.demonstrationId,
-        deliverableId: deliverable.id,
-        deliverableTypeId: deliverable.deliverableTypeId,
-        deliverableIsCmsAttachedFile: false,
-        createdAt: new Date(),
-      },
-    });
+  } catch (error) {
+    try {
+      await s3Client.send(
+        new DeleteObjectCommand({ Bucket: bucket, Key: s3Path, VersionId: upload.VersionId })
+      );
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Could not clean up seeded document.");
+    }
+    throw error;
   }
 }
 
-async function simulateDeliverableActions(deliverable: PrismaDeliverable) {
+async function addDocumentsToDeliverable(deliverable: Deliverable, s3Client: S3Client) {
+  for (let i = 0; i < 5; i++) {
+    await seedDeliverableDocument(deliverable, "Test deliverable cms document", true, s3Client);
+  }
+
+  for (let i = 0; i < 5; i++) {
+    await seedDeliverableDocument(deliverable, faker.lorem.sentence(2), false, s3Client);
+  }
+}
+
+async function simulateDeliverableActions(deliverable: PrismaDeliverable, s3Client: S3Client) {
   const context = {
     user: {
       id: BYPASS_USER_ID,
@@ -345,20 +385,12 @@ async function simulateDeliverableActions(deliverable: PrismaDeliverable) {
     context
   );
   // Need a document of the right type to submit
-  await prisma().document.create({
-    data: {
-      name: "This is a test document to support test submission of a deliverable",
-      description: faker.lorem.sentence(5),
-      s3Path: "tmp",
-      ownerUserId: context.user.id,
-      documentTypeId: "General File",
-      applicationId: deliverable.demonstrationId,
-      deliverableId: deliverable.id,
-      deliverableTypeId: deliverable.deliverableTypeId,
-      deliverableIsCmsAttachedFile: false,
-      createdAt: new Date(),
-    },
-  });
+  await seedDeliverableDocument(
+    deliverable,
+    "This is a test document to support test submission of a deliverable",
+    false,
+    s3Client
+  );
   await submitDeliverable(deliverable.id, context);
   await requestDeliverableResubmission(
     deliverable.id,
@@ -436,22 +468,8 @@ async function seedNotes() {
   }
 }
 
-async function seedDocuments() {
+async function seedDocuments(s3Client: S3Client) {
   console.log("🌱 Seeding documents...");
-
-  const s3Client = new S3Client(
-    process.env.S3_ENDPOINT_LOCAL
-      ? {
-          region: "us-east-1",
-          endpoint: process.env.S3_ENDPOINT_LOCAL,
-          forcePathStyle: true,
-          credentials: {
-            accessKeyId: "test",
-            secretAccessKey: "test", // pragma: allowlist secret
-          },
-        }
-      : {}
-  );
 
   const applications = await prisma().application.findMany();
   const users = await prisma().user.findMany({
@@ -560,9 +578,9 @@ async function seedApplicationTagSuggestions() {
   const suggestedTags = Array.from({ length: APPLICATION_TAG_SUGGESTION_POOL_SIZE }, () =>
     faker.lorem.words(2)
   );
-  // for every document, make an extract
 
-  const documents = await prisma().document.findMany();
+  // for every non-deliverable document, make an extract
+  const documents = await prisma().document.findMany({ where: { deliverableId: null } });
 
   for (const document of documents) {
     if (!document.applicationId) continue;
@@ -825,6 +843,8 @@ async function clearDatabase() {
     prisma().applicationTagSuggestionExtract.deleteMany(),
     prisma().uiPathValue.deleteMany(),
     prisma().uiPathResult.deleteMany(),
+    prisma().documentExportDocument.deleteMany(),
+    prisma().documentExport.deleteMany(),
     prisma().document.deleteMany(),
     prisma().deliverableAction.deleteMany(),
     prisma().deliverableExtension.deleteMany(),
@@ -1295,11 +1315,9 @@ async function seedDatabase() {
       },
     ],
   };
-  await __setApplicationDates(
-    undefined,
-    { input: dateInput },
-    { user: { id: bypassUserId, personTypeId: "demos-admin" } } as GraphQLContext
-  );
+  await __setApplicationDates(undefined, { input: dateInput }, {
+    user: { id: bypassUserId, personTypeId: "demos-admin" },
+  } as GraphQLContext);
 
   // Having the SDG Preparation Start Date without the phase being started
   // causes errors handling the Federal Comment status; this fixes that
@@ -1319,11 +1337,21 @@ async function seedDatabase() {
   await seedApprovedDemonstrations();
   await seedAmendments();
   await seedExtensions();
-  const createdDeliverables = await seedDeliverables(bypassUserId, "demos-admin");
-  await simulateDeliverableActions(createdDeliverables[0]);
-  await addDocumentsToDeliverable(createdDeliverables[1]);
-
-  await seedDocuments();
+  const s3Client = new S3Client(
+    process.env.S3_ENDPOINT_LOCAL
+      ? {
+          region: "us-east-1",
+          endpoint: process.env.S3_ENDPOINT_LOCAL,
+          forcePathStyle: true,
+          credentials: {
+            accessKeyId: "test",
+            secretAccessKey: "test", // pragma: allowlist secret
+          },
+        }
+      : {}
+  );
+  await seedDeliverables(bypassUserId, "demos-admin", s3Client);
+  await seedDocuments(s3Client);
 
   await seedApplicationTagSuggestions();
 

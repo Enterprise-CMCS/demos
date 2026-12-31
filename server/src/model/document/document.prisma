@@ -25,6 +25,7 @@ model Document {
   deliverableSubmissionActionType DeliverableSubmissionActionTypeLimit? @relation(fields: [deliverableSubmissionActionTypeId], references: [id], onDelete: Restrict)
   uiPathResults                   UiPathResult[]
   budgetNeutralityWorkbooks       BudgetNeutralityWorkbook[]
+  documentExports                 DocumentExportDocument[]
 
   @@id([id])
   @@unique([id, documentTypeId])

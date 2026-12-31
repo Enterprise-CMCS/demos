@@ -232,20 +232,19 @@ describe("LocalS3Adapter", () => {
     });
   });
 
-  describe("deleteOnDemandReport", () => {
-    it("should return the correct key for the report", async () => {
+  describe("deleteFromCleanBucket", () => {
+    it("should remove an uploaded report", async () => {
       const adapter = createLocalS3Adapter();
-      const reportId = "report-abc-123";
+      const key = await adapter.uploadOnDemandReport("report-abc-123", Buffer.from("data"));
 
-      const result = await adapter.deleteOnDemandReport(reportId);
-
-      expect(result).toBe(`reports/on-demand/${reportId}.xlsx`);
+      await adapter.deleteFromCleanBucket(key);
+      expect(await adapter.getPresignedDownloadUrl(key)).toBe(`${key} does not exist!`);
     });
 
     it("should not throw when deleting a non-existent report", async () => {
       const adapter = createLocalS3Adapter();
 
-      await expect(adapter.deleteOnDemandReport("non-existent-id")).resolves.not.toThrow();
+      await expect(adapter.deleteFromCleanBucket("non-existent-key")).resolves.not.toThrow();
     });
   });
 

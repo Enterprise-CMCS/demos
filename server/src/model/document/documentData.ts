@@ -1,10 +1,11 @@
 import { Prisma, Document as PrismaDocument } from "@prisma/client";
 import { buildAuthorizationFilter, PermissionFilters, ContextUser } from "../../auth";
 import { selectDocument, selectManyDocuments, updateDocument } from "./queries";
-import { PrismaTransactionClient } from "../../prismaClient";
+import { prisma, PrismaTransactionClient } from "../../prismaClient";
 import { log } from "../../log";
+import { getS3Adapter } from "../../adapters/s3/S3Adapter";
 import { isAStatePointOfContactAssociatedWithDeliverable } from "../deliverable/deliverableData";
-import { handleDeleteDocument } from "./handleDeleteDocument";
+import { DeletedDocument, handleDeleteDocument } from "./handleDeleteDocument";
 import { validateDocumentCanBeDeleted } from "./validateDocumentCanBeDeleted";
 import { validateDocumentCanBeUpdated } from "./validateDocumentCanBeUpdated";
 import { insertApplicationAction } from "../applicationAction/queries";
@@ -141,11 +142,47 @@ export async function editDocument(
   throw new Error("Requested Document not found or User does not have Permission to edit it.");
 }
 
-export async function removeDocument(
+export async function removeDocuments(
+  documents: Prisma.DocumentWhereUniqueInput[],
+  user: ContextUser
+): Promise<number> {
+  const deletedDocuments = await prisma().$transaction(async (tx) => {
+    const deleted = [];
+    for (const where of documents) {
+      deleted.push(await removeDocument(where, user, tx));
+    }
+    return deleted;
+  });
+
+  for (const { document, archiveKeys } of deletedDocuments) {
+    const key = `${document.applicationId}/${document.id}`;
+    try {
+      await getS3Adapter().moveDocumentFromCleanToDeleted(key);
+    } catch (error) {
+      log.error(
+        { documentId: document.id, key, error },
+        "Failed to move deleted document to the deleted bucket after database commit."
+      );
+    }
+    for (const archiveKey of archiveKeys) {
+      try {
+        await getS3Adapter().deleteFromCleanBucket(archiveKey);
+      } catch (error) {
+        log.error(
+          { documentId: document.id, key: archiveKey, error },
+          "Failed to delete document export from the clean bucket after database commit."
+        );
+      }
+    }
+  }
+  return deletedDocuments.length;
+}
+
+async function removeDocument(
   where: Prisma.DocumentWhereUniqueInput,
   user: ContextUser,
   tx: PrismaTransactionClient
-): Promise<PrismaDocument> {
+): Promise<DeletedDocument> {
   const authFilter = buildAuthorizationFilter<Prisma.DocumentWhereInput>(
     user,
     getDeletePermissionFilters

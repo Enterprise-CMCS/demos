@@ -1,6 +1,6 @@
 // Functions
 export { handleDeleteDocument } from "./handleDeleteDocument";
-export { getDocument, getManyDocuments, editDocument, removeDocument } from "./documentData";
+export { getDocument, getManyDocuments, editDocument, removeDocuments } from "./documentData";
 // Queries
 export { selectDocument } from "./queries/selectDocument";
 export { selectManyDocuments } from "./queries/selectManyDocuments";

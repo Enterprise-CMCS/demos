@@ -189,17 +189,13 @@ export function createAWSS3Adapter(): S3Adapter {
       return key;
     },
 
-    async deleteOnDemandReport(reportId: string): Promise<string> {
-      const key = `reports/on-demand/${reportId}.xlsx`;
-
+    async deleteFromCleanBucket(key: string): Promise<void> {
       await s3Client.send(
         new DeleteObjectCommand({
           Bucket: cleanBucket,
           Key: key,
         })
       );
-
-      return key;
     },
   };
 }
