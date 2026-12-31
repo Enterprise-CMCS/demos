@@ -554,11 +554,11 @@ describe("documentData", () => {
       expect(mockS3Adapter.deleteFromCleanBucket).toHaveBeenCalledWith("exports/export-2");
       expect(log.error).toHaveBeenCalledTimes(2);
       expect(log.error).toHaveBeenCalledWith(
-        { documentId: first.id, key: "application-1/document-1", error: moveError.stack },
+        { documentId: first.id, key: "application-1/document-1", error: moveError },
         expect.any(String)
       );
       expect(log.error).toHaveBeenCalledWith(
-        { documentId: first.id, key: "exports/export-1", error: archiveError.stack },
+        { documentId: first.id, key: "exports/export-1", error: archiveError },
         expect.any(String)
       );
     });

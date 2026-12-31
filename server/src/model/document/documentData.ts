@@ -160,7 +160,7 @@ export async function removeDocuments(
       await getS3Adapter().moveDocumentFromCleanToDeleted(key);
     } catch (error) {
       log.error(
-        { documentId: document.id, key, error: error instanceof Error ? error.stack : error },
+        { documentId: document.id, key, error },
         "Failed to move deleted document to the deleted bucket after database commit."
       );
     }
@@ -169,11 +169,7 @@ export async function removeDocuments(
         await getS3Adapter().deleteFromCleanBucket(archiveKey);
       } catch (error) {
         log.error(
-          {
-            documentId: document.id,
-            key: archiveKey,
-            error: error instanceof Error ? error.stack : error,
-          },
+          { documentId: document.id, key: archiveKey, error },
           "Failed to delete document export from the clean bucket after database commit."
         );
       }
