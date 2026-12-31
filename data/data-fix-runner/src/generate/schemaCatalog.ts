@@ -379,7 +379,7 @@ export function parseFunctionsSqlTriggers(source: string): Map<string, TriggerIn
   const triggersByTable = new Map<string, TriggerInfo[]>();
   const seen = new Set<string>();
   const triggerPattern =
-    /CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+("?[^"\s]+"?)\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+([\s\S]*?)\s+ON\s+(?:demos_app\.)?("?[^"\s;]+"?)\b/gi;
+    /CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+("(?:[^"]|"")+"|[^"\s]+)\s+(BEFORE|AFTER|INSTEAD\s+OF)\s+([\s\S]*?)\s+ON\s+(?:(?:"demos_app"|demos_app)\.)?("(?:[^"]|"")+"|[^"\s;]+)(?=\s|;|$)/gi;
 
   for (const match of stripped.matchAll(triggerPattern)) {
     const triggerName = unquoteIdentifier(match[1]);

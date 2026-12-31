@@ -645,6 +645,38 @@ describe("generateDataFix", () => {
     expect(result.warnings).toEqual([]);
   });
 
+  test("warns on triggers with quoted identifiers in functions.sql", async () => {
+    const tmpDir = makeTempDir();
+    const functionsSqlPath = path.join(tmpDir, "functions.sql");
+    fs.writeFileSync(
+      functionsSqlPath,
+      [
+        'CREATE TRIGGER "prevent_quoted_edit"',
+        '  BEFORE UPDATE ON demos_app."demonstration"',
+        "  FOR EACH ROW EXECUTE FUNCTION demos_app.noop();",
+        "CREATE TRIGGER quoted_schema_trigger",
+        '  AFTER UPDATE ON "demos_app"."demonstration"',
+        "  FOR EACH ROW EXECUTE FUNCTION demos_app.noop();",
+      ].join("\n"),
+    );
+
+    const sql =
+      "UPDATE demos_app.demonstration SET name = 'Demo Updated' " +
+      "WHERE id = '00000000-0000-4000-8000-000000000001' AND name = 'Demo';";
+
+    const result = await generateDataFix({
+      sql,
+      meta: BASE_META,
+      functionsSqlPath,
+      dryRun: true,
+    });
+
+    expect(result.warnings).toEqual([
+      'table demos_app.demonstration has trigger "prevent_quoted_edit" (BEFORE UPDATE) in functions.sql; verify whether runner: psql with override: is required',
+      'table demos_app.demonstration has trigger "quoted_schema_trigger" (AFTER UPDATE) in functions.sql; verify whether runner: psql with override: is required',
+    ]);
+  });
+
   test.for<{
     name: string;
     sql: string;
