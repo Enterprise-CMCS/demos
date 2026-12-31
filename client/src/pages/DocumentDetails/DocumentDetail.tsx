@@ -3,7 +3,7 @@ import { gql, TypedDocumentNode, useQuery } from "@apollo/client";
 import {
   Document as ServerDocument,
   Demonstration as ServerDemonstration,
-  Extension as ServerRenewal,
+  Renewal as ServerRenewal,
   Amendment as ServerAmendment,
   User as ServerUser,
   Person as ServerPerson,
@@ -24,7 +24,7 @@ type Amendment = Pick<ServerAmendment, "id" | "name"> & {
 };
 type Renewal = Pick<ServerRenewal, "id" | "name"> & {
   demonstration: Demonstration;
-  __typename: "Extension";
+  __typename: "Renewal";
 };
 type Document = Pick<
   ServerDocument,
@@ -46,7 +46,7 @@ export const DOCUMENT_DETAIL_QUERY: TypedDocumentNode<{ document: Document }, { 
           id
           name
         }
-        ... on Extension {
+        ... on Renewal {
           id
           name
           demonstration {
@@ -89,7 +89,7 @@ export const ApplicationLink = ({
       anchorText = `${application.demonstration.name} - Amendment: ${application.name}`;
       anchorHref = `/demonstrations/${application.demonstration.id}?amendment=${application.id}`;
       break;
-    case "Extension":
+    case "Renewal":
       anchorText = `${application.demonstration.name} - Renewal: ${application.name}`;
       anchorHref = `/demonstrations/${application.demonstration.id}?renewal=${application.id}`;
       break;

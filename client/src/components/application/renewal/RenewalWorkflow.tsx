@@ -4,7 +4,7 @@ import { PhaseSelector, WorkflowApplication } from "components/application";
 import type {
   Demonstration,
   DemonstrationTypeAssignment,
-  Extension as Renewal,
+  Renewal,
 } from "demos-server";
 import { gql, useQuery } from "@apollo/client";
 import { Loading } from "components/loading/Loading";
@@ -14,7 +14,7 @@ const RENEWAL_WORKFLOW_QUERY_NAME = "GetRenewalWorkflow";
 
 export const GET_RENEWAL_WORKFLOW_QUERY = gql`
   query ${RENEWAL_WORKFLOW_QUERY_NAME}($id: ID!) {
-    renewal: extension(id: $id) {
+    renewal(id: $id) {
       id
       name
       description

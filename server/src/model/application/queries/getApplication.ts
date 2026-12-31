@@ -4,7 +4,7 @@ import { ApplicationType } from "../../../types";
 import {
   Demonstration as PrismaDemonstration,
   Amendment as PrismaAmendment,
-  Extension as PrismaExtension,
+  Renewal as PrismaRenewal,
 } from "@prisma/client";
 import { PrismaApplication } from "..";
 
@@ -20,8 +20,8 @@ export async function getApplication(
 
 export async function getApplication(
   applicationId: string,
-  options: { applicationTypeId: "Extension"; tx?: PrismaTransactionClient }
-): Promise<PrismaExtension>;
+  options: { applicationTypeId: "Renewal"; tx?: PrismaTransactionClient }
+): Promise<PrismaRenewal>;
 
 export async function getApplication(
   applicationId: string,
@@ -43,7 +43,7 @@ export async function getApplication(
     include: {
       demonstration: true,
       amendment: true,
-      extension: true,
+      renewal: true,
     },
   });
 
@@ -61,5 +61,5 @@ export async function getApplication(
   }
 
   // Note that one of these three will always exist because of DB constraints
-  return (application.demonstration ?? application.amendment ?? application.extension)!;
+  return (application.demonstration ?? application.amendment ?? application.renewal)!;
 }

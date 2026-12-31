@@ -17,7 +17,7 @@ import {
   CreateDemonstrationInput,
   UpdateDemonstrationInput,
   UpdateAmendmentInput,
-  UpdateExtensionInput,
+  UpdateRenewalInput,
   SetApplicationDatesInput,
   CreateDeliverableInput,
   PersonType,
@@ -30,7 +30,7 @@ import {
   __updateDemonstration,
 } from "./model/demonstration/demonstrationResolvers.js";
 import { __updateAmendment } from "./model/amendment/amendmentResolvers.js";
-import { __updateExtension } from "./model/extension/extensionResolvers.js";
+import { __updateRenewal } from "./model/renewal/renewalResolvers.js";
 import { __setApplicationDates } from "./model/applicationDate/applicationDateResolvers.js";
 import { GraphQLContext } from "./auth";
 import { getManyApplications } from "./model/application";
@@ -49,7 +49,7 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Deliverable, Prisma, Deliverable as PrismaDeliverable } from "@prisma/client";
 import { selectDeliverableExtension } from "./model/deliverableExtension/queries";
 import { createAmendment } from "./model/amendment";
-import { createExtension } from "./model/extension";
+import { createRenewal } from "./model/renewal";
 import { formatDateToPlainDate } from "./dateUtilities";
 
 const DOCUMENTS_PER_APPLICATION = 15;
@@ -831,11 +831,11 @@ async function clearDatabase() {
     prisma().deliverable.deleteMany(),
 
     // Note that we must delete from application first
-    // The foreign keys to that table from amendment/extension/demonstration are deferred
+    // The foreign keys to that table from amendment/renewal/demonstration are deferred
     // Those tables have triggers that prevent deletion if the corresponding record exists in application
     prisma().application.deleteMany(),
     prisma().amendment.deleteMany(),
-    prisma().extension.deleteMany(),
+    prisma().renewal.deleteMany(),
     prisma().demonstration.deleteMany(),
 
     prisma().systemRoleAssignment.deleteMany(),
@@ -892,7 +892,7 @@ async function seedExtensions() {
 
   for (let i = 0; i < extensionCount; i++) {
     const createInput: Pick<
-      Prisma.ExtensionUncheckedCreateInput,
+      Prisma.RenewalUncheckedCreateInput,
       "demonstrationId" | "name" | "description" | "signatureLevelId"
     > = {
       demonstrationId: faker.helpers.arrayElement(approvedDemonstrations).id,
@@ -900,19 +900,19 @@ async function seedExtensions() {
       description: faker.lorem.sentence(),
       signatureLevelId: sampleFromArray([...EXTENSION_SIGNATURE_LEVELS, undefined], 1)[0],
     };
-    await createExtension(createInput);
+    await createRenewal(createInput);
   }
-  const extensions = await getManyApplications("Extension");
+  const extensions = await getManyApplications("Renewal");
   for (const extension of extensions!) {
     const randomDates = randomDateRange();
-    const updatePayload: UpdateExtensionInput = {
+    const updatePayload: UpdateRenewalInput = {
       effectivePlainDate: formatDateToPlainDate(randomDates["start"]),
     };
     const updateInput = {
       id: extension.id,
       input: updatePayload,
     };
-    await __updateExtension(undefined, updateInput);
+    await __updateRenewal(undefined, updateInput);
   }
 }
 
@@ -1295,11 +1295,9 @@ async function seedDatabase() {
       },
     ],
   };
-  await __setApplicationDates(
-    undefined,
-    { input: dateInput },
-    { user: { id: bypassUserId, personTypeId: "demos-admin" } } as GraphQLContext
-  );
+  await __setApplicationDates(undefined, { input: dateInput }, {
+    user: { id: bypassUserId, personTypeId: "demos-admin" },
+  } as GraphQLContext);
 
   // Having the SDG Preparation Start Date without the phase being started
   // causes errors handling the Federal Comment status; this fixes that

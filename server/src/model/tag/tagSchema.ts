@@ -3,7 +3,7 @@ import type {
   Amendment,
   Deliverable,
   Demonstration,
-  Extension,
+  Renewal,
   Reference,
   TagName,
   TagStatus,
@@ -20,7 +20,7 @@ export const tagSchema = gql`
     approvalStatus: TagStatus!
     taggedDemonstrations: [Demonstration!]!
     taggedAmendments: [Amendment!]!
-    taggedRenewals: [Extension!]!
+    taggedRenewals: [Renewal!]!
     taggedReferences: [Reference!]!
     assignedDemonstrations: [Demonstration!]!
     assignedDeliverables: [Deliverable!]! @auth(requires: ["Read Deliverables"])
@@ -66,7 +66,7 @@ export interface TagDetail {
   approvalStatus: TagStatus;
   taggedDemonstrations: Demonstration[];
   taggedAmendments: Amendment[];
-  taggedRenewals: Extension[];
+  taggedRenewals: Renewal[];
   taggedReferences: Reference[];
   assignedDemonstrations: Demonstration[];
   assignedDeliverables: Deliverable[];

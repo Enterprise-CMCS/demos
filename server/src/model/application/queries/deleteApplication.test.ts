@@ -23,7 +23,7 @@ describe("deleteApplication", () => {
     amendment: {
       delete: vi.fn(),
     },
-    extension: {
+    renewal: {
       delete: vi.fn(),
     },
   };
@@ -37,14 +37,14 @@ describe("deleteApplication", () => {
     amendment: {
       delete: transactionMocks.amendment.delete,
     },
-    extension: {
-      delete: transactionMocks.extension.delete,
+    renewal: {
+      delete: transactionMocks.renewal.delete,
     },
   } as any;
   const testApplicationId = "8167c039-9c08-4203-b7d2-9e35ec156993";
   const testDemonstrationApplicationTypeId: ApplicationType = "Demonstration";
   const testAmendmentApplicationTypeId: ApplicationType = "Amendment";
-  const testExtensionApplicationTypeId: ApplicationType = "Extension";
+  const testRenewalApplicationTypeId: ApplicationType = "Renewal";
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -60,7 +60,7 @@ describe("deleteApplication", () => {
     expect(transactionMocks.application.delete).toHaveBeenCalledExactlyOnceWith(expectedCall);
     expect(transactionMocks.demonstration.delete).toHaveBeenCalledExactlyOnceWith(expectedCall);
     expect(transactionMocks.amendment.delete).not.toHaveBeenCalled();
-    expect(transactionMocks.extension.delete).not.toHaveBeenCalled();
+    expect(transactionMocks.renewal.delete).not.toHaveBeenCalled();
     expect(handlePrismaError).not.toHaveBeenCalled();
   });
 
@@ -74,7 +74,7 @@ describe("deleteApplication", () => {
     expect(transactionMocks.application.delete).toHaveBeenCalledExactlyOnceWith(expectedCall);
     expect(transactionMocks.demonstration.delete).not.toHaveBeenCalled();
     expect(transactionMocks.amendment.delete).toHaveBeenCalledExactlyOnceWith(expectedCall);
-    expect(transactionMocks.extension.delete).not.toHaveBeenCalled();
+    expect(transactionMocks.renewal.delete).not.toHaveBeenCalled();
     expect(handlePrismaError).not.toHaveBeenCalled();
   });
 
@@ -84,11 +84,11 @@ describe("deleteApplication", () => {
         id: testApplicationId,
       },
     };
-    await deleteApplication(testApplicationId, testExtensionApplicationTypeId, mockTransaction);
+    await deleteApplication(testApplicationId, testRenewalApplicationTypeId, mockTransaction);
     expect(transactionMocks.application.delete).toHaveBeenCalledExactlyOnceWith(expectedCall);
     expect(transactionMocks.demonstration.delete).not.toHaveBeenCalled();
     expect(transactionMocks.amendment.delete).not.toHaveBeenCalled();
-    expect(transactionMocks.extension.delete).toHaveBeenCalledExactlyOnceWith(expectedCall);
+    expect(transactionMocks.renewal.delete).toHaveBeenCalledExactlyOnceWith(expectedCall);
     expect(handlePrismaError).not.toHaveBeenCalled();
   });
 
@@ -106,7 +106,7 @@ describe("deleteApplication", () => {
     expect(transactionMocks.application.delete).toHaveBeenCalledExactlyOnceWith(expectedCall);
     expect(transactionMocks.demonstration.delete).not.toHaveBeenCalled();
     expect(transactionMocks.amendment.delete).not.toHaveBeenCalled();
-    expect(transactionMocks.extension.delete).not.toHaveBeenCalled();
+    expect(transactionMocks.renewal.delete).not.toHaveBeenCalled();
     expect(handlePrismaError).toHaveBeenCalledExactlyOnceWith(testError);
   });
 });

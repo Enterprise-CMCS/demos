@@ -1480,11 +1480,11 @@ CREATE TRIGGER log_changes_email_notification
 AFTER INSERT OR UPDATE OR DELETE ON demos_app.email_notification
 FOR EACH ROW EXECUTE FUNCTION demos_app.log_changes_email_notification();
 
-CREATE FUNCTION demos_app.log_changes_extension()
+CREATE FUNCTION demos_app.log_changes_renewal()
 RETURNS TRIGGER AS $$
 BEGIN
     IF TG_OP IN ('INSERT', 'UPDATE') THEN
-        INSERT INTO demos_app.extension_history (
+        INSERT INTO demos_app.renewal_history (
             revision_type,
             id,
             application_type_id,
@@ -1521,7 +1521,7 @@ BEGIN
         );
         RETURN NEW;
     ELSIF TG_OP = 'DELETE' THEN
-        INSERT INTO demos_app.extension_history (
+        INSERT INTO demos_app.renewal_history (
             revision_type,
             id,
             application_type_id,
@@ -1559,9 +1559,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER log_changes_extension
-AFTER INSERT OR UPDATE OR DELETE ON demos_app.extension
-FOR EACH ROW EXECUTE FUNCTION demos_app.log_changes_extension();
+CREATE TRIGGER log_changes_renewal
+AFTER INSERT OR UPDATE OR DELETE ON demos_app.renewal
+FOR EACH ROW EXECUTE FUNCTION demos_app.log_changes_renewal();
 
 CREATE FUNCTION demos_app.log_changes_person()
 RETURNS TRIGGER AS $$

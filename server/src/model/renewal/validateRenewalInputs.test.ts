@@ -7,7 +7,7 @@ import { Demonstration as PrismaDemonstration } from "@prisma/client";
 import { GraphQLError } from "graphql";
 
 // Functions under test
-import { validateCreateExtensionInput } from "./validateExtensionInputs";
+import { validateCreateRenewalInput } from "./validateRenewalInputs";
 
 // Mock imports
 vi.mock("../application", () => ({
@@ -21,7 +21,7 @@ vi.mock("../demonstration", () => ({
 import { getApplication } from "../application";
 import { checkDemonstrationStatus } from "../demonstration";
 
-describe("validateExtensionInputs", () => {
+describe("validateRenewalInputs", () => {
   const mockDemonstration: Partial<PrismaDemonstration> = {
     id: "791b5e55-680d-47f3-bfba-9f242b69b8b2",
     statusId: "Approved" satisfies ApplicationStatus,
@@ -29,7 +29,7 @@ describe("validateExtensionInputs", () => {
 
   const mockTransaction: any = "Test!";
 
-  describe("validateCreateExtensionInput", () => {
+  describe("validateCreateRenewalInput", () => {
     const testInput: { demonstrationId: string } = {
       demonstrationId: mockDemonstration.id!,
     };
@@ -42,12 +42,12 @@ describe("validateExtensionInputs", () => {
     it("should not throw if none of the rules are violated", async () => {
       // Note: don't need to set returns to undefined, as this is what vi.fn() does already
       await expect(
-        validateCreateExtensionInput(testInput, mockTransaction)
+        validateCreateRenewalInput(testInput, mockTransaction)
       ).resolves.toBeUndefined();
     });
 
     it("should get the demonstration info", async () => {
-      await validateCreateExtensionInput(testInput, mockTransaction);
+      await validateCreateRenewalInput(testInput, mockTransaction);
       expect(getApplication).toHaveBeenCalledExactlyOnceWith(testInput.demonstrationId, {
         applicationTypeId: "Demonstration",
         tx: mockTransaction,
@@ -55,10 +55,10 @@ describe("validateExtensionInputs", () => {
     });
 
     it("should call the checking functions, using the results of the queries if appropriate", async () => {
-      await validateCreateExtensionInput(testInput, mockTransaction);
+      await validateCreateRenewalInput(testInput, mockTransaction);
       expect(checkDemonstrationStatus).toHaveBeenCalledExactlyOnceWith(
         mockDemonstration,
-        "extension"
+        "renewal"
       );
     });
 
@@ -66,15 +66,13 @@ describe("validateExtensionInputs", () => {
       vi.mocked(checkDemonstrationStatus).mockReturnValue("The demo status check failed");
 
       try {
-        await validateCreateExtensionInput(testInput, mockTransaction);
-        throw new Error("Expected validateCreateExtensionInput to throw, but it did not.");
+        await validateCreateRenewalInput(testInput, mockTransaction);
+        throw new Error("Expected validateCreateRenewalInput to throw, but it did not.");
       } catch (e) {
         expect(e).toBeInstanceOf(GraphQLError);
         const error = e as GraphQLError;
-        expect(error.message).toBe(
-          "One or more validation checks for createExtension have failed."
-        );
-        expect(error.extensions.code).toBe("CREATE_EXTENSION_VALIDATION_FAILED");
+        expect(error.message).toBe("One or more validation checks for createRenewal have failed.");
+        expect(error.extensions.code).toBe("CREATE_RENEWAL_VALIDATION_FAILED");
         expect(error.extensions.originalMessages).toStrictEqual(["The demo status check failed"]);
       }
     });
@@ -83,15 +81,13 @@ describe("validateExtensionInputs", () => {
       vi.mocked(checkDemonstrationStatus).mockReturnValue("The demo status check failed");
 
       try {
-        await validateCreateExtensionInput(testInput, mockTransaction);
-        throw new Error("Expected validateCreateExtensionInput to throw, but it did not.");
+        await validateCreateRenewalInput(testInput, mockTransaction);
+        throw new Error("Expected validateCreateRenewalInput to throw, but it did not.");
       } catch (e) {
         expect(e).toBeInstanceOf(GraphQLError);
         const error = e as GraphQLError;
-        expect(error.message).toBe(
-          "One or more validation checks for createExtension have failed."
-        );
-        expect(error.extensions.code).toBe("CREATE_EXTENSION_VALIDATION_FAILED");
+        expect(error.message).toBe("One or more validation checks for createRenewal have failed.");
+        expect(error.extensions.code).toBe("CREATE_RENEWAL_VALIDATION_FAILED");
         expect(error.extensions.originalMessages).toStrictEqual(["The demo status check failed"]);
       }
     });

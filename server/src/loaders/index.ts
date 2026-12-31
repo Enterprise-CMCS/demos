@@ -7,7 +7,7 @@ import {
   DeliverableExtension as PrismaDeliverableExtension,
   Demonstration as PrismaDemonstration,
   Document as PrismaDocument,
-  Extension as PrismaExtension,
+  Renewal as PrismaRenewal,
   Person as PrismaPerson,
   PrivateComment as PrismaPrivateComment,
   PublicComment as PrismaPublicComment,
@@ -37,7 +37,7 @@ import { selectManyDeliverableActions } from "../model/deliverableAction/queries
 import { selectDocumentTypesForDeliverableTypes } from "../model/deliverableTypeDocumentType/selectDocumentTypesForDeliverableTypes";
 import { getManyDocuments } from "../model/document/documentData";
 import { getManyAmendments } from "../model/amendment/amendmentData";
-import { getManyExtensions } from "../model/extension/extensionData";
+import { getManyRenewals } from "../model/renewal/renewalData";
 
 // Query-result row shapes (type-only imports; erased at build time).
 import type { DemonstrationRoleAssignmentQueryResult } from "../model/demonstrationRoleAssignment/queries";
@@ -126,7 +126,7 @@ export interface Loaders {
   // permission filter via the existing `getMany*` helpers).
   documentsByApplicationId: DataLoader<string, PrismaDocument[]>;
   amendmentsByDemonstrationId: DataLoader<string, PrismaAmendment[]>;
-  extensionsByDemonstrationId: DataLoader<string, PrismaExtension[]>;
+  renewalsByDemonstrationId: DataLoader<string, PrismaRenewal[]>;
   cmsDocumentsByDeliverableId: DataLoader<string, PrismaDocument[]>;
   stateDocumentsByDeliverableId: DataLoader<string, PrismaDocument[]>;
 }
@@ -243,9 +243,9 @@ export function createLoaders(user: ContextUser): Loaders {
       (demonstrationIds) => getManyAmendments({ demonstrationId: { in: demonstrationIds } }, user),
       (amendment) => amendment.demonstrationId
     ),
-    extensionsByDemonstrationId: byForeignKeyLoader(
-      (demonstrationIds) => getManyExtensions({ demonstrationId: { in: demonstrationIds } }, user),
-      (extension) => extension.demonstrationId
+    renewalsByDemonstrationId: byForeignKeyLoader(
+      (demonstrationIds) => getManyRenewals({ demonstrationId: { in: demonstrationIds } }, user),
+      (renewal) => renewal.demonstrationId
     ),
     cmsDocumentsByDeliverableId: byForeignKeyLoader(
       (deliverableIds) =>

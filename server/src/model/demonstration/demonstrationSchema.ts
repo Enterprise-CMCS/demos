@@ -8,7 +8,7 @@ import {
   DemonstrationRoleAssignment,
   DemonstrationTypeAssignment,
   Document,
-  Extension,
+  Renewal,
   NonEmptyString,
   Person,
   PhaseName,
@@ -34,7 +34,7 @@ export const demonstrationSchema = gql`
     phases: [ApplicationPhase!]! @auth(requires: ["Access CMS Field"])
     documents: [Document!]! @auth(requires: ["Access CMS Field"])
     amendments: [Amendment!]! @auth(requires: ["Access CMS Field"])
-    extensions: [Extension!]! @auth(requires: ["Access CMS Field"])
+    renewals: [Renewal!]! @auth(requires: ["Access CMS Field"])
     roles: [DemonstrationRoleAssignment!]! @auth(requires: ["Access CMS Field"])
     primaryProjectOfficer: Person!
     clearanceLevel: ClearanceLevel! @auth(requires: ["Access CMS Field"])
@@ -93,7 +93,7 @@ export interface Demonstration {
   phases: ApplicationPhase[];
   documents: Document[];
   amendments: Amendment[];
-  extensions: Extension[];
+  renewals: Renewal[];
   roles: DemonstrationRoleAssignment[];
   primaryProjectOfficer: Person;
   clearanceLevel: ClearanceLevel;

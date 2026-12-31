@@ -37,7 +37,7 @@ describe("buildAuthorizationFilter", () => {
       id: "user-2",
       cognitoSubject: "sub-2",
       personTypeId: "demos-cms-user",
-      permissions: ["View All Extensions"],
+      permissions: ["View All Renewals"],
     };
 
     const mockGetPermissionFilters = (): PermissionFilters<TestWhereClause> => ({

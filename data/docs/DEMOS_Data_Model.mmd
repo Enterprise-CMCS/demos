@@ -40,22 +40,22 @@ erDiagram
   application_note }|--|| application : "FK068"
   application }|--|| application_type : "FK007"
   application ||--|| demonstration : "FK008 (DEFERRED)"
-  application ||--|| extension : "FK009 (DEFERRED)"
+  application ||--|| renewal : "FK009 (DEFERRED)"
   application ||--|| amendment : "FK054 (DEFERRED)"
   demonstration }|--|| sdg_division : "FK010"
   demonstration }|--|| signature_level : "FK011"
-  demonstration ||--|{ extension : "FK012"
+  demonstration ||--|{ renewal : "FK012"
   demonstration ||--|{ amendment : "FK055"
   application_type ||--|| demonstration_application_type_limit : "FK013"
   demonstration_application_type_limit ||--|{ demonstration : "FK014"
-  application_type ||--|| extension_application_type_limit : "FK015"
-  extension_application_type_limit ||--|{ extension : "FK016"
+  application_type ||--|| renewal_application_type_limit : "FK015"
+  renewal_application_type_limit ||--|{ renewal : "FK016"
   application_type ||--|| amendment_application_type_limit : "FK056"
   amendment_application_type_limit ||--|{ amendment : "FK057"
   amendment }|--|| application_status : "FK018"
   phase ||--|{ amendment : "FK020"
-  extension }|--|| application_status : "FK058"
-  phase ||--|{ extension : "FK059"
+  renewal }|--|| application_status : "FK058"
+  phase ||--|{ renewal : "FK059"
   demonstration }|--|| application_status : "FK060"
   phase ||--|{ demonstration : "FK061"
   state ||--|{ demonstration : "FK021"
@@ -98,9 +98,9 @@ erDiagram
   demonstration_role_assignment ||--|| primary_demonstration_role_assignment : "FK051"
   demonstration }|--|| clearance_level : "FK084"
   amendment }|--|| clearance_level : "FK085"
-  extension }|--|| clearance_level : "FK086"
+  renewal }|--|| clearance_level : "FK086"
   amendment }|--|| signature_level : "FK087"
-  extension }|--|| signature_level : "FK088"
+  renewal }|--|| signature_level : "FK088"
   document_type ||--|| budget_neutrality_workbook_document_type_limit : "FK118"
   document ||--|| budget_neutrality_workbook : "FK119 (DEFERRED)"
   budget_neutrality_workbook_document_type_limit ||--|{ budget_neutrality_workbook : "FK120"
@@ -134,7 +134,7 @@ erDiagram
   approved_application_status_limit ||--|| application_status : "FK099"
   deliverable }|--|| approved_application_status_limit : "FK100"
   amendment }|--|| approved_application_status_limit : "FK159"
-  extension }|--|| approved_application_status_limit : "FK160"
+  renewal }|--|| approved_application_status_limit : "FK160"
   deliverable_owner_person_type_limit ||--|{ deliverable : "FK101"
   person_type ||--|| cms_user_person_type_limit : "FK102"
   person_type ||--|| deliverable_owner_person_type_limit : "FK175"
@@ -379,7 +379,7 @@ erDiagram
   deliverable_active_extension_status_limit:::typeLimiter {
     text id PK, FK "FK126: id ∈ deliverable_extension_status.id"
   }
-  
+
   deliverable_owner_person_type_limit:::typeLimiter {
     text id PK, FK "FK175: id ∈ person_type.id"
   }
@@ -400,7 +400,7 @@ erDiagram
     text id PK, FK "FK078: id ∈ tag_type.id"
   }
 
-  extension_application_type_limit:::typeLimiter {
+  renewal_application_type_limit:::typeLimiter {
     text id PK, FK "FK015: id ∈ application_type.id"
   }
 
@@ -445,7 +445,7 @@ erDiagram
     uuid id PK, UK "UK: (id, application_type_id)"
     text application_type_id FK, UK "FK007: application_type_id ∈ application_type.id<br>UK: (id, application_type_id)"
     bool is_migrated_from_pmda "Default: FALSE"
-    CONSTRAINT_TRIGGER_DEFERRABLE_AFTER_INSERT_OR_UPDATE check_application_type_record_exists "Verify that a corresponding record exists in the demonstration, amendment, or extension tables."
+    CONSTRAINT_TRIGGER_DEFERRABLE_AFTER_INSERT_OR_UPDATE check_application_type_record_exists "Verify that a corresponding record exists in the demonstration, amendment, or renewal tables."
     TRIGGER_AFTER_INSERT create_phases_and_dates_for_new_application "Create phases and initial dates for new application."
     TRIGGER_BEFORE_UPDATE _disable_redundant_updates "Disable redundant database updates."
     HAS_HISTORY true
@@ -825,9 +825,9 @@ erDiagram
     timestamptz created_at
   }
 
-  extension:::dataTable {
+  renewal:::dataTable {
     uuid id PK, FK, UK "FK009: (id, application_type_id) ∈ application.(id, application_type_id) DEFERRED<br>UK: (id, application_type_id)"
-    text application_type_id FK, UK "FK009: (id, application_type_id) ∈ application.(id, application_type_id) DEFERRED<br>UK: (id, application_type_id)<br>FK016: application_type_id ∈ extension_application_type_limit.id"
+    text application_type_id FK, UK "FK009: (id, application_type_id) ∈ application.(id, application_type_id) DEFERRED<br>UK: (id, application_type_id)<br>FK016: application_type_id ∈ renewal_application_type_limit.id"
     uuid demonstration_id FK "FK012: (demonstration_id, demonstration_status_id) ∈ demonstration.(id, status_id)"
     text demonstration_status_id FK "FK012: (demonstration_id, demonstration_status_id) ∈ demonstration.(id, status_id)<br>FK160: demonstration_status_id ∈ approved_application_status_limit.id"
     text name
@@ -841,8 +841,8 @@ erDiagram
     timestamptz created_at
     timestamptz updated_at
     CONSTRAINT_CHECK check_non_empty_name "Validate that the name is not empty or only whitespace."
-    CONSTRAINT_CHECK check_extension_non_null_fields_when_approved "Validate that required fields exist if extension is approved."
-    CONSTRAINT_CHECK extension_signature_level_check "Validate that the signature level is correct for extensions."
+    CONSTRAINT_CHECK check_renewal_non_null_fields_when_approved "Validate that required fields exist if renewal is approved."
+    CONSTRAINT_CHECK renewal_signature_level_check "Validate that the signature level is correct for renewals."
     TRIGGER_BEFORE_DELETE check_that_main_record_deleted_from_application "Verify that no corresponding record exists in the application table."
     TRIGGER_BEFORE_UPDATE _disable_redundant_updates "Disable redundant database updates."
     TRIGGER_BEFORE_INSERT_OR_UPDATE trim_input_text_fields "Trim input text fields."

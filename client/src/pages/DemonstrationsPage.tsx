@@ -4,7 +4,7 @@ import { gql, useQuery } from "@apollo/client";
 import {
   Demonstration as ServerDemonstration,
   Amendment,
-  Extension as Renewal,
+  Renewal,
   State,
   Person,
   User,
@@ -32,7 +32,7 @@ export const DEMONSTRATIONS_PAGE_QUERY = gql`
         name
         status
       }
-      renewals: extensions {
+      renewals {
         id
         name
         status

@@ -81,12 +81,12 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
-    -- Check if the inserted person is a demos-cms-user, demos-restricted-cms-user, 
+    -- Check if the inserted person is a demos-cms-user, demos-restricted-cms-user,
     -- demos-oact-user, or a demos-admin
     IF NEW.person_type_id IN (
-        'demos-admin', 
-        'demos-cms-user', 
-        'demos-restricted-cms-user', 
+        'demos-admin',
+        'demos-cms-user',
+        'demos-restricted-cms-user',
         'demos-cms-reviewer-user',
         'demos-oact-user'
     ) THEN
@@ -423,7 +423,7 @@ FOR EACH ROW
 EXECUTE FUNCTION demos_app.check_that_main_record_deleted_from_application();
 
 CREATE TRIGGER check_that_main_record_deleted_from_application
-BEFORE DELETE ON demos_app.extension
+BEFORE DELETE ON demos_app.renewal
 FOR EACH ROW
 EXECUTE FUNCTION demos_app.check_that_main_record_deleted_from_application();
 
@@ -441,9 +441,9 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM demos_app.demonstration WHERE demonstration.id = NEW.id) THEN
             RAISE EXCEPTION 'No matching record in demos_app.demonstration for application %', NEW.id;
         END IF;
-    ELSIF NEW.application_type_id = 'Extension' THEN
-        IF NOT EXISTS (SELECT 1 FROM demos_app.extension WHERE extension.id = NEW.id) THEN
-            RAISE EXCEPTION 'No matching record in demos_app.extension for application %', NEW.id;
+    ELSIF NEW.application_type_id = 'Renewal' THEN
+        IF NOT EXISTS (SELECT 1 FROM demos_app.renewal WHERE renewal.id = NEW.id) THEN
+            RAISE EXCEPTION 'No matching record in demos_app.renewal for application %', NEW.id;
         END IF;
     END IF;
     RETURN NEW;
@@ -535,9 +535,9 @@ BEGIN
             updated_at = CURRENT_TIMESTAMP
         WHERE
             id = NEW.application_id;
-    ELSIF v_application_type_id = 'Extension' THEN
+    ELSIF v_application_type_id = 'Renewal' THEN
         UPDATE
-            demos_app.extension
+            demos_app.renewal
         SET
             current_phase_id = v_current_phase_id,
             updated_at = CURRENT_TIMESTAMP
@@ -592,11 +592,11 @@ BEGIN
             demos_app.amendment
         WHERE
             id = NEW.application_id;
-    ELSIF v_application_type = 'Extension' THEN
+    ELSIF v_application_type = 'Renewal' THEN
         SELECT
             status_id INTO v_current_application_status
         FROM
-            demos_app.extension
+            demos_app.renewal
         WHERE
             id = NEW.application_id;
     END IF;
@@ -642,9 +642,9 @@ BEGIN
                 updated_at = CURRENT_TIMESTAMP
             WHERE
                 id = NEW.application_id;
-        ELSIF v_application_type = 'Extension' THEN
+        ELSIF v_application_type = 'Renewal' THEN
             UPDATE
-                demos_app.extension
+                demos_app.renewal
             SET
                 status_id = v_new_application_status,
                 status_updated_at = CURRENT_TIMESTAMP,
@@ -938,7 +938,7 @@ FOR EACH ROW
 EXECUTE FUNCTION demos_app.disable_redundant_updates();
 
 CREATE TRIGGER _disable_redundant_updates
-BEFORE UPDATE ON demos_app.extension
+BEFORE UPDATE ON demos_app.renewal
 FOR EACH ROW
 EXECUTE FUNCTION demos_app.disable_redundant_updates();
 
@@ -1572,7 +1572,7 @@ DECLARE
         'document_infected',
         'document_pending_upload',
         'document',
-        'extension',
+        'renewal',
         'reference_agreement',
         'reference'
     ];
@@ -1583,7 +1583,7 @@ DECLARE
         'document_infected',
         'document_pending_upload',
         'document',
-        'extension',
+        'renewal',
         'reference'
     ];
 BEGIN
@@ -1648,7 +1648,7 @@ FOR EACH ROW
 EXECUTE FUNCTION demos_app.trim_input_text_fields();
 
 CREATE TRIGGER trim_input_text_fields
-BEFORE INSERT OR UPDATE ON demos_app.extension
+BEFORE INSERT OR UPDATE ON demos_app.renewal
 FOR EACH ROW
 EXECUTE FUNCTION demos_app.trim_input_text_fields();
 

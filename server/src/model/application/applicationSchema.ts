@@ -1,8 +1,8 @@
-import { Demonstration, Amendment, Extension, ClearanceLevel } from "../../types.js";
+import { Demonstration, Amendment, Renewal, ClearanceLevel } from "../../types.js";
 import { gql } from "graphql-tag";
 
 export const applicationSchema = gql`
-  union Application = Demonstration | Amendment | Extension
+  union Application = Demonstration | Amendment | Renewal
 
   input SetApplicationClearanceLevelInput {
     applicationId: ID!
@@ -15,7 +15,7 @@ export const applicationSchema = gql`
   }
 `;
 
-export type Application = Demonstration | Amendment | Extension;
+export type Application = Demonstration | Amendment | Renewal;
 
 export interface SetApplicationClearanceLevelInput {
   applicationId: string;

@@ -16,9 +16,9 @@ export const signatureLevelResolvers = {
     "AmendmentSignatureLevel",
     "A string representing a signature level for an amendment."
   ),
-  ExtensionSignatureLevel: generateCustomSetScalar(
+  RenewalSignatureLevel: generateCustomSetScalar(
     EXTENSION_SIGNATURE_LEVELS,
-    "ExtensionSignatureLevel",
-    "A string representing a signature level for an extension."
+    "RenewalSignatureLevel",
+    "A string representing a signature level for a renewal."
   ),
 };

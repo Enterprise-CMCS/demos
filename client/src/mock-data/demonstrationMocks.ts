@@ -90,7 +90,7 @@ export const mockDemonstration: Demonstration = {
   suggestedApplicationTags: [],
   deliverables: [],
   amendments: [],
-  extensions: [],
+  renewals: [],
   roles: [],
   createdAt: new Date(2025, 0, 1),
   updatedAt: new Date(2025, 0, 1),

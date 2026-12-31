@@ -242,7 +242,26 @@ describe("renderEmail", () => {
     }
   });
 
-  it.each(["Demonstration", "Amendment", "Extension"])(
+  it.each([
+    [true, "discuss a renewal or other actions"],
+    [false, "View this demonstration and any renewal details"],
+  ])(
+    "uses renewal terminology in expiration reminders for state user %s",
+    async (isStateUser, text) => {
+      const payload = await renderEmail("Demonstration Expiration Date Reminder", {
+        recipients: deliverableInput.recipients,
+        demonstration: {
+          ...deliverableInput.demonstration,
+          expirationDate: "2026-06-01T12:00:00.000Z",
+        },
+        reminderStage: "Thirty Days Prior",
+        isStateUser,
+      });
+      expect(payload.text).toContain(text);
+    }
+  );
+
+  it.each(["Demonstration", "Amendment", "Extension", "Renewal"])(
     "renders bold expected approval reminder labels for %s",
     async (applicationTypeId) => {
       const isDemonstration = applicationTypeId === "Demonstration";
@@ -273,6 +292,10 @@ describe("renderEmail", () => {
       if (isDemonstration) {
         expect(payload.html).not.toContain("Application Title:");
         expect(payload.text).not.toContain("Application Title:");
+      } else {
+        expect(payload.html).toContain(
+          `${applicationTypeId === "Amendment" ? "amendment" : "renewal"}=application-1`
+        );
       }
     }
   );

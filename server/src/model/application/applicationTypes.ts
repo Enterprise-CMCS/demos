@@ -1,7 +1,7 @@
 import {
   Demonstration as PrismaDemonstration,
   Amendment as PrismaAmendment,
-  Extension as PrismaExtension,
+  Renewal as PrismaRenewal,
 } from "@prisma/client";
 
-export type PrismaApplication = PrismaDemonstration | PrismaAmendment | PrismaExtension;
+export type PrismaApplication = PrismaDemonstration | PrismaAmendment | PrismaRenewal;

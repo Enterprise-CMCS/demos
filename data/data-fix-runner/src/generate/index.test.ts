@@ -597,9 +597,9 @@ describe("generateDataFix", () => {
     expect(fs.readFileSync(first.forwardPath, "utf8")).toBe(first.forwardSql);
     expect(fs.readFileSync(first.reversePath, "utf8")).toBe(first.reverseSql);
 
-    await expect(
-      generateDataFix({ sql: VALID_UPDATE, meta: BASE_META, outDir }),
-    ).rejects.toThrow(/overwrite/i);
+    await expect(generateDataFix({ sql: VALID_UPDATE, meta: BASE_META, outDir })).rejects.toThrow(
+      /overwrite/i,
+    );
 
     const overwritten = await generateDataFix({
       sql: VALID_UPDATE,
@@ -717,22 +717,26 @@ describe("generateDataFix", () => {
     {
       name: "INSERT without explicit column list on non-history table",
       sql: "INSERT INTO demos_app.state VALUES ('MD', 'Maryland', 3);",
-      error: /must specify explicit columns and static VALUES rows.*has no history trigger in history_triggers\.sql/,
+      error:
+        /must specify explicit columns and static VALUES rows.*has no history trigger in history_triggers\.sql/,
     },
     {
       name: "INSERT ... SELECT on non-history table",
       sql: "INSERT INTO demos_app.state (id, name, region) SELECT id, name, region FROM demos_app.state;",
-      error: /must specify explicit columns and static VALUES rows.*has no history trigger in history_triggers\.sql/,
+      error:
+        /must specify explicit columns and static VALUES rows.*has no history trigger in history_triggers\.sql/,
     },
     {
       name: "dynamic-PK INSERT on non-history table",
       sql: "INSERT INTO demos_app.state (id, name, region) VALUES (gen_random_uuid()::text, 'Maryland', 3);",
-      error: /missing a static literal for primary key column "id".*has no history trigger in history_triggers\.sql/,
+      error:
+        /missing a static literal for primary key column "id".*has no history trigger in history_triggers\.sql/,
     },
     {
       name: "INSERT ... ON CONFLICT DO NOTHING on non-history table",
       sql: "INSERT INTO demos_app.state (id, name, region) VALUES ('MD', 'Maryland', 3) ON CONFLICT DO NOTHING;",
-      error: /ON CONFLICT DO NOTHING.*cannot be reversed by static PK DELETE.*has no history trigger in history_triggers\.sql/,
+      error:
+        /ON CONFLICT DO NOTHING.*cannot be reversed by static PK DELETE.*has no history trigger in history_triggers\.sql/,
     },
     {
       name: "UPSERT on non-history table",
@@ -744,7 +748,8 @@ describe("generateDataFix", () => {
     {
       name: "DELETE on non-history table",
       sql: "DELETE FROM demos_app.state WHERE id = 'MD';",
-      error: /DELETE on demos_app\.state cannot be reversed deterministically.*has no history trigger in history_triggers\.sql/,
+      error:
+        /DELETE on demos_app\.state cannot be reversed deterministically.*has no history trigger in history_triggers\.sql/,
     },
     {
       name: "data-modifying CTE in UPDATE",
@@ -774,8 +779,8 @@ describe("generateDataFix", () => {
       error: /history omits column\(s\): demonstration_status_id/i,
     },
     {
-      name: "DELETE on extension whose history omits demonstration_status_id",
-      sql: "DELETE FROM demos_app.extension WHERE id = '00000000-0000-4000-8000-000000000001';",
+      name: "DELETE on renewal whose history omits demonstration_status_id",
+      sql: "DELETE FROM demos_app.renewal WHERE id = '00000000-0000-4000-8000-000000000001';",
       error: /history omits column\(s\): demonstration_status_id/i,
     },
     {

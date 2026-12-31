@@ -1,16 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { __updateExtension, deleteExtension, extensionResolvers } from "./extensionResolvers";
+import { __updateRenewal, deleteRenewal, renewalResolvers } from "./renewalResolvers";
 import {
   ApplicationStatus,
   ClearanceLevel,
-  CreateExtensionInput,
+  CreateRenewalInput,
   PhaseName,
   SignatureLevel,
-  UpdateExtensionInput,
+  UpdateRenewalInput,
 } from "../../types";
 import {
   ApplicationTagSuggestion as PrismaApplicationTagSuggestion,
-  Extension as PrismaExtension,
+  Renewal as PrismaRenewal,
 } from "@prisma/client";
 import { TZDate } from "@date-fns/tz";
 
@@ -33,20 +33,20 @@ import {
 } from "../../dateUtilities";
 import { ContextUser, GraphQLContext } from "../../auth";
 import { getDemonstration } from "../demonstration";
-import { getExtension } from "./extensionData";
+import { getRenewal } from "./renewalData";
 import { getManyDocuments } from "../document";
 import { selectManyApplicationPhases } from "../applicationPhase/queries";
 import { selectManyApplicationTagAssignments } from "../applicationTagAssignment/queries";
 import { ApplicationTagAssignmentQueryResult } from "../applicationTagAssignment/queries";
 import { selectManyApplicationTagSuggestions } from "../applicationTagSuggestion/queries";
-import { createExtension } from ".";
+import { createRenewal } from ".";
 
 vi.mock("../../prismaClient", () => ({
   prisma: vi.fn(),
 }));
 
-vi.mock("./extensionData", () => ({
-  getExtension: vi.fn(),
+vi.mock("./renewalData", () => ({
+  getRenewal: vi.fn(),
 }));
 
 vi.mock("../document", () => ({
@@ -97,12 +97,12 @@ vi.mock("../../dateUtilities", () => ({
 }));
 
 vi.mock(".", () => ({
-  createExtension: vi.fn(),
+  createRenewal: vi.fn(),
 }));
 
-describe("extensionResolvers", () => {
+describe("renewalResolvers", () => {
   const regularMocks = {
-    extension: {
+    renewal: {
       update: vi.fn(),
     },
   };
@@ -110,8 +110,8 @@ describe("extensionResolvers", () => {
   const mockTransaction = {};
   const mockPrismaClient = {
     $transaction: vi.fn((callback) => callback(mockTransaction)),
-    extension: {
-      update: regularMocks.extension.update,
+    renewal: {
+      update: regularMocks.renewal.update,
     },
   };
 
@@ -122,8 +122,8 @@ describe("extensionResolvers", () => {
     user: mockUser as ContextUser,
   };
 
-  const testExtensionId = "8167c039-9c08-4203-b7d2-9e35ec156993";
-  const testExtensionDescription = "A description of an extension";
+  const testRenewalId = "8167c039-9c08-4203-b7d2-9e35ec156993";
+  const testRenewalDescription = "A description of a renewal";
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -132,22 +132,22 @@ describe("extensionResolvers", () => {
     mockPrismaClient.$transaction.mockImplementation((callback) => callback(mockTransaction));
   });
 
-  describe("Query.extension", () => {
-    it("delegates to `extensionData.getExtension`", async () => {
-      await extensionResolvers.Query.extension(
+  describe("Query.renewal", () => {
+    it("delegates to `renewalData.getRenewal`", async () => {
+      await renewalResolvers.Query.renewal(
         undefined,
         { id: "abc123" },
         mockContext as GraphQLContext
       );
-      expect(getExtension).toHaveBeenCalledExactlyOnceWith({ id: "abc123" }, mockUser);
+      expect(getRenewal).toHaveBeenCalledExactlyOnceWith({ id: "abc123" }, mockUser);
     });
   });
 
-  describe("Extension.documents", () => {
+  describe("Renewal.documents", () => {
     it("delegates to `documentData.getManyDocuments`", async () => {
-      const mockExtension = { id: "abc123" } as PrismaExtension;
-      await extensionResolvers.Extension.documents(
-        mockExtension,
+      const mockRenewal = { id: "abc123" } as PrismaRenewal;
+      await renewalResolvers.Renewal.documents(
+        mockRenewal,
         undefined,
         mockContext as GraphQLContext
       );
@@ -158,37 +158,37 @@ describe("extensionResolvers", () => {
     });
   });
 
-  describe("Extension.phases", () => {
+  describe("Renewal.phases", () => {
     it("delegates to `applicationPhaseData/queries.selectManyApplicationPhases`", async () => {
-      await extensionResolvers.Extension.phases({ id: "extensionId" } as PrismaExtension);
+      await renewalResolvers.Renewal.phases({ id: "renewalId" } as PrismaRenewal);
       expect(selectManyApplicationPhases).toHaveBeenCalledExactlyOnceWith({
-        applicationId: "extensionId",
+        applicationId: "renewalId",
       });
     });
   });
 
-  describe("Extension.effectivePlainDate", () => {
+  describe("Renewal.effectivePlainDate", () => {
     it("defers to formatDateToPlainDate", () => {
-      const extension = {
+      const renewal = {
         effectiveDate: new Date("2026-09-24 00:00:00.000 -0400"),
-      } as Partial<PrismaExtension>;
+      } as Partial<PrismaRenewal>;
 
-      extensionResolvers.Extension.effectivePlainDate(extension as PrismaExtension);
-      expect(formatDateToPlainDate).toHaveBeenCalledWith(extension.effectiveDate);
+      renewalResolvers.Renewal.effectivePlainDate(renewal as PrismaRenewal);
+      expect(formatDateToPlainDate).toHaveBeenCalledWith(renewal.effectiveDate);
     });
 
     it("returns null when effectiveDate is null", () => {
-      const extension = {
+      const renewal = {
         effectiveDate: null,
-      } as Partial<PrismaExtension>;
-      const result = extensionResolvers.Extension.effectivePlainDate(extension as PrismaExtension);
+      } as Partial<PrismaRenewal>;
+      const result = renewalResolvers.Renewal.effectivePlainDate(renewal as PrismaRenewal);
       expect(result).toBeNull();
     });
   });
 
-  describe("Extension.tags", () => {
+  describe("Renewal.tags", () => {
     it("delegates to applicationTagAssignmentData/queries.selectManyApplicationTagAssignments and maps result", async () => {
-      const mockExtension = { id: "abc123" } as PrismaExtension;
+      const mockRenewal = { id: "abc123" } as PrismaRenewal;
       vi.mocked(selectManyApplicationTagAssignments).mockResolvedValueOnce([
         {
           tag: {
@@ -204,7 +204,7 @@ describe("extensionResolvers", () => {
         },
       ] as ApplicationTagAssignmentQueryResult[]);
 
-      const result = await extensionResolvers.Extension.tags(mockExtension);
+      const result = await renewalResolvers.Renewal.tags(mockRenewal);
       expect(selectManyApplicationTagAssignments).toHaveBeenCalledExactlyOnceWith({
         applicationId: "abc123",
       });
@@ -221,9 +221,9 @@ describe("extensionResolvers", () => {
     });
   });
 
-  describe("Extension.applicationTagSuggestions", () => {
+  describe("Renewal.applicationTagSuggestions", () => {
     it("delegates to applicationTagSuggestionData/queries.selectManyApplicationTagSuggestions and maps result", async () => {
-      const mockExtension = { id: "abc123" } as PrismaExtension;
+      const mockRenewal = { id: "abc123" } as PrismaRenewal;
       vi.mocked(selectManyApplicationTagSuggestions).mockResolvedValueOnce([
         {
           value: "Suggestion1",
@@ -233,7 +233,7 @@ describe("extensionResolvers", () => {
         },
       ] as PrismaApplicationTagSuggestion[]);
 
-      const result = await extensionResolvers.Extension.suggestedApplicationTags(mockExtension);
+      const result = await renewalResolvers.Renewal.suggestedApplicationTags(mockRenewal);
       expect(selectManyApplicationTagSuggestions).toHaveBeenCalledExactlyOnceWith({
         applicationId: "abc123",
         statusId: {
@@ -244,54 +244,54 @@ describe("extensionResolvers", () => {
     });
   });
 
-  describe("Extension.currentPhaseName", () => {
+  describe("Renewal.currentPhaseName", () => {
     it("returns currentPhaseId", () => {
-      const extension = {
+      const renewal = {
         currentPhaseId: "Application Intake" satisfies PhaseName,
-      } as PrismaExtension;
+      } as PrismaRenewal;
 
-      const result = extensionResolvers.Extension.currentPhaseName(extension);
-      expect(result).toBe(extension.currentPhaseId);
+      const result = renewalResolvers.Renewal.currentPhaseName(renewal);
+      expect(result).toBe(renewal.currentPhaseId);
     });
   });
 
-  describe("Extension.signatureLevel", () => {
+  describe("Renewal.signatureLevel", () => {
     it("returns signatureLevelId", () => {
-      const extension = {
+      const renewal = {
         signatureLevelId: "OA" satisfies SignatureLevel,
-      } as PrismaExtension;
+      } as PrismaRenewal;
 
-      const result = extensionResolvers.Extension.signatureLevel(extension);
-      expect(result).toBe(extension.signatureLevelId);
+      const result = renewalResolvers.Renewal.signatureLevel(renewal);
+      expect(result).toBe(renewal.signatureLevelId);
     });
   });
 
-  describe("Extension.status", () => {
+  describe("Renewal.status", () => {
     it("returns statusId", () => {
-      const extension = {
+      const renewal = {
         statusId: "Pre-Submission" satisfies ApplicationStatus,
-      } as PrismaExtension;
+      } as PrismaRenewal;
 
-      const result = extensionResolvers.Extension.status(extension);
-      expect(result).toBe(extension.statusId);
+      const result = renewalResolvers.Renewal.status(renewal);
+      expect(result).toBe(renewal.statusId);
     });
   });
 
-  describe("Extension.clearanceLevel", () => {
+  describe("Renewal.clearanceLevel", () => {
     it("returns clearanceLevelId", () => {
-      const extension = {
+      const renewal = {
         clearanceLevelId: "COMMs" satisfies ClearanceLevel,
-      } as PrismaExtension;
+      } as PrismaRenewal;
 
-      const result = extensionResolvers.Extension.clearanceLevel(extension);
-      expect(result).toBe(extension.clearanceLevelId);
+      const result = renewalResolvers.Renewal.clearanceLevel(renewal);
+      expect(result).toBe(renewal.clearanceLevelId);
     });
   });
 
-  describe("Extension.demonstrations", () => {
+  describe("Renewal.demonstrations", () => {
     it("delegates to `Demonstration.getDemonstration`", async () => {
-      await extensionResolvers.Extension.demonstration(
-        { demonstrationId: "abc123" } as PrismaExtension,
+      await renewalResolvers.Renewal.demonstration(
+        { demonstrationId: "abc123" } as PrismaRenewal,
         {},
         mockContext as GraphQLContext
       );
@@ -299,13 +299,13 @@ describe("extensionResolvers", () => {
     });
   });
 
-  describe("Mutation.createExtension", () => {
+  describe("Mutation.createRenewal", () => {
     const testDemonstrationId = "123e4567-e89b-12d3-a456-426614174000";
-    const testName = "Test Extension";
-    const testDescription = "This is a test extension.";
+    const testName = "Test Renewal";
+    const testDescription = "This is a test renewal.";
     const testSignatureLevel = "OA" satisfies SignatureLevel;
-    it("should call the createExtension function with the right arguments", async () => {
-      const testInput: { input: CreateExtensionInput } = {
+    it("should call the createRenewal function with the right arguments", async () => {
+      const testInput: { input: CreateRenewalInput } = {
         input: {
           demonstrationId: testDemonstrationId,
           name: testName,
@@ -314,8 +314,8 @@ describe("extensionResolvers", () => {
         },
       };
 
-      await extensionResolvers.Mutation.createExtension({}, testInput);
-      expect(createExtension).toHaveBeenCalledExactlyOnceWith({
+      await renewalResolvers.Mutation.createRenewal({}, testInput);
+      expect(createRenewal).toHaveBeenCalledExactlyOnceWith({
         demonstrationId: testDemonstrationId,
         name: testName,
         description: testDescription,
@@ -324,11 +324,11 @@ describe("extensionResolvers", () => {
     });
   });
 
-  describe("__updateExtension", () => {
-    const testInput: { id: string; input: UpdateExtensionInput } = {
-      id: testExtensionId,
+  describe("__updateRenewal", () => {
+    const testInput: { id: string; input: UpdateRenewalInput } = {
+      id: testRenewalId,
       input: {
-        description: testExtensionDescription,
+        description: testRenewalDescription,
       },
     };
     const expectedCheckOptionalNotNullFieldList = ["demonstrationId", "name"];
@@ -338,19 +338,19 @@ describe("extensionResolvers", () => {
     };
     const testPlainDate = "2025-01-01";
 
-    it("should call update on the extension", async () => {
+    it("should call update on the renewal", async () => {
       const expectedCall = {
         where: {
-          id: testExtensionId,
+          id: testRenewalId,
         },
         data: {
-          description: testExtensionDescription,
+          description: testRenewalDescription,
         },
       };
 
-      await __updateExtension(undefined, testInput);
+      await __updateRenewal(undefined, testInput);
 
-      expect(regularMocks.extension.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
+      expect(regularMocks.renewal.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
       expect(checkOptionalNotNullFields).toHaveBeenCalledExactlyOnceWith(
         expectedCheckOptionalNotNullFieldList,
         testInput.input
@@ -359,7 +359,7 @@ describe("extensionResolvers", () => {
     });
 
     it("should not parse or check input dates if they don't exist", async () => {
-      await __updateExtension(undefined, testInput);
+      await __updateRenewal(undefined, testInput);
 
       expect(parseLocalDateToEasternTZDate).not.toHaveBeenCalled();
       expect(checkInputDateIsStartOfDay).not.toHaveBeenCalled();
@@ -367,29 +367,29 @@ describe("extensionResolvers", () => {
     });
 
     it("should not parse or check input dates if they are null, but should pass them through", async () => {
-      const testInput: { id: string; input: UpdateExtensionInput } = {
-        id: testExtensionId,
+      const testInput: { id: string; input: UpdateRenewalInput } = {
+        id: testRenewalId,
         input: {
-          name: testExtensionDescription,
+          name: testRenewalDescription,
           effectivePlainDate: null,
         },
       };
       const expectedCall = {
         where: {
-          id: testExtensionId,
+          id: testRenewalId,
         },
         data: {
-          name: testExtensionDescription,
+          name: testRenewalDescription,
           effectiveDate: null,
         },
       };
 
-      await __updateExtension(undefined, testInput);
+      await __updateRenewal(undefined, testInput);
       expect(checkOptionalNotNullFields).toHaveBeenCalledExactlyOnceWith(
         expectedCheckOptionalNotNullFieldList,
         testInput.input
       );
-      expect(regularMocks.extension.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
+      expect(regularMocks.renewal.update).toHaveBeenCalledExactlyOnceWith(expectedCall);
       expect(parseLocalDateToEasternTZDate).not.toHaveBeenCalled();
       expect(checkInputDateIsStartOfDay).not.toHaveBeenCalled();
       expect(checkInputDateIsEndOfDay).not.toHaveBeenCalled();
@@ -397,15 +397,15 @@ describe("extensionResolvers", () => {
     });
 
     it("should parse and check effective date if it is provided", async () => {
-      const testInput: { id: string; input: UpdateExtensionInput } = {
-        id: testExtensionId,
+      const testInput: { id: string; input: UpdateRenewalInput } = {
+        id: testRenewalId,
         input: {
           effectivePlainDate: testPlainDate,
         },
       };
       vi.mocked(parseLocalDateToEasternTZDate).mockReturnValueOnce(testEasternTZDate);
 
-      await __updateExtension(undefined, testInput);
+      await __updateRenewal(undefined, testInput);
 
       expect(parseLocalDateToEasternTZDate).toHaveBeenCalledExactlyOnceWith(
         testPlainDate,
@@ -420,9 +420,9 @@ describe("extensionResolvers", () => {
 
     it("should properly handle an error if it occurs", async () => {
       const testError = new Error("Database connection failed");
-      regularMocks.extension.update.mockRejectedValueOnce(testError);
+      regularMocks.renewal.update.mockRejectedValueOnce(testError);
 
-      await expect(__updateExtension(undefined, testInput)).rejects.toThrowError(
+      await expect(__updateRenewal(undefined, testInput)).rejects.toThrowError(
         testHandlePrismaError
       );
 
@@ -430,16 +430,16 @@ describe("extensionResolvers", () => {
     });
   });
 
-  describe("deleteExtension", () => {
+  describe("deleteRenewal", () => {
     const testInput = {
-      id: testExtensionId,
+      id: testRenewalId,
     };
 
     it("should call the delete function on the correct ID", async () => {
-      await deleteExtension(undefined, testInput);
+      await deleteRenewal(undefined, testInput);
       expect(deleteApplication).toHaveBeenCalledExactlyOnceWith(
-        testExtensionId,
-        "Extension",
+        testRenewalId,
+        "Renewal",
         mockTransaction
       );
     });

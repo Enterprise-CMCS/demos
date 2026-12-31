@@ -32,8 +32,8 @@ vi.mock("../demonstration", () => ({
   getManyDemonstrations: vi.fn(),
 }));
 
-vi.mock("../extension", () => ({
-  getManyExtensions: vi.fn(),
+vi.mock("../renewal", () => ({
+  getManyRenewals: vi.fn(),
 }));
 
 vi.mock("../referenceConfiguration/queries", () => ({
@@ -51,7 +51,7 @@ import {
 import { getManyAmendments } from "../amendment";
 import { getManyDeliverables } from "../deliverable";
 import { getManyDemonstrations } from "../demonstration";
-import { getManyExtensions } from "../extension";
+import { getManyRenewals } from "../renewal";
 import { selectManyReferenceConfigurations } from "../referenceConfiguration/queries";
 
 describe("tagResolvers", () => {
@@ -187,13 +187,13 @@ describe("tagResolvers", () => {
   });
 
   describe("TagDetail.taggedRenewals", () => {
-    it("should defer to getManyExtensions with correct params", async () => {
+    it("should defer to getManyRenewals with correct params", async () => {
       await tagResolvers.TagDetail.taggedRenewals(
         testParentTag,
         "Nothing",
         testContext as GraphQLContext
       );
-      expect(getManyExtensions).toHaveBeenCalledExactlyOnceWith(
+      expect(getManyRenewals).toHaveBeenCalledExactlyOnceWith(
         {
           application: {
             applicationTagAssignments: { some: { tagNameId: testParentTag.tagName } },

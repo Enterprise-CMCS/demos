@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 describe("application notifications", () => {
-  it.each(["Demonstration", "Amendment", "Extension"])(
+  it.each(["Demonstration", "Amendment", "Renewal"])(
     "tracks %s status changes with deduplicated BCC recipients",
     async (applicationTypeId) => {
       const current = {

@@ -17,7 +17,7 @@ const payload: Payload = {
   application: {
     id: "11111111-1111-1111-1111-111111111111",
     name: "Test Application",
-    applicationTypeId: "Extension",
+    applicationTypeId: "Renewal",
     expectedApprovalDate: "2026-09-20T00:00:00.000Z",
     stateName: "New Jersey",
     parentDemonstrationName: "Test Parent Demo",

@@ -4,7 +4,7 @@ model ApplicationStatus {
 
   amendments                     Amendment[]
   demonstrations                 Demonstration[]
-  extensions                     Extension[]
+  renewals                       Renewal[]
   approvedApplicationStatusLimit ApprovedApplicationStatusLimit[]
 
   @@id([id])

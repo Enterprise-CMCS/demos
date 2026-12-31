@@ -7,7 +7,7 @@ import {
   LocalDate,
   UpdateAmendmentInput,
   UpdateDemonstrationInput,
-  UpdateExtensionInput,
+  UpdateRenewalInput,
 } from "demos-server";
 import {
   ApplicationWorkflowAmendment,
@@ -59,8 +59,8 @@ export const UPDATE_AMENDMENT_MUTATION = gql`
 `;
 
 export const UPDATE_RENEWAL_MUTATION = gql`
-  mutation UpdateRenewal($id: ID!, $input: UpdateExtensionInput!) {
-    updateRenewal: updateExtension(id: $id, input: $input) {
+  mutation UpdateRenewal($id: ID!, $input: UpdateRenewalInput!) {
+    updateRenewal(id: $id, input: $input) {
       id
       name
       description
@@ -325,7 +325,7 @@ export const ApprovalSummaryPhase = ({
         },
       });
     }
-    const updateInput: UpdateAmendmentInput | UpdateExtensionInput = {
+    const updateInput: UpdateAmendmentInput | UpdateRenewalInput = {
       name: formData.name,
       description: formData.description,
       effectivePlainDate: assertIsLocalDate(formData.effectiveDate),

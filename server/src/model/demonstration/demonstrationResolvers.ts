@@ -3,7 +3,7 @@ import {
   ApplicationPhase as PrismaApplicationPhase,
   DemonstrationRoleAssignment as PrismaDemonstrationRoleAssignment,
   Document as PrismaDocument,
-  Extension as PrismaExtension,
+  Renewal as PrismaRenewal,
   Demonstration as PrismaDemonstration,
   Person as PrismaPerson,
   State as PrismaState,
@@ -277,11 +277,11 @@ export const demonstrationResolvers = {
       args: unknown,
       context: GraphQLContext
     ): Promise<PrismaAmendment[]> => context.loaders.amendmentsByDemonstrationId.load(parent.id),
-    extensions: (
+    renewals: (
       parent: PrismaDemonstration,
       args: unknown,
       context: GraphQLContext
-    ): Promise<PrismaExtension[]> => context.loaders.extensionsByDemonstrationId.load(parent.id),
+    ): Promise<PrismaRenewal[]> => context.loaders.renewalsByDemonstrationId.load(parent.id),
     sdgDivision: (parent: PrismaDemonstration): SdgDivision => parent.sdgDivisionId as SdgDivision,
     signatureLevel: (parent: PrismaDemonstration): SignatureLevel =>
       parent.signatureLevelId as SignatureLevel,

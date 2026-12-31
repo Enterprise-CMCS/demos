@@ -77,8 +77,8 @@ import { documentPendingUploadResolvers } from "./documentPendingUpload/document
 import { documentTypeSchema } from "./documentType/documentTypeSchema.js";
 import { documentTypeResolvers } from "./documentType/documentTypeResolvers.js";
 
-import { extensionSchema } from "./extension/extensionSchema.js";
-import { extensionResolvers } from "./extension/extensionResolvers.js";
+import { renewalSchema } from "./renewal/renewalSchema.js";
+import { renewalResolvers } from "./renewal/renewalResolvers.js";
 
 import { noteTypeSchema } from "./noteType/noteTypeSchema.js";
 import { noteTypeResolvers } from "./noteType/noteTypeResolvers.js";
@@ -189,7 +189,7 @@ export const typeDefs = [
   documentPendingUploadSchema,
   documentSchema,
   documentTypeSchema,
-  extensionSchema,
+  renewalSchema,
   noteTypeSchema,
   onDemandReportSchema,
   onDemandReportTypeSchema,
@@ -241,7 +241,7 @@ export const resolvers = [
   documentPendingUploadResolvers,
   documentResolvers,
   documentTypeResolvers,
-  extensionResolvers,
+  renewalResolvers,
   noteTypeResolvers,
   onDemandReportResolvers,
   onDemandReportTypeResolvers,

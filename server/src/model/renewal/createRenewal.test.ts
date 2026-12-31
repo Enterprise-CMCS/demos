@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createExtension } from "./createExtension";
+import { createRenewal } from "./createRenewal";
 import { ApplicationStatus, ApplicationType, PhaseName } from "../../types";
 import { Prisma } from "@prisma/client";
 
@@ -8,24 +8,24 @@ vi.mock("../../prismaClient", () => ({
 }));
 
 vi.mock(".", () => ({
-  validateCreateExtensionInput: vi.fn(),
+  validateCreateRenewalInput: vi.fn(),
 }));
 
 import { prisma } from "../../prismaClient";
-import { validateCreateExtensionInput } from ".";
+import { validateCreateRenewalInput } from ".";
 
-describe("createExtension", () => {
+describe("createRenewal", () => {
   const testDemonstrationId = "518aa497-d547-422e-95a0-02076c7f7698";
-  const testExtensionName = "The Extension";
-  const testExtensionTypeId: ApplicationType = "Extension";
-  const testExtensionStatusId: ApplicationStatus = "Pre-Submission";
-  const testExtensionPhaseId: PhaseName = "Concept";
+  const testRenewalName = "The Renewal";
+  const testRenewalTypeId: ApplicationType = "Renewal";
+  const testRenewalStatusId: ApplicationStatus = "Pre-Submission";
+  const testRenewalPhaseId: PhaseName = "Concept";
 
   const transactionMocks = {
     application: {
       create: vi.fn(),
     },
-    extension: {
+    renewal: {
       create: vi.fn(),
     },
   };
@@ -34,8 +34,8 @@ describe("createExtension", () => {
     application: {
       create: transactionMocks.application.create,
     },
-    extension: {
-      create: transactionMocks.extension.create,
+    renewal: {
+      create: transactionMocks.renewal.create,
     },
   };
 
@@ -43,8 +43,8 @@ describe("createExtension", () => {
     $transaction: vi.fn((callback) => callback(mockTransaction)),
   };
 
-  const testExtensionId = "8167c039-9c08-4203-b7d2-9e35ec156993";
-  const testExtensionDescription = "A description of an extension";
+  const testRenewalId = "8167c039-9c08-4203-b7d2-9e35ec156993";
+  const testRenewalDescription = "A description of a renewal";
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -53,44 +53,44 @@ describe("createExtension", () => {
     mockPrismaClient.$transaction.mockImplementation((callback) => callback(mockTransaction));
   });
 
-  it("should validate and create an application and an extension in a transaction", async () => {
+  it("should validate and create an application and a renewal in a transaction", async () => {
     transactionMocks.application.create.mockResolvedValueOnce({
-      id: testExtensionId,
-      applicationTypeId: testExtensionTypeId,
+      id: testRenewalId,
+      applicationTypeId: testRenewalTypeId,
     });
     const testInput: Pick<
-      Prisma.ExtensionUncheckedCreateInput,
+      Prisma.RenewalUncheckedCreateInput,
       "demonstrationId" | "name" | "description" | "signatureLevelId"
     > = {
       demonstrationId: testDemonstrationId,
-      name: testExtensionName,
-      description: testExtensionDescription,
+      name: testRenewalName,
+      description: testRenewalDescription,
       signatureLevelId: "OA",
     };
-    await createExtension(testInput);
-    expect(validateCreateExtensionInput).toHaveBeenCalledExactlyOnceWith(
+    await createRenewal(testInput);
+    expect(validateCreateRenewalInput).toHaveBeenCalledExactlyOnceWith(
       {
         demonstrationId: testDemonstrationId,
-        name: testExtensionName,
-        description: testExtensionDescription,
+        name: testRenewalName,
+        description: testRenewalDescription,
         signatureLevelId: "OA",
       },
       mockTransaction
     );
     expect(transactionMocks.application.create).toHaveBeenCalledExactlyOnceWith({
       data: {
-        applicationTypeId: testExtensionTypeId,
+        applicationTypeId: testRenewalTypeId,
       },
     });
-    expect(transactionMocks.extension.create).toHaveBeenCalledExactlyOnceWith({
+    expect(transactionMocks.renewal.create).toHaveBeenCalledExactlyOnceWith({
       data: {
-        id: testExtensionId,
-        applicationTypeId: testExtensionTypeId,
+        id: testRenewalId,
+        applicationTypeId: testRenewalTypeId,
         demonstrationId: testDemonstrationId,
-        name: testExtensionName,
-        description: testExtensionDescription,
-        statusId: testExtensionStatusId,
-        currentPhaseId: testExtensionPhaseId,
+        name: testRenewalName,
+        description: testRenewalDescription,
+        statusId: testRenewalStatusId,
+        currentPhaseId: testRenewalPhaseId,
         demonstrationStatusId: "Approved" satisfies ApplicationStatus,
         signatureLevelId: "OA",
       },

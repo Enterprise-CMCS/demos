@@ -1,6 +1,6 @@
 import React from "react";
 
-import type { Amendment, Demonstration, Extension as Renewal, Person, State } from "demos-server";
+import type { Amendment, Demonstration, Renewal, Person, State } from "demos-server";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { render, screen, waitFor, within } from "@testing-library/react";

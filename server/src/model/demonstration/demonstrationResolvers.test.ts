@@ -24,7 +24,7 @@ import {
   ApplicationTagSuggestion as PrismaApplicationTagSuggestion,
   Demonstration as PrismaDemonstration,
   Document as PrismaDocument,
-  Extension as PrismaExtension,
+  Renewal as PrismaRenewal,
   Person as PrismaPerson,
   State as PrismaState,
 } from "@prisma/client";
@@ -158,7 +158,7 @@ describe("demonstrationResolvers", () => {
     deliverablesByDemonstrationId: { load: vi.fn() },
     documentsByApplicationId: { load: vi.fn() },
     amendmentsByDemonstrationId: { load: vi.fn() },
-    extensionsByDemonstrationId: { load: vi.fn() },
+    renewalsByDemonstrationId: { load: vi.fn() },
     phasesByApplicationId: { load: vi.fn() },
     rolesByDemonstrationId: { load: vi.fn() },
     primaryProjectOfficerAssignmentsByDemonstrationId: { load: vi.fn() },
@@ -260,19 +260,19 @@ describe("demonstrationResolvers", () => {
     });
   });
 
-  describe("Demonstration.extensions", () => {
-    it("delegates to the extensionsByDemonstrationId loader", async () => {
-      const extensions = [{ id: "extension1" }] as PrismaExtension[];
-      vi.mocked(mockLoaders.extensionsByDemonstrationId.load).mockResolvedValue(extensions);
-      const result = await demonstrationResolvers.Demonstration.extensions(
+  describe("Demonstration.renewals", () => {
+    it("delegates to the renewalsByDemonstrationId loader", async () => {
+      const renewals = [{ id: "renewal1" }] as PrismaRenewal[];
+      vi.mocked(mockLoaders.renewalsByDemonstrationId.load).mockResolvedValue(renewals);
+      const result = await demonstrationResolvers.Demonstration.renewals(
         { id: "demonstrationId" } as PrismaDemonstration,
         undefined,
         mockContext
       );
-      expect(mockLoaders.extensionsByDemonstrationId.load).toHaveBeenCalledExactlyOnceWith(
+      expect(mockLoaders.renewalsByDemonstrationId.load).toHaveBeenCalledExactlyOnceWith(
         "demonstrationId"
       );
-      expect(result).toBe(extensions);
+      expect(result).toBe(renewals);
     });
   });
 

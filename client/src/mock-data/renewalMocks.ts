@@ -1,4 +1,4 @@
-import { Extension as Renewal } from "demos-server";
+import { Renewal } from "demos-server";
 import { mockDocuments } from "./documentMocks";
 
 export type MockRenewal = Pick<

@@ -33,42 +33,82 @@ const overviewFields: readonly ReportField[] = [
   overviewField("state_territory", "demo_state.name"),
   overviewField("demonstration_title", "demo.name"),
   overviewField("demonstration_number", "demo.medicaid_id"),
-  overviewField("chip_id", "CASE WHEN demo_type.demonstration_id IS NOT NULL THEN demo.chip_id ELSE '-' END"),
+  overviewField(
+    "chip_id",
+    "CASE WHEN demo_type.demonstration_id IS NOT NULL THEN demo.chip_id ELSE '-' END"
+  ),
   overviewField("status", "demo.status_id"),
-  overviewField("status_update_date", "to_char(demo.status_updated_at AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"),
+  overviewField(
+    "status_update_date",
+    "to_char(demo.status_updated_at AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"
+  ),
   overviewField("sdg_division", "coalesce(demo.sdg_division_id, '-')"),
   overviewField("signature_level", "coalesce(demo.signature_level_id, '-')"),
-  overviewField("effective_date", "coalesce(to_char(demo.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
-  overviewField("expiration_date", "coalesce(to_char(demo.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
-  overviewField("renewal_in_progress", "coalesce(active_extensions.extension_in_progress, 'No')"),
-  overviewField("amendment_in_progress", "coalesce(active_approved_amendments.amendment_in_progress, 'No')"),
+  overviewField(
+    "effective_date",
+    "coalesce(to_char(demo.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
+  overviewField(
+    "expiration_date",
+    "coalesce(to_char(demo.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
+  overviewField("renewal_in_progress", "coalesce(active_renewals.renewal_in_progress, 'No')"),
+  overviewField(
+    "amendment_in_progress",
+    "coalesce(active_approved_amendments.amendment_in_progress, 'No')"
+  ),
   {
-    name: "approved_amendment_applications", expression: "coalesce(active_approved_amendments.approved_amendment_applications::INT, 0)",
+    name: "approved_amendment_applications",
+    expression: "coalesce(active_approved_amendments.approved_amendment_applications::INT, 0)",
     duckdbType: "INTEGER",
   },
   overviewField("primary_project_officer", "primary_project_officer.full_name"),
   overviewField("project_officers", "coalesce(project_officers.people_assigned, '-')"),
-  overviewField("primary_policy_tech_director", "coalesce(primary_policy_tech_director.full_name, '-')"),
-  overviewField("primary_monitoring_and_evaluation_analyst", "coalesce(primary_monitoring_and_evaluation_analyst.full_name, '-')"),
-  overviewField("monitoring_and_evaluation_analysts", "coalesce(monitoring_and_evaluation_analysts.people_assigned, '-')"),
+  overviewField(
+    "primary_policy_tech_director",
+    "coalesce(primary_policy_tech_director.full_name, '-')"
+  ),
+  overviewField(
+    "primary_monitoring_and_evaluation_analyst",
+    "coalesce(primary_monitoring_and_evaluation_analyst.full_name, '-')"
+  ),
+  overviewField(
+    "monitoring_and_evaluation_analysts",
+    "coalesce(monitoring_and_evaluation_analysts.people_assigned, '-')"
+  ),
   overviewField("primary_state_poc", "coalesce(primary_state_poc.full_name, '-')"),
   overviewField("state_pocs", "coalesce(state_pocs.people_assigned, '-')"),
-  overviewField("primary_monitoring_evaluation_tech_director", "coalesce(primary_monitoring_evaluation_tech_director.full_name, '-')"),
-  overviewField("application_approval_date", "coalesce(to_char(app_date.date_value AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
+  overviewField(
+    "primary_monitoring_evaluation_tech_director",
+    "coalesce(primary_monitoring_evaluation_tech_director.full_name, '-')"
+  ),
+  overviewField(
+    "application_approval_date",
+    "coalesce(to_char(app_date.date_value AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
 ];
 
 const applicationFields: readonly ReportField[] = [
   applicationField("state", "demo_state.name"),
-  applicationField("application_type", "CASE WHEN app.application_type_id = 'Extension' THEN 'Renewal' ELSE app.application_type_id END"),
+  applicationField("application_type", "app.application_type_id"),
   applicationField("application_title", "app.application_title"),
   applicationField("demonstration_number", "demo.medicaid_id"),
-  applicationField("chip_id", "CASE WHEN demo_type.demonstration_id IS NOT NULL THEN demo.chip_id ELSE '-' END"),
+  applicationField(
+    "chip_id",
+    "CASE WHEN demo_type.demonstration_id IS NOT NULL THEN demo.chip_id ELSE '-' END"
+  ),
   applicationField("primary_project_officer", "primary_project_officer.full_name"),
   applicationField("status", "app.status"),
   applicationField("sdg_division", "coalesce(demo.sdg_division_id, '-')"),
   applicationField("signature_level", "coalesce(app.signature_level, '-')"),
-  applicationField("effective_date", "coalesce(to_char(app.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
-  applicationField("expiration_date", "coalesce(to_char(demo.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
+  applicationField(
+    "effective_date",
+    "coalesce(to_char(app.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
+  applicationField(
+    "expiration_date",
+    "coalesce(to_char(demo.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
   applicationDate("concept_start_date", "Concept Start Date"),
   applicationDate("concept_paper_submitted_date", "Concept Paper Submitted Date"),
   applicationDate("concept_skipped_date", "Concept Skipped Date"),
@@ -82,7 +122,10 @@ const applicationFields: readonly ReportField[] = [
   applicationDate("completeness_completion_date", "Completeness Completion Date"),
   applicationDate("federal_comment_period_start_date", "Federal Comment Period Start Date"),
   applicationDate("federal_comment_period_end_date", "Federal Comment Period End Date"),
-  documentDate("federal_comment_internal_analysis_document_submitted_date", "Federal Comment Internal Analysis Document"),
+  documentDate(
+    "federal_comment_internal_analysis_document_submitted_date",
+    "Federal Comment Internal Analysis Document"
+  ),
   applicationDate("sdg_preparation_start_date", "SDG Preparation Start Date"),
   applicationDate("internal_expected_approval_date", "Internal Expected Approval Date"),
   applicationDate("state_requested_approval_date", "State Requested Approval Date"),
@@ -110,16 +153,28 @@ const applicationFields: readonly ReportField[] = [
   applicationField("osora_clearance_notes", "coalesce(app_notes.osora_clearance_notes, '-')"),
   applicationDate("review_completion_date", "Review Completion Date"),
   applicationDate("approval_package_start_date", "Approval Package Start Date"),
-  documentDate("final_bn_formulation_workbook_uploaded_date", "Final Budget Neutrality Formulation Workbook"),
+  documentDate(
+    "final_bn_formulation_workbook_uploaded_date",
+    "Final Budget Neutrality Formulation Workbook"
+  ),
   documentDate("q_and_a_file_uploaded_date", "Q&A"),
   documentDate("special_terms_and_conditions_file_uploaded_date", "Special Terms & Conditions"),
-  documentDate("formal_omb_policy_concurrent_email_uploaded_date", "Formal OMB Policy Concurrence Email"),
+  documentDate(
+    "formal_omb_policy_concurrent_email_uploaded_date",
+    "Formal OMB Policy Concurrence Email"
+  ),
   documentDate("approval_letter_uploaded_date", "Approval Letter"),
   documentDate("signed_decision_memo_uploaded_date", "Signed Decision Memo"),
   applicationDate("approval_package_completion_date", "Approval Package Completion Date"),
   applicationDate("approval_summary_start_date", "Approval Summary Start Date"),
-  applicationDate("application_details_marked_complete_date", "Application Details Marked Complete Date"),
-  applicationDate("application_demonstration_types_marked_complete_date", "Application Demonstration Types Marked Complete Date"),
+  applicationDate(
+    "application_details_marked_complete_date",
+    "Application Details Marked Complete Date"
+  ),
+  applicationDate(
+    "application_demonstration_types_marked_complete_date",
+    "Application Demonstration Types Marked Complete Date"
+  ),
   applicationDate("approval_summary_completion_date", "Approval Summary Completion Date"),
 ];
 
@@ -135,35 +190,86 @@ const deliverableFields: readonly ReportField[] = [
   deliverableField("state", "demo_state.name"),
   deliverableField("demonstration_title", "demo.name"),
   deliverableField("demonstration_number", "demo.medicaid_id"),
-  deliverableField("effective_date", "to_char(demo.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"),
-  deliverableField("expiration_date", "to_char(demo.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"),
+  deliverableField(
+    "effective_date",
+    "to_char(demo.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"
+  ),
+  deliverableField(
+    "expiration_date",
+    "to_char(demo.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"
+  ),
   deliverableField("primary_project_officer", "primary_project_officer.full_name"),
-  deliverableField("monitoring_and_evaluation_analyst", "coalesce(primary_monitoring_and_evaluation_analyst.full_name, '-')"),
+  deliverableField(
+    "monitoring_and_evaluation_analyst",
+    "coalesce(primary_monitoring_and_evaluation_analyst.full_name, '-')"
+  ),
   deliverableField("deliverable_type", "deliv.deliverable_type_id"),
   deliverableField("deliverable_name", "deliv.name"),
   deliverableField("demonstration_types", "coalesce(demo_types.demonstration_types, '-')"),
   deliverableField("cms_owner", "cms_owner.first_name || ' ' || cms_owner.last_name"),
-  deliverableField("due_date", "to_char(deliv.due_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"),
-  deliverableField("submission_date", "coalesce(to_char(act_stats.most_recent_submission_timestamp AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
-  deliverableField("extension_request_pending", "coalesce(current_extensions.extension_request_pending, 'No')"),
-  deliverableField("extension_date_requested", "coalesce(to_char(current_extensions.original_date_requested AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
+  deliverableField(
+    "due_date",
+    "to_char(deliv.due_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"
+  ),
+  deliverableField(
+    "submission_date",
+    "coalesce(to_char(act_stats.most_recent_submission_timestamp AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
+  deliverableField(
+    "extension_request_pending",
+    "coalesce(current_extensions.extension_request_pending, 'No')"
+  ),
+  deliverableField(
+    "extension_date_requested",
+    "coalesce(to_char(current_extensions.original_date_requested AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
   deliverableField("reason_for_extension", "coalesce(current_extensions.reason_code_id, '-')"),
   deliverableField("extension_request_comments", "coalesce(current_extensions.note, '-')"),
-  { ...deliverableField("total_extensions_requested", "act_stats.n_requested_extensions"), duckdbType: "INTEGER" },
-  deliverableField("resubmission_due_date", "coalesce(to_char(most_recent_resub_reqs.new_due_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
+  {
+    ...deliverableField("total_extensions_requested", "act_stats.n_requested_extensions"),
+    duckdbType: "INTEGER",
+  },
+  deliverableField(
+    "resubmission_due_date",
+    "coalesce(to_char(most_recent_resub_reqs.new_due_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
   deliverableField("resubmission_request_comments", "coalesce(most_recent_resub_reqs.note, '-')"),
-  { ...deliverableField("total_resubmissions_requested", "act_stats.n_requested_resubmissions"), duckdbType: "INTEGER" },
+  {
+    ...deliverableField("total_resubmissions_requested", "act_stats.n_requested_resubmissions"),
+    duckdbType: "INTEGER",
+  },
   deliverableField("deliverable_status", "deliv.status_id"),
   deliverableField("last_deliverable_action", "act_stats.most_recent_action_type"),
-  deliverableField("last_deliverable_action_date", "to_char(act_stats.most_recent_action_timestamp AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"),
-  deliverableField("finalization_date", "coalesce(to_char((CASE WHEN deliv.status_id IN ('Accepted', 'Approved', 'Received and Filed') THEN act_stats.most_recent_finalization_timestamp END) AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
-  deliverableField("updated_post_acceptance", "coalesce(most_recent_public_comment.updated_post_acceptance, 'No')"),
+  deliverableField(
+    "last_deliverable_action_date",
+    "to_char(act_stats.most_recent_action_timestamp AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"
+  ),
+  deliverableField(
+    "finalization_date",
+    "coalesce(to_char((CASE WHEN deliv.status_id IN ('Accepted', 'Approved', 'Received and Filed') THEN act_stats.most_recent_finalization_timestamp END) AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
+  deliverableField(
+    "updated_post_acceptance",
+    "coalesce(most_recent_public_comment.updated_post_acceptance, 'No')"
+  ),
   deliverableField("deliverable_reviewer", "coalesce(most_recent_review_start.full_name, '-')"),
-  deliverableField("deliverable_review_date", "coalesce(to_char(most_recent_review_start.action_timestamp AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
-  deliverableField("budget_neutrality_variance", "coalesce(most_recent_valid_bn_data.net_variance_total::TEXT, '-')"),
+  deliverableField(
+    "deliverable_review_date",
+    "coalesce(to_char(most_recent_review_start.action_timestamp AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
+  deliverableField(
+    "budget_neutrality_variance",
+    "coalesce(most_recent_valid_bn_data.net_variance_total::TEXT, '-')"
+  ),
   deliverableField("actuals", "coalesce(most_recent_valid_bn_data.actuals, '-')"),
-  deliverableField("public_comments", "left(coalesce(aggregate_public_comments.comment_value, '-'), 32000)"),
-  deliverableField("private_comments", "left(coalesce(aggregate_private_comments.comment_value, '-'), 32000)"),
+  deliverableField(
+    "public_comments",
+    "left(coalesce(aggregate_public_comments.comment_value, '-'), 32000)"
+  ),
+  deliverableField(
+    "private_comments",
+    "left(coalesce(aggregate_private_comments.comment_value, '-'), 32000)"
+  ),
   {
     name: "budget_neutrality_reporting",
     expression: `CASE WHEN most_recent_valid_bn_data.workbook_id IS NULL THEN NULL ELSE json_build_object(
@@ -180,17 +286,38 @@ const demonstrationTypeFields: readonly ReportField[] = [
   demonstrationTypeField("state_territory", "demo_state.name"),
   demonstrationTypeField("demonstration_title", "demo.name"),
   demonstrationTypeField("demonstration_number", "demo.medicaid_id"),
-  demonstrationTypeField("chip_id", "coalesce(max(CASE WHEN demo_type.tag_name_id = 'Children''s Health Insurance Program (CHIP)' THEN demo.chip_id END) OVER (PARTITION BY demo_type.demonstration_id), '-')"),
+  demonstrationTypeField(
+    "chip_id",
+    "coalesce(max(CASE WHEN demo_type.tag_name_id = 'Children''s Health Insurance Program (CHIP)' THEN demo.chip_id END) OVER (PARTITION BY demo_type.demonstration_id), '-')"
+  ),
   demonstrationTypeField("status", "demo.status_id"),
-  demonstrationTypeField("status_update_date", "to_char(demo.status_updated_at AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"),
-  demonstrationTypeField("demonstration_effective_date", "coalesce(to_char(demo.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
-  demonstrationTypeField("demonstration_expiration_date", "coalesce(to_char(demo.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
+  demonstrationTypeField(
+    "status_update_date",
+    "to_char(demo.status_updated_at AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"
+  ),
+  demonstrationTypeField(
+    "demonstration_effective_date",
+    "coalesce(to_char(demo.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
+  demonstrationTypeField(
+    "demonstration_expiration_date",
+    "coalesce(to_char(demo.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
   demonstrationTypeField("primary_project_officer", "primary_project_officer.full_name"),
   demonstrationTypeField("primary_state_poc", "coalesce(primary_state_poc.full_name, '-')"),
-  demonstrationTypeField("application_approval_date", "coalesce(to_char(app_date.date_value AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"),
+  demonstrationTypeField(
+    "application_approval_date",
+    "coalesce(to_char(app_date.date_value AT TIME ZONE 'America/New_York', 'MM/DD/YYYY'), '-')"
+  ),
   demonstrationTypeField("demonstration_type", "demo_type.tag_name_id"),
-  demonstrationTypeField("demonstration_type_effective_date", "to_char(demo_type.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"),
-  demonstrationTypeField("demonstration_type_expiration_date", "to_char(demo_type.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"),
+  demonstrationTypeField(
+    "demonstration_type_effective_date",
+    "to_char(demo_type.effective_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"
+  ),
+  demonstrationTypeField(
+    "demonstration_type_expiration_date",
+    "to_char(demo_type.expiration_date AT TIME ZONE 'America/New_York', 'MM/DD/YYYY')"
+  ),
 ];
 
 function projection(fields: readonly ReportField[]): string {
@@ -202,17 +329,24 @@ function relationSchema(fields: readonly ReportField[]): RelationSchema {
 }
 
 /** One pivoted date column: the latest `valueColumn` whose `typeColumn` equals `label`, as MM/DD/YYYY. */
-export function latestLabelledDate(name: string, typeColumn: string, label: string, valueColumn: string): string {
-  return `        to_char(max(CASE WHEN ${typeColumn} = ${quoteLiteral(label)} THEN ${valueColumn} END) ` +
-    `AT TIME ZONE 'America/New_York', 'MM/DD/YYYY') AS ${name}`;
+export function latestLabelledDate(
+  name: string,
+  typeColumn: string,
+  label: string,
+  valueColumn: string
+): string {
+  return (
+    `        to_char(max(CASE WHEN ${typeColumn} = ${quoteLiteral(label)} THEN ${valueColumn} END) ` +
+    `AT TIME ZONE 'America/New_York', 'MM/DD/YYYY') AS ${name}`
+  );
 }
 
 // All field and pivot mappings are fixed locally, not imported from the live reports.
 // Only the report's current application-date fields are pivoted; no temp table or lookup-table scan.
 const demonstrationReportingQuery = `
-WITH active_extensions AS (
-    SELECT demonstration_id, 'Yes' AS extension_in_progress
-    FROM demos_app.extension
+WITH active_renewals AS (
+  SELECT demonstration_id, 'Yes' AS renewal_in_progress
+    FROM demos_app.renewal
     WHERE status_id IN ('Pre-Submission', 'Under Review', 'On-hold')
     GROUP BY demonstration_id
 ),
@@ -247,7 +381,7 @@ ${projection(overviewFields)}
     LEFT JOIN demos_app.demonstration_type_tag_assignment AS demo_type
         ON demo.id = demo_type.demonstration_id
         AND demo_type.tag_name_id = 'Children''s Health Insurance Program (CHIP)'
-    LEFT JOIN active_extensions ON demo.id = active_extensions.demonstration_id
+    LEFT JOIN active_renewals ON demo.id = active_renewals.demonstration_id
     LEFT JOIN active_approved_amendments ON demo.id = active_approved_amendments.demonstration_id
     INNER JOIN role_assignments AS primary_project_officer
         ON demo.id = primary_project_officer.demonstration_id
@@ -279,26 +413,26 @@ applications_and_parents AS (
     SELECT app.id, app.application_type_id,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.id WHEN 'Amendment' THEN amd.demonstration_id
-            WHEN 'Extension' THEN ext.demonstration_id END AS parent_demonstration_id,
+            WHEN 'Renewal' THEN renewal.demonstration_id END AS parent_demonstration_id,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.name WHEN 'Amendment' THEN amd.name
-            WHEN 'Extension' THEN ext.name END AS application_title,
+            WHEN 'Renewal' THEN renewal.name END AS application_title,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.status_id WHEN 'Amendment' THEN amd.status_id
-            WHEN 'Extension' THEN ext.status_id END AS status,
+            WHEN 'Renewal' THEN renewal.status_id END AS status,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.signature_level_id WHEN 'Amendment' THEN amd.signature_level_id
-            WHEN 'Extension' THEN ext.signature_level_id END AS signature_level,
+            WHEN 'Renewal' THEN renewal.signature_level_id END AS signature_level,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.effective_date WHEN 'Amendment' THEN amd.effective_date
-            WHEN 'Extension' THEN ext.effective_date END AS effective_date,
+            WHEN 'Renewal' THEN renewal.effective_date END AS effective_date,
         CASE app.application_type_id
             WHEN 'Demonstration' THEN demo.clearance_level_id WHEN 'Amendment' THEN amd.clearance_level_id
-            WHEN 'Extension' THEN ext.clearance_level_id END AS clearance_level_comms_or_osora
+            WHEN 'Renewal' THEN renewal.clearance_level_id END AS clearance_level_comms_or_osora
     FROM demos_app.application AS app
     LEFT JOIN demos_app.demonstration AS demo ON app.id = demo.id
     LEFT JOIN demos_app.amendment AS amd ON app.id = amd.id
-    LEFT JOIN demos_app.extension AS ext ON app.id = ext.id
+    LEFT JOIN demos_app.renewal AS renewal ON app.id = renewal.id
 ),
 primary_roles AS (
     SELECT p.first_name || ' ' || p.last_name AS full_name, pdra.demonstration_id, pdra.role_id
@@ -307,15 +441,21 @@ primary_roles AS (
 ),
 pivoted_application_dates AS (
     SELECT application_id,
-${applicationFields.filter((field) => field.dateType)
-  .map((field) => latestLabelledDate(field.name, "date_type_id", field.dateType!, "date_value")).join(",\n")}
+${applicationFields
+  .filter((field) => field.dateType)
+  .map((field) => latestLabelledDate(field.name, "date_type_id", field.dateType!, "date_value"))
+  .join(",\n")}
     FROM demos_app.application_date
     GROUP BY application_id
 ),
 doc_dates AS (
     SELECT application_id,
-${applicationFields.filter((field) => field.documentType)
-  .map((field) => latestLabelledDate(field.name, "document_type_id", field.documentType!, "created_at")).join(",\n")}
+${applicationFields
+  .filter((field) => field.documentType)
+  .map((field) =>
+    latestLabelledDate(field.name, "document_type_id", field.documentType!, "created_at")
+  )
+  .join(",\n")}
     FROM demos_app.document
     GROUP BY application_id
 ),
@@ -567,12 +707,29 @@ export const EXPORT_VIEWS = {
     query: demonstrationReportingQuery,
     orderBy: ["demonstration_id"],
     baseTables: [
-      "amendment", "application", "application_date", "application_note", "budget_neutrality_workbook",
-      "budget_neutrality_workbook_hypothetical_value", "budget_neutrality_workbook_hypothetical_year",
-      "budget_neutrality_workbook_spending_limit", "budget_neutrality_workbook_spending_limit_meg",
-      "deliverable", "deliverable_action", "deliverable_demonstration_type", "deliverable_extension", "demonstration",
-      "demonstration_role_assignment", "demonstration_type_tag_assignment", "document", "extension", "person",
-      "primary_demonstration_role_assignment", "private_comment", "public_comment", "state",
+      "amendment",
+      "application",
+      "application_date",
+      "application_note",
+      "budget_neutrality_workbook",
+      "budget_neutrality_workbook_hypothetical_value",
+      "budget_neutrality_workbook_hypothetical_year",
+      "budget_neutrality_workbook_spending_limit",
+      "budget_neutrality_workbook_spending_limit_meg",
+      "deliverable",
+      "deliverable_action",
+      "deliverable_demonstration_type",
+      "deliverable_extension",
+      "demonstration",
+      "demonstration_role_assignment",
+      "demonstration_type_tag_assignment",
+      "document",
+      "renewal",
+      "person",
+      "primary_demonstration_role_assignment",
+      "private_comment",
+      "public_comment",
+      "state",
     ],
     schema: {
       columns: [

@@ -48,7 +48,7 @@ describe("getManyApplications", () => {
       include: {
         demonstration: true,
         amendment: true,
-        extension: true,
+        renewal: true,
       },
     };
     await getManyApplications(testDemonstrationApplicationTypeId);
@@ -66,7 +66,7 @@ describe("getManyApplications", () => {
       include: {
         demonstration: true,
         amendment: true,
-        extension: true,
+        renewal: true,
       },
     };
     await getManyApplications(testDemonstrationApplicationTypeId, mockTransaction);
@@ -92,7 +92,7 @@ describe("getManyApplications", () => {
 
   it("should return extension if it is populated", async () => {
     mockPrismaClient.application.findMany.mockResolvedValue([
-      { applicationId: "abc", extension: { id: "abc", value: "Just some test" } },
+      { applicationId: "abc", renewal: { id: "abc", value: "Just some test" } },
     ]);
     const result = await getManyApplications(testDemonstrationApplicationTypeId);
     expect(result).toEqual([{ id: "abc", value: "Just some test" }]);
@@ -107,7 +107,7 @@ describe("getManyApplications", () => {
       include: {
         demonstration: true,
         amendment: true,
-        extension: true,
+        renewal: true,
       },
     };
     const result = await getManyApplications(testDemonstrationApplicationTypeId);

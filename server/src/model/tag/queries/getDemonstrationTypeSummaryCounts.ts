@@ -38,7 +38,7 @@ export async function getDemonstrationTypeSummaryCounts(
           CASE WHEN application_type_id = 'Amendment' THEN 1 ELSE 0 END
         )::INT AS count_tagged_apps_amendments,
         sum(
-          CASE WHEN application_type_id = 'Extension' THEN 1 ELSE 0 END
+          CASE WHEN application_type_id = 'Renewal' THEN 1 ELSE 0 END
         )::INT AS count_tagged_apps_extensions
       FROM
         demos_app.application_tag_assignment AS ata

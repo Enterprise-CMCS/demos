@@ -5,7 +5,7 @@ model ApplicationType {
   applications                      Application[]
   demonstrationApplicationTypeLimit DemonstrationApplicationTypeLimit[]
   amendmentApplicationTypeLimit     AmendmentApplicationTypeLimit[]
-  extensionApplicationTypeLimit     ExtensionApplicationTypeLimit[]
+  renewalApplicationTypeLimit       RenewalApplicationTypeLimit[]
 
   @@map("application_type")
 }

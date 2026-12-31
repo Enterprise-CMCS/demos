@@ -28,7 +28,7 @@ TBL_FOLDERS = [
     "documentInfected",
     "documentPendingUpload",
     "emailNotification",
-    "extension",
+    "renewal",
     "person",
     "personState",
     "primaryDemonstrationRoleAssignment",

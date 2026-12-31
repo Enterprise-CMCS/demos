@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { isAStatePointOfContactAssociatedWithAmendment } from "../amendment/amendmentData";
 import { isAStatePointOfContactAssociatedWithDemonstration } from "../demonstration/demonstrationData";
-import { isAStatePointOfContactAssociatedWithExtension } from "../extension/extensionData";
+import { isAStatePointOfContactAssociatedWithRenewal } from "../renewal/renewalData";
 
 export const isAStatePointOfContactAssociatedWithApplication = (
   userId: string
@@ -14,7 +14,7 @@ export const isAStatePointOfContactAssociatedWithApplication = (
       amendment: isAStatePointOfContactAssociatedWithAmendment(userId),
     },
     {
-      extension: isAStatePointOfContactAssociatedWithExtension(userId),
+      renewal: isAStatePointOfContactAssociatedWithRenewal(userId),
     },
   ],
 });

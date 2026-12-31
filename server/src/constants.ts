@@ -200,7 +200,7 @@ export const USER_TYPES = [
 
 export const GRANT_LEVELS = ["System", "Demonstration"] as const;
 
-export const APPLICATION_TYPES = ["Demonstration", "Amendment", "Extension"] as const;
+export const APPLICATION_TYPES = ["Demonstration", "Amendment", "Renewal"] as const;
 
 export const SIGNATURE_LEVEL = ["OA", "OCD", "OGD"] as const;
 
@@ -574,8 +574,8 @@ export const PERMISSIONS = [
   "View Assigned Demonstrations",
   "View All Amendments",
   "View Amendments on Assigned Demonstrations",
-  "View All Extensions",
-  "View Extensions on Assigned Demonstrations",
+  "View All Renewals",
+  "View Renewals on Assigned Demonstrations",
   "View All Documents",
   "View Documents on Assigned Deliverables",
   "View All Deliverables",

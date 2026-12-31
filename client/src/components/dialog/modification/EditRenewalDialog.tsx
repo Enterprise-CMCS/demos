@@ -1,16 +1,16 @@
 import React from "react";
 import { Modification, ModificationFormData } from "./ModificationForm";
 import { gql, TypedDocumentNode, useMutation, useQuery } from "@apollo/client";
-import { UpdateExtensionInput } from "demos-server";
+import { UpdateRenewalInput } from "demos-server";
 import { BaseEditModificationDialog } from "./BaseEditModificationDialog";
 import { assertIsLocalDate } from "util/formatDate";
 
 export const UPDATE_RENEWAL_MUTATION: TypedDocumentNode<
   { updateRenewal: Modification },
-  { id: string; input: UpdateExtensionInput }
+  { id: string; input: UpdateRenewalInput }
 > = gql`
-  mutation UpdateRenewal($id: ID!, $input: UpdateExtensionInput!) {
-    updateRenewal: updateExtension(id: $id, input: $input) {
+  mutation UpdateRenewal($id: ID!, $input: UpdateRenewalInput!) {
+    updateRenewal(id: $id, input: $input) {
       id
       name
       description
@@ -25,7 +25,7 @@ export const UPDATE_RENEWAL_DIALOG_QUERY: TypedDocumentNode<
   { id: string }
 > = gql`
   query UpdateRenewalDialog($id: ID!) {
-    renewal: extension(id: $id) {
+    renewal(id: $id) {
       id
       name
       description

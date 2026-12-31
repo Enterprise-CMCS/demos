@@ -61,10 +61,10 @@ export type {
 } from "./model/amendment/amendmentSchema.js";
 
 export type {
-  Extension,
-  CreateExtensionInput,
-  UpdateExtensionInput,
-} from "./model/extension/extensionSchema.js";
+  Renewal,
+  CreateRenewalInput,
+  UpdateRenewalInput,
+} from "./model/renewal/renewalSchema.js";
 
 export type {
   BudgetNeutralityValidationError,
@@ -158,7 +158,7 @@ export type ApplicationType = (typeof APPLICATION_TYPES)[number];
 export type SdgDivision = (typeof SDG_DIVISIONS)[number];
 export type SignatureLevel = (typeof SIGNATURE_LEVEL)[number];
 export type AmendmentSignatureLevel = (typeof SIGNATURE_LEVEL)[number];
-export type ExtensionSignatureLevel = (typeof SIGNATURE_LEVEL)[number];
+export type RenewalSignatureLevel = (typeof SIGNATURE_LEVEL)[number];
 export type PhaseStatus = (typeof PHASE_STATUS)[number];
 export type PersonType = (typeof PERSON_TYPES)[number];
 export type UserType = (typeof USER_TYPES)[number];

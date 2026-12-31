@@ -1,4 +1,4 @@
-model Extension {
+model Renewal {
   id                    String    @db.Uuid
   applicationTypeId     String    @map("application_type_id")
   demonstrationId       String    @map("demonstration_id") @db.Uuid
@@ -16,7 +16,7 @@ model Extension {
 
   // DEFERRED: will be manually replaced by new deferred key through migration
   application         Application                    @relation(fields: [id, applicationTypeId], references: [id, applicationTypeId])
-  applicationType     ExtensionApplicationTypeLimit  @relation(fields: [applicationTypeId], references: [id])
+  applicationType     RenewalApplicationTypeLimit  @relation(fields: [applicationTypeId], references: [id])
   demonstration       Demonstration                  @relation(fields: [demonstrationId, demonstrationStatusId], references: [id, statusId])
   demonstrationStatus ApprovedApplicationStatusLimit @relation(fields: [demonstrationStatusId], references: [id])
   status              ApplicationStatus              @relation(fields: [statusId], references: [id])
@@ -26,5 +26,5 @@ model Extension {
 
   @@id([id])
   @@unique([id, applicationTypeId]) // Not required by Postgres, but Prisma requires this notation
-  @@map("extension")
+  @@map("renewal")
 }

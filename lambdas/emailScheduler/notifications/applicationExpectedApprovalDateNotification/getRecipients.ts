@@ -9,9 +9,9 @@ export const EMAIL_RECIPIENTS_QUERY = `
         FROM ${DB_SCHEMA}.application
         LEFT JOIN ${DB_SCHEMA}.demonstration ON demonstration.id = application.id
         LEFT JOIN ${DB_SCHEMA}.amendment ON amendment.id = application.id
-        LEFT JOIN ${DB_SCHEMA}.extension ON extension.id = application.id
+        LEFT JOIN ${DB_SCHEMA}.renewal ON renewal.id = application.id
         LEFT JOIN ${DB_SCHEMA}.demonstration AS parent
-          ON parent.id = COALESCE(amendment.demonstration_id, extension.demonstration_id)
+          ON parent.id = COALESCE(amendment.demonstration_id, renewal.demonstration_id)
       )
       SELECT DISTINCT
         person.id AS person_id,

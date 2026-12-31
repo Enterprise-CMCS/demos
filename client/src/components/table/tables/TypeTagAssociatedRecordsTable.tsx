@@ -9,7 +9,7 @@ import type {
   Deliverable,
   Demonstration,
   DemonstrationTypeAssignment,
-  Extension as Renewal,
+  Renewal,
   Person,
   State,
   Tag,
@@ -57,7 +57,7 @@ export const TYPE_TAG_ASSOCIATED_RECORDS_QUERY = gql`
           approvalStatus
         }
       }
-      renewals: extensions {
+      renewals {
         id
         name
         tags {
