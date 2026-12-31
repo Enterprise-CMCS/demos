@@ -99,12 +99,9 @@ export function createLocalS3Adapter(): S3Adapter {
       return key;
     },
 
-    async deleteOnDemandReport(reportId: string): Promise<string> {
-      const key = `reports/on-demand/${reportId}.xlsx`;
+    async deleteFromCleanBucket(key: string): Promise<void> {
+      uploadedFiles.delete(key);
       uploadedOnDemandReports.delete(key);
-      return key;
     },
-
-    async deleteDocumentExport(): Promise<void> {},
   };
 }

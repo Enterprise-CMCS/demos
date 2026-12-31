@@ -29,12 +29,12 @@ describe("handleDeleteDocument", () => {
   const testDocumentId = "doc-123-456";
   const testApplicationId = "app-123-456";
   const mockMoveDocumentFromCleanToDeleted = vi.fn();
-  const mockDeleteDocumentExport = vi.fn();
+  const mockDeleteFromCleanBucket = vi.fn();
   const mockS3Adapter: Partial<S3Adapter> = {
     getPresignedUploadUrl: vi.fn(),
     getPresignedDownloadUrl: vi.fn(),
     moveDocumentFromCleanToDeleted: mockMoveDocumentFromCleanToDeleted,
-    deleteDocumentExport: mockDeleteDocumentExport,
+    deleteFromCleanBucket: mockDeleteFromCleanBucket,
     uploadDocument: vi.fn(),
   };
 
@@ -73,9 +73,9 @@ describe("handleDeleteDocument", () => {
     expect(vi.mocked(deleteDocumentExportsForDocument).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(deleteDocument).mock.invocationCallOrder[0]
     );
-    expect(mockDeleteDocumentExport).toHaveBeenCalledTimes(2);
-    expect(mockDeleteDocumentExport).toHaveBeenCalledWith("exports/export-1");
-    expect(mockDeleteDocumentExport).toHaveBeenCalledWith("exports/export-2");
+    expect(mockDeleteFromCleanBucket).toHaveBeenCalledTimes(2);
+    expect(mockDeleteFromCleanBucket).toHaveBeenCalledWith("exports/export-1");
+    expect(mockDeleteFromCleanBucket).toHaveBeenCalledWith("exports/export-2");
   });
 
   it("should not touch any archive when the document is in no export", async () => {
@@ -83,7 +83,7 @@ describe("handleDeleteDocument", () => {
 
     await handleDeleteDocument({ id: testDocumentId }, mockTransaction);
 
-    expect(mockDeleteDocumentExport).not.toHaveBeenCalled();
+    expect(mockDeleteFromCleanBucket).not.toHaveBeenCalled();
   });
 
   it("should validate that the document can be deleted before proceeding", async () => {

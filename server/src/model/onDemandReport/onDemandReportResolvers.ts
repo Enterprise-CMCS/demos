@@ -54,13 +54,15 @@ export const onDemandReportResolvers = {
           { timeout: 30000 }
         );
       } catch (error) {
-        await s3Adapter.deleteOnDemandReport(reportId).catch((cleanupError) => {
-          const cleanupErrorMessage =
-            "s3Adapter.deleteOnDemandReport encountered an error while trying to " +
-            `clean up after generating report with ID ${reportId} failed.`;
-          log.error(cleanupErrorMessage);
-          log.error(cleanupError);
-        });
+        await s3Adapter
+          .deleteFromCleanBucket(`reports/on-demand/${reportId}.xlsx`)
+          .catch((cleanupError) => {
+            const cleanupErrorMessage =
+              "s3Adapter.deleteFromCleanBucket encountered an error while trying to " +
+              `clean up after generating report with ID ${reportId} failed.`;
+            log.error(cleanupErrorMessage);
+            log.error(cleanupError);
+          });
         if (error instanceof ZodError) {
           log.error("Zod Validation Errors!\n" + prettifyError(error));
           throwCustomGQLError(

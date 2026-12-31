@@ -378,33 +378,28 @@ describe("AwsS3Adapter", () => {
     });
   });
 
-  describe("deleteOnDemandReport", () => {
-    it("should delete the report from the clean bucket and return its key", async () => {
-      const reportId = "report-123";
-      const reportKey = `reports/on-demand/${reportId}.xlsx`;
+  describe("deleteFromCleanBucket", () => {
+    it.each(["reports/on-demand/report-123.xlsx", "exports/export-123"])(
+      "should delete %s from the clean bucket",
+      async (key) => {
+        const adapter = createAWSS3Adapter();
+        await adapter.deleteFromCleanBucket(key);
 
-      const adapter = createAWSS3Adapter();
-      const result = await adapter.deleteOnDemandReport(reportId);
+        expect(DeleteObjectCommand).toHaveBeenCalledExactlyOnceWith({
+          Bucket: testCleanBucket,
+          Key: key,
+        });
+        expect(mockSend).toHaveBeenCalledExactlyOnceWith(mockDeleteObjectCommand);
+      }
+    );
 
-      expect(DeleteObjectCommand).toHaveBeenCalledExactlyOnceWith({
-        Bucket: testCleanBucket,
-        Key: reportKey,
-      });
-      expect(mockSend).toHaveBeenCalledExactlyOnceWith(mockDeleteObjectCommand);
-      expect(result).toBe(reportKey);
-    });
-  });
+    it("propagates S3 deletion errors", async () => {
+      const error = new Error("S3 deletion failed");
+      mockSend.mockRejectedValue(error);
 
-  describe("deleteDocumentExport", () => {
-    it("should delete the archive from the clean bucket", async () => {
-      const adapter = createAWSS3Adapter();
-      await adapter.deleteDocumentExport("exports/export-123");
-
-      expect(DeleteObjectCommand).toHaveBeenCalledExactlyOnceWith({
-        Bucket: testCleanBucket,
-        Key: "exports/export-123",
-      });
-      expect(mockSend).toHaveBeenCalledExactlyOnceWith(mockDeleteObjectCommand);
+      await expect(createAWSS3Adapter().deleteFromCleanBucket("exports/export-123")).rejects.toBe(
+        error
+      );
     });
   });
 

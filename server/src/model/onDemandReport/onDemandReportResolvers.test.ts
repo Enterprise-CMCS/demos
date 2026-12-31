@@ -93,11 +93,11 @@ describe("onDemandReportResolvers", () => {
     $transaction: vi.fn(),
   };
   const mockUploadOnDemandReport = vi.fn();
-  const mockDeleteOnDemandReport = vi.fn();
+  const mockDeleteFromCleanBucket = vi.fn();
   const mockGetPresignedDownloadUrl = vi.fn();
   const mockS3Adapter: Partial<S3Adapter> = {
     uploadOnDemandReport: mockUploadOnDemandReport,
-    deleteOnDemandReport: mockDeleteOnDemandReport,
+    deleteFromCleanBucket: mockDeleteFromCleanBucket,
     getPresignedDownloadUrl: mockGetPresignedDownloadUrl,
   };
   const mockOnDemandReportFileName = "This is a mock string";
@@ -111,7 +111,7 @@ describe("onDemandReportResolvers", () => {
     vi.mocked(runOnDemandReport).mockResolvedValue([]);
     vi.mocked(formatOnDemandReportInExcel).mockResolvedValue(mockFormattedReport);
     vi.mocked(mockUploadOnDemandReport).mockResolvedValue(mockS3Path);
-    vi.mocked(mockDeleteOnDemandReport).mockResolvedValue(mockS3Path);
+    vi.mocked(mockDeleteFromCleanBucket).mockResolvedValue(undefined);
     vi.mocked(mockGetPresignedDownloadUrl).mockResolvedValue("https://presigned-download-url");
     vi.mocked(mockPrismaClient.$transaction).mockImplementation((callback) =>
       callback(mockTransaction)
@@ -161,7 +161,7 @@ describe("onDemandReportResolvers", () => {
           disposition: "attachment",
         }
       );
-      expect(mockDeleteOnDemandReport).not.toHaveBeenCalled();
+      expect(mockDeleteFromCleanBucket).not.toHaveBeenCalled();
       expect(result).toBe("https://presigned-download-url");
     });
 
@@ -197,14 +197,16 @@ describe("onDemandReportResolvers", () => {
         )
       ).rejects.toThrow(testCustomGQLError);
 
-      expect(mockDeleteOnDemandReport).toHaveBeenCalledExactlyOnceWith(mockReportId);
+      expect(mockDeleteFromCleanBucket).toHaveBeenCalledExactlyOnceWith(
+        `reports/on-demand/${mockReportId}.xlsx`
+      );
     });
 
     it("logs an error when the S3 cleanup itself fails", async () => {
       const zodError = new ZodError([]);
       const cleanupError = new Error("S3 cleanup failed");
       vi.mocked(runOnDemandReport).mockRejectedValue(zodError);
-      vi.mocked(mockDeleteOnDemandReport).mockRejectedValue(cleanupError);
+      vi.mocked(mockDeleteFromCleanBucket).mockRejectedValue(cleanupError);
 
       await expect(
         onDemandReportResolvers.Mutation.generateOnDemandReport(
@@ -217,7 +219,7 @@ describe("onDemandReportResolvers", () => {
       expect(log.error).toHaveBeenCalledTimes(3);
       expect(log.error).toHaveBeenNthCalledWith(
         1,
-        "s3Adapter.deleteOnDemandReport encountered an error while trying to clean up " +
+        "s3Adapter.deleteFromCleanBucket encountered an error while trying to clean up " +
           `after generating report with ID ${mockReportId} failed.`
       );
       expect(log.error).toHaveBeenNthCalledWith(2, cleanupError);
@@ -237,6 +239,9 @@ describe("onDemandReportResolvers", () => {
       ).rejects.toThrow(testHandlePrismaError);
 
       expect(handlePrismaError).toHaveBeenCalledExactlyOnceWith(originalError);
+      expect(mockDeleteFromCleanBucket).toHaveBeenCalledExactlyOnceWith(
+        `reports/on-demand/${mockReportId}.xlsx`
+      );
     });
   });
 });

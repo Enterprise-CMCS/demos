@@ -20,7 +20,7 @@ export async function handleDeleteDocument(
   const s3Adapter = getS3Adapter();
   await s3Adapter.moveDocumentFromCleanToDeleted(key);
   for (const archiveKey of archiveKeys) {
-    await s3Adapter.deleteDocumentExport(archiveKey);
+    await s3Adapter.deleteFromCleanBucket(archiveKey);
   }
   return document;
 }
