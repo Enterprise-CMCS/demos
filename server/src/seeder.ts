@@ -578,9 +578,9 @@ async function seedApplicationTagSuggestions() {
   const suggestedTags = Array.from({ length: APPLICATION_TAG_SUGGESTION_POOL_SIZE }, () =>
     faker.lorem.words(2)
   );
-  // for every document, make an extract
 
-  const documents = await prisma().document.findMany();
+  // for every non-deliverable document, make an extract
+  const documents = await prisma().document.findMany({ where: { deliverableId: null } });
 
   for (const document of documents) {
     if (!document.applicationId) continue;
