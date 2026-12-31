@@ -3,12 +3,16 @@ import {
   Document as PrismaDocument,
   DocumentExport as PrismaDocumentExport,
 } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../prismaClient";
 import { enqueueDocumentExport } from "../../services/documentExportQueue";
 import { selectManyDocuments } from "../document/queries/selectManyDocuments";
 import { startDocumentExport } from "./startDocumentExport";
 
+vi.mock("node:crypto", () => ({
+  randomUUID: vi.fn(() => "export-1"),
+}));
 vi.mock("../../prismaClient", () => ({
   prisma: vi.fn(),
 }));
@@ -41,6 +45,7 @@ const mockPrismaClient = {
 describe("startDocumentExport", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(randomUUID).mockReturnValue(pendingExport.id as ReturnType<typeof randomUUID>);
     vi.mocked(prisma).mockReturnValue(mockPrismaClient as never);
     mockPrismaClient.documentExport.create.mockResolvedValue(pendingExport);
     vi.mocked(selectManyDocuments).mockResolvedValue(documents);
@@ -60,7 +65,13 @@ describe("startDocumentExport", () => {
       deliverableSubmissionActionId: { not: null },
     });
     expect(mockPrismaClient.documentExport.create).toHaveBeenCalledExactlyOnceWith({
-      data: { name: fileName, s3Path: null, ownerUserId, statusId: "Pending" },
+      data: {
+        id: pendingExport.id,
+        name: fileName,
+        s3Path: null,
+        ownerUserId,
+        statusId: "Pending",
+      },
     });
     expect(enqueueDocumentExport).toHaveBeenCalledExactlyOnceWith({
       documentExportId: pendingExport.id,
@@ -86,6 +97,18 @@ describe("startDocumentExport", () => {
     await expect(startDocumentExport(fileName, ownerUserId, deliverables)).resolves.toEqual({
       documentExport: null,
       deliverablesWithoutSubmittedDocuments: deliverables,
+    });
+    expect(mockPrismaClient.documentExport.create).not.toHaveBeenCalled();
+    expect(enqueueDocumentExport).not.toHaveBeenCalled();
+  });
+
+  it("rejects a message over the byte limit without creating or queueing an export", async () => {
+    const name = "é".repeat(600_000);
+    vi.mocked(selectManyDocuments).mockResolvedValue([{ ...documents[0], name }]);
+
+    await expect(startDocumentExport(fileName, ownerUserId, deliverables)).rejects.toMatchObject({
+      message: "Too many files to export at once. Select fewer deliverables and try again.",
+      extensions: { code: "DOCUMENT_EXPORT_TOO_LARGE_ERROR" },
     });
     expect(mockPrismaClient.documentExport.create).not.toHaveBeenCalled();
     expect(enqueueDocumentExport).not.toHaveBeenCalled();

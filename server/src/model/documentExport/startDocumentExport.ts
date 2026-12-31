@@ -1,8 +1,16 @@
 import { Deliverable, DocumentExport } from "@prisma/client";
+import { randomUUID } from "node:crypto";
+import { throwCustomGQLError } from "../../errors/errorCodes";
 import { log } from "../../log";
 import { prisma } from "../../prismaClient";
-import { enqueueDocumentExport } from "../../services/documentExportQueue";
+import {
+  DocumentExportQueueMessage,
+  enqueueDocumentExport,
+} from "../../services/documentExportQueue";
 import { selectManyDocuments } from "../document/queries/selectManyDocuments";
+
+// SQS rejects messages larger than 1 MiB
+const MAX_EXPORT_MESSAGE_BYTES = 1_048_576;
 
 export type StartDocumentExportResult = {
   documentExport: DocumentExport | null;
@@ -35,28 +43,37 @@ export async function startDocumentExport(
     return { documentExport: null, deliverablesWithoutSubmittedDocuments };
   }
 
+  const documentExportId = randomUUID();
+  const message: DocumentExportQueueMessage = {
+    documentExportId,
+    s3Path: `exports/${documentExportId}`,
+    deliverables: deliverables
+      .filter(({ id }) => deliverableIdsWithDocuments.has(id))
+      .map(({ id, name }) => ({
+        id,
+        name,
+        documents: submittedDocuments
+          .filter(({ deliverableId }) => deliverableId === id)
+          .map((document) => ({
+            id: document.id,
+            name: document.name,
+            s3Path: document.s3Path,
+          })),
+      })),
+  };
+  if (Buffer.byteLength(JSON.stringify(message)) > MAX_EXPORT_MESSAGE_BYTES) {
+    throwCustomGQLError(
+      "Too many files to export at once. Select fewer deliverables and try again.",
+      "DOCUMENT_EXPORT_TOO_LARGE_ERROR"
+    );
+  }
+
   const documentExport = await prisma().documentExport.create({
-    data: { name: fileName, s3Path: null, ownerUserId, statusId: "Pending" },
+    data: { id: documentExportId, name: fileName, s3Path: null, ownerUserId, statusId: "Pending" },
   });
 
   try {
-    await enqueueDocumentExport({
-      documentExportId: documentExport.id,
-      s3Path: `exports/${documentExport.id}`,
-      deliverables: deliverables
-        .filter(({ id }) => deliverableIdsWithDocuments.has(id))
-        .map(({ id, name }) => ({
-          id,
-          name,
-          documents: submittedDocuments
-            .filter(({ deliverableId }) => deliverableId === id)
-            .map((document) => ({
-              id: document.id,
-              name: document.name,
-              s3Path: document.s3Path,
-            })),
-        })),
-    });
+    await enqueueDocumentExport(message);
   } catch (error) {
     try {
       await prisma().documentExport.update({
