@@ -1,10 +1,11 @@
 import { Document as PrismaDocument, Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAuthorizationFilter, ContextUser } from "../../auth";
-import { editDocument, getDocument, getManyDocuments, removeDocument } from "./documentData";
+import { editDocument, getDocument, getManyDocuments, removeDocuments } from "./documentData";
 import { selectDocument, selectManyDocuments, updateDocument } from "./queries";
 import { log } from "../../log";
-import { PrismaTransactionClient } from "../../prismaClient";
+import { prisma, PrismaTransactionClient } from "../../prismaClient";
+import { getS3Adapter, S3Adapter } from "../../adapters/s3/S3Adapter";
 import { handleDeleteDocument } from "./handleDeleteDocument";
 import { validateDocumentCanBeDeleted } from "./validateDocumentCanBeDeleted";
 import { validateDocumentCanBeUpdated } from "./validateDocumentCanBeUpdated";
@@ -17,7 +18,16 @@ vi.mock("../../auth", () => ({
 vi.mock("../../log", () => ({
   log: {
     warn: vi.fn(),
+    error: vi.fn(),
   },
+}));
+
+vi.mock("../../prismaClient", () => ({
+  prisma: vi.fn(),
+}));
+
+vi.mock("../../adapters/s3/S3Adapter", () => ({
+  getS3Adapter: vi.fn(),
 }));
 
 vi.mock("./queries", () => ({
@@ -310,8 +320,23 @@ describe("documentData", () => {
     });
   });
 
-  describe("removeDocument", () => {
+  describe("removeDocuments", () => {
     const mockTransaction = {} as PrismaTransactionClient;
+    const mockPrismaClient = {
+      $transaction: vi.fn(async (callback: (tx: PrismaTransactionClient) => Promise<unknown>) =>
+        callback(mockTransaction)
+      ),
+    };
+    const mockS3Adapter: Partial<S3Adapter> = {
+      moveDocumentFromCleanToDeleted: vi.fn(),
+      deleteFromCleanBucket: vi.fn(),
+    };
+
+    beforeEach(() => {
+      vi.resetAllMocks();
+      vi.mocked(prisma).mockReturnValue(mockPrismaClient as never);
+      vi.mocked(getS3Adapter).mockReturnValue(mockS3Adapter as S3Adapter);
+    });
 
     const where: Prisma.DocumentWhereUniqueInput = {
       id: "document-1",
@@ -321,7 +346,7 @@ describe("documentData", () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(null);
       vi.mocked(selectDocument).mockResolvedValueOnce(null);
 
-      await expect(removeDocument(where, user, mockTransaction)).rejects.toThrow(
+      await expect(removeDocuments([where], user)).rejects.toThrow(
         "Requested Document not found or User does not have Permission to delete it."
       );
 
@@ -334,7 +359,7 @@ describe("documentData", () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectDocument).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
 
-      await expect(removeDocument(where, user, mockTransaction)).rejects.toThrow(
+      await expect(removeDocuments([where], user)).rejects.toThrow(
         "Requested Document not found or User does not have Permission to delete it."
       );
 
@@ -356,7 +381,7 @@ describe("documentData", () => {
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectDocument).mockResolvedValueOnce(null).mockResolvedValueOnce(document);
 
-      await expect(removeDocument(where, user, mockTransaction)).rejects.toThrow(
+      await expect(removeDocuments([where], user)).rejects.toThrow(
         "Requested Document not found or User does not have Permission to delete it."
       );
 
@@ -376,7 +401,7 @@ describe("documentData", () => {
       expect(insertApplicationAction).not.toHaveBeenCalled();
     });
 
-    it("deletes and returns the document when found and user has permission to delete it", async () => {
+    it("deletes the document when found and the user has permission", async () => {
       const document = {
         id: "document-1",
         applicationId: "application-1",
@@ -384,9 +409,9 @@ describe("documentData", () => {
       } as PrismaDocument;
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectDocument).mockResolvedValueOnce(document);
-      vi.mocked(handleDeleteDocument).mockResolvedValueOnce(document);
+      vi.mocked(handleDeleteDocument).mockResolvedValueOnce({ document, archiveKeys: [] });
 
-      const result = await removeDocument(where, user, mockTransaction);
+      const result = await removeDocuments([where], user);
 
       expect(buildAuthorizationFilter).toHaveBeenCalledOnce();
       expect(buildAuthorizationFilter).toHaveBeenCalledWith(user, expect.any(Function));
@@ -404,7 +429,7 @@ describe("documentData", () => {
         mockTransaction
       );
       expect(handleDeleteDocument).toHaveBeenCalledExactlyOnceWith(where, mockTransaction);
-      expect(result).toStrictEqual(document);
+      expect(result).toBe(1);
     });
 
     it("does not log an application action when deleting a deliverable document", async () => {
@@ -416,9 +441,9 @@ describe("documentData", () => {
       } as PrismaDocument;
       vi.mocked(buildAuthorizationFilter).mockReturnValueOnce(authFilter);
       vi.mocked(selectDocument).mockResolvedValueOnce(document);
-      vi.mocked(handleDeleteDocument).mockResolvedValueOnce(document);
+      vi.mocked(handleDeleteDocument).mockResolvedValueOnce({ document, archiveKeys: [] });
 
-      const result = await removeDocument(where, user, mockTransaction);
+      const result = await removeDocuments([where], user);
 
       expect(validateDocumentCanBeDeleted).toHaveBeenCalledExactlyOnceWith(
         document.id,
@@ -426,7 +451,116 @@ describe("documentData", () => {
       );
       expect(insertApplicationAction).not.toHaveBeenCalled();
       expect(handleDeleteDocument).toHaveBeenCalledExactlyOnceWith(where, mockTransaction);
-      expect(result).toStrictEqual(document);
+      expect(result).toBe(1);
+    });
+
+    it("cleans up all document and export objects only after the transaction commits", async () => {
+      const first = { id: "document-1", applicationId: "application-1" } as PrismaDocument;
+      const second = { id: "document-2", applicationId: "application-2" } as PrismaDocument;
+      vi.mocked(buildAuthorizationFilter).mockReturnValue(authFilter);
+      vi.mocked(selectDocument).mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+      vi.mocked(handleDeleteDocument)
+        .mockResolvedValueOnce({ document: first, archiveKeys: ["exports/export-1"] })
+        .mockResolvedValueOnce({ document: second, archiveKeys: ["exports/export-2"] });
+      mockPrismaClient.$transaction.mockImplementationOnce(async (callback) => {
+        const result = await callback(mockTransaction);
+        expect(getS3Adapter).not.toHaveBeenCalled();
+        return result;
+      });
+
+      await expect(removeDocuments([{ id: first.id }, { id: second.id }], user)).resolves.toBe(2);
+      expect(mockPrismaClient.$transaction).toHaveBeenCalledOnce();
+      expect(mockS3Adapter.moveDocumentFromCleanToDeleted).toHaveBeenCalledTimes(2);
+      expect(mockS3Adapter.moveDocumentFromCleanToDeleted).toHaveBeenCalledWith(
+        "application-1/document-1"
+      );
+      expect(mockS3Adapter.moveDocumentFromCleanToDeleted).toHaveBeenCalledWith(
+        "application-2/document-2"
+      );
+      expect(mockS3Adapter.deleteFromCleanBucket).toHaveBeenCalledWith("exports/export-1");
+      expect(mockS3Adapter.deleteFromCleanBucket).toHaveBeenCalledWith("exports/export-2");
+    });
+
+    it("does not clean up S3 if a later document deletion fails", async () => {
+      const document = { id: "document-1", applicationId: "application-1" } as PrismaDocument;
+      const error = new Error("deletion failed");
+      vi.mocked(buildAuthorizationFilter).mockReturnValue(authFilter);
+      vi.mocked(selectDocument).mockResolvedValue(document);
+      vi.mocked(handleDeleteDocument)
+        .mockResolvedValueOnce({ document, archiveKeys: ["exports/export-1"] })
+        .mockRejectedValueOnce(error);
+
+      await expect(removeDocuments([where, { id: "document-2" }], user)).rejects.toBe(error);
+      expect(getS3Adapter).not.toHaveBeenCalled();
+    });
+
+    it("does not clean up S3 when a later document is unauthorized", async () => {
+      const first = { id: "document-1", applicationId: "application-1" } as PrismaDocument;
+      const second = { id: "document-2", applicationId: "application-2" } as PrismaDocument;
+      vi.mocked(buildAuthorizationFilter).mockReturnValue(authFilter);
+      vi.mocked(selectDocument)
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(second);
+      vi.mocked(handleDeleteDocument).mockResolvedValueOnce({
+        document: first,
+        archiveKeys: ["exports/export-1"],
+      });
+
+      await expect(removeDocuments([{ id: first.id }, { id: second.id }], user)).rejects.toThrow(
+        "Requested Document not found or User does not have Permission to delete it."
+      );
+      expect(handleDeleteDocument).toHaveBeenCalledOnce();
+      expect(getS3Adapter).not.toHaveBeenCalled();
+    });
+
+    it("does not clean up S3 if the transaction fails to commit", async () => {
+      const document = { id: "document-1", applicationId: "application-1" } as PrismaDocument;
+      const error = new Error("commit failed");
+      vi.mocked(buildAuthorizationFilter).mockReturnValue(authFilter);
+      vi.mocked(selectDocument).mockResolvedValue(document);
+      vi.mocked(handleDeleteDocument).mockResolvedValue({
+        document,
+        archiveKeys: ["exports/export-1"],
+      });
+      mockPrismaClient.$transaction.mockImplementationOnce(async (callback) => {
+        await callback(mockTransaction);
+        throw error;
+      });
+
+      await expect(removeDocuments([where], user)).rejects.toBe(error);
+      expect(getS3Adapter).not.toHaveBeenCalled();
+    });
+
+    it("logs cleanup failures and continues with remaining objects and documents", async () => {
+      const first = { id: "document-1", applicationId: "application-1" } as PrismaDocument;
+      const second = { id: "document-2", applicationId: "application-2" } as PrismaDocument;
+      const moveError = new Error("move failed");
+      const archiveError = new Error("archive deletion failed");
+      vi.mocked(buildAuthorizationFilter).mockReturnValue(authFilter);
+      vi.mocked(selectDocument).mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+      vi.mocked(handleDeleteDocument)
+        .mockResolvedValueOnce({
+          document: first,
+          archiveKeys: ["exports/export-1", "exports/export-2"],
+        })
+        .mockResolvedValueOnce({ document: second, archiveKeys: [] });
+      vi.mocked(mockS3Adapter.moveDocumentFromCleanToDeleted!).mockRejectedValueOnce(moveError);
+      vi.mocked(mockS3Adapter.deleteFromCleanBucket!).mockRejectedValueOnce(archiveError);
+
+      await expect(removeDocuments([{ id: first.id }, { id: second.id }], user)).resolves.toBe(2);
+      expect(mockS3Adapter.moveDocumentFromCleanToDeleted).toHaveBeenCalledTimes(2);
+      expect(mockS3Adapter.deleteFromCleanBucket).toHaveBeenCalledTimes(2);
+      expect(mockS3Adapter.deleteFromCleanBucket).toHaveBeenCalledWith("exports/export-2");
+      expect(log.error).toHaveBeenCalledTimes(2);
+      expect(log.error).toHaveBeenCalledWith(
+        { documentId: first.id, key: "application-1/document-1", error: moveError.stack },
+        expect.any(String)
+      );
+      expect(log.error).toHaveBeenCalledWith(
+        { documentId: first.id, key: "exports/export-1", error: archiveError.stack },
+        expect.any(String)
+      );
     });
   });
 });

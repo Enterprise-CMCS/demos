@@ -15,7 +15,7 @@ import {
   resolveBudgetNeutralityValidation,
   resolveHasPendingUIPathResult,
 } from "./documentResolvers";
-import { editDocument, getDocument, removeDocument } from "./documentData";
+import { editDocument, getDocument, removeDocuments } from "./documentData";
 import {
   selectDeliverableAction,
   SelectDeliverableActionRowResult,
@@ -39,7 +39,7 @@ vi.mock("../../adapters", () => ({
 vi.mock("./documentData", () => ({
   getDocument: vi.fn(),
   editDocument: vi.fn(),
-  removeDocument: vi.fn(),
+  removeDocuments: vi.fn(),
 }));
 
 vi.mock("../application", () => ({
@@ -357,7 +357,7 @@ describe("documentResolvers", () => {
   describe("Mutation.deleteDocuments", () => {
     it("should delete multiple documents in a transaction and return count", async () => {
       const documentIds = ["doc-1", "doc-2", "doc-3"];
-      vi.mocked(removeDocument).mockResolvedValue(mockDocument as PrismaDocument);
+      vi.mocked(removeDocuments).mockResolvedValue(documentIds.length);
 
       const result = await documentResolvers.Mutation.deleteDocuments(
         undefined,
@@ -365,27 +365,22 @@ describe("documentResolvers", () => {
         mockContext
       );
 
-      expect(mockPrismaClient.$transaction).toHaveBeenCalledOnce();
-      expect(removeDocument).toHaveBeenCalledTimes(documentIds.length);
-      for (const documentId of documentIds) {
-        expect(removeDocument).toHaveBeenCalledWith(
-          { id: documentId },
-          mockContext.user,
-          mockTransaction
-        );
-      }
+      expect(removeDocuments).toHaveBeenCalledExactlyOnceWith(
+        documentIds.map((id) => ({ id })),
+        mockContext.user
+      );
       expect(result).toBe(documentIds.length);
     });
 
     it("should return 0 if no document ids are provided", async () => {
+      vi.mocked(removeDocuments).mockResolvedValue(0);
       const result = await documentResolvers.Mutation.deleteDocuments(
         undefined,
         { ids: [] },
         mockContext
       );
 
-      expect(mockPrismaClient.$transaction).toHaveBeenCalledOnce();
-      expect(removeDocument).not.toHaveBeenCalled();
+      expect(removeDocuments).toHaveBeenCalledExactlyOnceWith([], mockContext.user);
       expect(result).toBe(0);
     });
   });
@@ -459,7 +454,7 @@ describe("documentResolvers", () => {
   describe("Mutation.deleteDeliverableCmsDocuments", () => {
     it("should delete multiple CMS-attached deliverable documents in a transaction and return count", async () => {
       const documentIds = ["doc-1", "doc-2", "doc-3"];
-      vi.mocked(removeDocument).mockResolvedValue(mockDocument as PrismaDocument);
+      vi.mocked(removeDocuments).mockResolvedValue(documentIds.length);
 
       const result = await documentResolvers.Mutation.deleteDeliverableCmsDocuments(
         undefined,
@@ -467,27 +462,26 @@ describe("documentResolvers", () => {
         mockContext
       );
 
-      expect(mockPrismaClient.$transaction).toHaveBeenCalledOnce();
-      expect(removeDocument).toHaveBeenCalledTimes(documentIds.length);
-      for (const documentId of documentIds) {
-        expect(removeDocument).toHaveBeenCalledWith(
-          { id: documentId, deliverableId: { not: null }, deliverableIsCmsAttachedFile: true },
-          mockContext.user,
-          mockTransaction
-        );
-      }
+      expect(removeDocuments).toHaveBeenCalledExactlyOnceWith(
+        documentIds.map((id) => ({
+          id,
+          deliverableId: { not: null },
+          deliverableIsCmsAttachedFile: true,
+        })),
+        mockContext.user
+      );
       expect(result).toBe(documentIds.length);
     });
 
     it("should return 0 if no document ids are provided", async () => {
+      vi.mocked(removeDocuments).mockResolvedValue(0);
       const result = await documentResolvers.Mutation.deleteDeliverableCmsDocuments(
         undefined,
         { ids: [] },
         mockContext
       );
 
-      expect(mockPrismaClient.$transaction).toHaveBeenCalledOnce();
-      expect(removeDocument).not.toHaveBeenCalled();
+      expect(removeDocuments).toHaveBeenCalledExactlyOnceWith([], mockContext.user);
       expect(result).toBe(0);
     });
   });
@@ -495,7 +489,7 @@ describe("documentResolvers", () => {
   describe("Mutation.deleteDeliverableStateDocuments", () => {
     it("should delete multiple state-attached deliverable documents in a transaction and return count", async () => {
       const documentIds = ["doc-1", "doc-2", "doc-3"];
-      vi.mocked(removeDocument).mockResolvedValue(mockDocument as PrismaDocument);
+      vi.mocked(removeDocuments).mockResolvedValue(documentIds.length);
 
       const result = await documentResolvers.Mutation.deleteDeliverableStateDocuments(
         undefined,
@@ -503,27 +497,26 @@ describe("documentResolvers", () => {
         mockContext
       );
 
-      expect(mockPrismaClient.$transaction).toHaveBeenCalledOnce();
-      expect(removeDocument).toHaveBeenCalledTimes(documentIds.length);
-      for (const documentId of documentIds) {
-        expect(removeDocument).toHaveBeenCalledWith(
-          { id: documentId, deliverableId: { not: null }, deliverableIsCmsAttachedFile: false },
-          mockContext.user,
-          mockTransaction
-        );
-      }
+      expect(removeDocuments).toHaveBeenCalledExactlyOnceWith(
+        documentIds.map((id) => ({
+          id,
+          deliverableId: { not: null },
+          deliverableIsCmsAttachedFile: false,
+        })),
+        mockContext.user
+      );
       expect(result).toBe(documentIds.length);
     });
 
     it("should return 0 if no document ids are provided", async () => {
+      vi.mocked(removeDocuments).mockResolvedValue(0);
       const result = await documentResolvers.Mutation.deleteDeliverableStateDocuments(
         undefined,
         { ids: [] },
         mockContext
       );
 
-      expect(mockPrismaClient.$transaction).toHaveBeenCalledOnce();
-      expect(removeDocument).not.toHaveBeenCalled();
+      expect(removeDocuments).toHaveBeenCalledExactlyOnceWith([], mockContext.user);
       expect(result).toBe(0);
     });
   });
