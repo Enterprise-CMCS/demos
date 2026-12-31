@@ -33,11 +33,13 @@ export interface TableSchema {
   historyTable?: HistoryTableInfo;
 }
 
+export type TriggerEvent = "INSERT" | "UPDATE" | "DELETE" | "TRUNCATE";
+
 export interface TriggerInfo {
   triggerName: string;
   tableName: string;
   timing: "BEFORE" | "AFTER" | "INSTEAD OF";
-  events: string[];
+  events: TriggerEvent[];
 }
 
 export interface SchemaCatalog {
@@ -140,6 +142,7 @@ export interface GenerateOptions {
   outDir?: string;
   modelsDir?: string;
   historyTriggersPath?: string;
+  functionsSqlPath?: string;
   migrationsDir?: string;
   dryRun?: boolean;
   force?: boolean;

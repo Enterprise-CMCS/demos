@@ -611,6 +611,72 @@ describe("generateDataFix", () => {
     expect(fs.readFileSync(overwritten.forwardPath, "utf8")).toBe(overwritten.forwardSql);
   });
 
+  test("emits deduplicated trigger warnings for guarded tables while still returning valid SQL", async () => {
+    const sql = [
+      "UPDATE demos_app.demonstration SET name = 'Demo A Updated' " +
+        "WHERE id = '00000000-0000-4000-8000-000000000001' AND name = 'Demo A';",
+      "UPDATE demos_app.demonstration SET name = 'Demo B Updated' " +
+        "WHERE id = '00000000-0000-4000-8000-000000000002' AND name = 'Demo B';",
+    ].join("\n");
+
+    const result = await generateDataFix({
+      sql,
+      meta: { ...BASE_META, expectedRows: 2 },
+      dryRun: true,
+    });
+
+    expect(result.forwardSql).toContain("DO $$");
+    expect(result.reverseSql).toContain("SET name = 'Demo A'");
+    expect(result.warnings.length).toBeGreaterThan(0);
+    expect(new Set(result.warnings).size).toBe(result.warnings.length);
+    expect(result.warnings).toContainEqual(
+      expect.stringContaining("prevent_changing_immutable_demonstration_fields"),
+    );
+    expect(result.warnings).toContainEqual(
+      expect.stringContaining("_disable_redundant_updates"),
+    );
+  });
+
+  test("returns no trigger warnings for unguarded tables", async () => {
+    const sql = "UPDATE demos_app.state SET name = 'New Maryland' WHERE id = 'MD' AND name = 'Maryland';";
+
+    const result = await generateDataFix({ sql, meta: BASE_META, dryRun: true });
+
+    expect(result.warnings).toEqual([]);
+  });
+
+  test("warns on triggers with quoted identifiers in functions.sql", async () => {
+    const tmpDir = makeTempDir();
+    const functionsSqlPath = path.join(tmpDir, "functions.sql");
+    fs.writeFileSync(
+      functionsSqlPath,
+      [
+        'CREATE TRIGGER "prevent_quoted_edit"',
+        '  BEFORE UPDATE ON demos_app."demonstration"',
+        "  FOR EACH ROW EXECUTE FUNCTION demos_app.noop();",
+        "CREATE TRIGGER quoted_schema_trigger",
+        '  AFTER UPDATE ON "demos_app"."demonstration"',
+        "  FOR EACH ROW EXECUTE FUNCTION demos_app.noop();",
+      ].join("\n"),
+    );
+
+    const sql =
+      "UPDATE demos_app.demonstration SET name = 'Demo Updated' " +
+      "WHERE id = '00000000-0000-4000-8000-000000000001' AND name = 'Demo';";
+
+    const result = await generateDataFix({
+      sql,
+      meta: BASE_META,
+      functionsSqlPath,
+      dryRun: true,
+    });
+
+    expect(result.warnings).toEqual([
+      'table demos_app.demonstration has trigger "prevent_quoted_edit" (BEFORE UPDATE) in functions.sql; verify whether runner: psql with override: is required',
+      'table demos_app.demonstration has trigger "quoted_schema_trigger" (AFTER UPDATE) in functions.sql; verify whether runner: psql with override: is required',
+    ]);
+  });
+
   test.for<{
     name: string;
     sql: string;
