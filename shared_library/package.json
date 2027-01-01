@@ -60,7 +60,7 @@
     "test:watch": "vitest --watch"
   },
   "devDependencies": {
-    "@types/node": "^25.9.12",
+    "@types/node": "^25.9.13",
     "@types/pg": "^8.23.1",
     "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "^4.1.12",
@@ -69,12 +69,12 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
-    "@aws-sdk/client-secrets-manager": "^3.1186.0",
+    "@aws-sdk/client-secrets-manager": "^3.1197.0",
     "@date-fns/tz": "^1.5.0",
-    "documonster": "^0.30.1",
+    "documonster": "^0.36.0",
     "fflate": "^0.8.4",
     "pino": "^10.4.0",
-    "read-excel-file": "^9.3.25",
+    "read-excel-file": "^9.3.32",
     "saxen": "^11.2.0",
     "semver": "^7.8.6"
   }
