@@ -23,9 +23,9 @@
   "disclaimerURL": "",
   "disclaimerText": "",
   "vcs": "git",
-  "laborHours": 24271,
+  "laborHours": 24699,
   "reuseFrequency": {
-    "forks": 1,
+    "forks": 2,
     "clones": 0
   },
   "platforms": [
@@ -65,7 +65,7 @@
   "date": {
     "created": "2025-05-08T12:52:27Z",
     "lastModified": "2026-11-24T07:56:36Z",
-    "metadataLastUpdated": "2026-12-01T00:02:30.959Z"
+    "metadataLastUpdated": "2027-01-01T00:02:40.494Z"
   },
   "tags": [
     "PMDA",
