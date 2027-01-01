@@ -11,7 +11,7 @@
     "jwks-rsa": "^3.2.2"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.164",
+    "@types/aws-lambda": "^8.10.166",
     "@vitest/coverage-v8": "^4.1.12",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
